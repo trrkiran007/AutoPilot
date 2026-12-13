@@ -60,6 +60,8 @@ and approval records; (3) safe state transitions and no forged publishing state;
 | `23514` / `23502` / `23505` | (standard) | A CHECK, NOT NULL or unique constraint failed. |
 | `42501` | (standard `insufficient_privilege`) | The privilege is not granted, or an existing `forbid_mutation` trigger fired. |
 
+**Round 7:** for a worker caller, the §2.12.5 context checks (`BP007`) come first, and the lease-ownership check
+(`BP003 … lease held by another claim`) comes right after `BP005`.
 When more than one rule fails, the trigger reports the first in this order: `BP004`, `BP005`, `BP001`, `BP002`,
 `BP003`. Tests may rely on that order.
 
@@ -369,6 +371,7 @@ with that `brandpilot.transition_path`.
 | E20 | `assisted_pending` | `published` | A | Post rule P, with source `assisted`. |
 | E21 | `assisted_pending` | `cancelled` | A, W | none |
 | E22 | `queued`, `paused`, `held`, `rate_limited`, `needs_reauth`, `failed_retryable` | `published` | G:`late_published` | Post rule P, `automated` (L-3). |
+| E23 (round 7, D-6) | `failed_terminal` with `last_error->>'code' = 'tenant_mismatch'` | `queued` | G:`operator_release` | `NEW.last_error` is null. The owner's D-6 decision: "Permanent stop unless explicitly released by authorised platform staff." Exempt from the `BP005` lock, like E19. |
 
 **Any other (from, to) pair is `BP001`.** That covers every pair of the 14 states not listed above, including every
 edge out of `published` and `cancelled`, and every other edge out of `failed_terminal` and `quarantined`.
@@ -548,7 +551,10 @@ Records a late `Published` (round 2, L3, and L-3).
 #### 2.8.5 `operator_release_quarantined_job(p_job_id uuid, p_operator_ref text, p_reason text) RETURNS TABLE (job_id uuid, state text, audit_event_id uuid)`
 
 - **Arguments (`22023`):** `p_operator_ref` is 2 to 128 characters; `p_reason` is 3 to 500 characters.
-- **Conflict:** `BP409` unless the job is `quarantined`.
+- **Conflict:** `BP409` unless the job is `quarantined`, or (round 7, D-6) `failed_terminal` with
+  `last_error->>'code' = 'tenant_mismatch'` (edge E23). The audit row's `detail` also records `previous_state` and
+  the cleared `last_error`. `operator_cancel_publish_job` still refuses such a row (`BP409`), because it is already
+  stopped.
 - **Effect** (path `operator_release`):
   - the job moves to `queued` (E19), with `last_error`, the lease and `next_attempt_at` cleared;
   - an audit row `publish_job.operator_released` (`actor_kind = 'system'`, `actor_ref` null, `detail = {operator_ref,
@@ -725,7 +731,9 @@ stays inside that context. This section is the design; AC-65 to AC-79 test it. U
 
 **Owner and privileges.**
 - The owner is `brandpilot_lookup`.
-- RLS is enabled and forced, with **no policy**, and there is `REVOKE ALL … FROM PUBLIC`. No other role is granted
+- RLS is enabled and forced, with one deny-all policy `worker_execution_contexts_deny` (`USING (false) WITH CHECK
+  (false)`; round 7 phase 2, so that self-check item 1 holds for every table with a `tenant_id`), and there is
+  `REVOKE ALL … FROM PUBLIC`. No other role is granted
   any privilege on it.
 - Only the lookup-owned definer functions in §2.12.4 write it.
 - `UNLOGGED` is safe here, because no context outlives its transaction.
@@ -742,7 +750,9 @@ current again.
 | Object | Definition | EXECUTE |
 |---|---|---|
 | `bp_is_worker_session() RETURNS boolean`, `LANGUAGE sql STABLE`, pinned | True when `session_user` is a member of `brandpilot_worker` and is not a superuser. It uses `session_user`, not `current_user`, so it stays true inside every definer function a worker calls. A worker login cannot change `session_user`. A login that is in both `brandpilot_app` and `brandpilot_worker` counts as a worker session (the strict reading). | `PUBLIC` |
-| `bp_bound_tenant() RETURNS uuid`, `LANGUAGE sql STABLE SECURITY DEFINER`, owner `brandpilot_lookup`, pinned | The `tenant_id` of the `worker_execution_contexts` row with `xact_id = pg_current_xact_id_if_assigned()` and `backend_pid = pg_backend_pid()`, or null. It reveals only the caller's own transaction's context. | `PUBLIC`. Every RLS policy calls it through `app_tenant_id()`, and PostgreSQL checks EXECUTE even on a `CASE` branch that is not taken. |
+| `bp_bound_tenant() RETURNS uuid`, `LANGUAGE sql STABLE SECURITY DEFINER`, owner `brandpilot_lookup`, pinned | The `tenant_id` of the `worker_execution_contexts` row with `xact_id = pg_current_xact_id_if_assigned()` and `backend_pid = pg_backend_pid()`, or null. It reveals only the caller's own transaction's context. | `brandpilot_app`, `brandpilot_worker`, `brandpilot_guard`, `brandpilot_operator`, `brandpilot_migrator` (phase 2: not `PUBLIC`, because self-check item 3 forbids a `PUBLIC` definer). These are the roles whose queries meet the RLS policies; PostgreSQL checks EXECUTE even on a `CASE` branch that is not taken. |
+| `bp_assert_worker_context(p_publish_job_id uuid, p_job_id text) RETURNS text`, `LANGUAGE plpgsql STABLE`, invoker, pinned (phase 2) | The §2.12.5 checks 1 to 3, used by the triggers and guard functions. Outside a worker session it returns null and checks nothing. Otherwise it raises `BP007` (GUC mismatch, with the `BP_SECURITY_ALERT worker_context_violation` warning; no context; not the bound job, when an argument is non-null) or returns the bound `owner_nonce`. | `PUBLIC` |
+| `bp_claim_begin(p_require_worker boolean, p_cleanup integer) RETURNS void`, `SECURITY DEFINER`, owner `brandpilot_lookup`, pinned (phase 2) | The shared start of every claim, bind and sweep: the worker-session check, the "already bound" check, and the cleanup of up to `p_cleanup` finished contexts. | none (called only by the lookup-owned functions) |
 | `bp_worker_context() RETURNS TABLE (kind text, publish_job_id uuid, job_id text, tenant_id uuid, workspace_id uuid, owner_nonce text)`, same attributes | The same row, in full, or zero rows | `brandpilot_worker`, `brandpilot_guard` |
 | `app_tenant_id()` (baseline; **changed**) | `SELECT CASE WHEN bp_is_worker_session() THEN bp_bound_tenant() ELSE <baseline expression over app.tenant_id> END`. It stays `LANGUAGE sql STABLE` and unpinned, so that it can still be inlined (B15-F6c). Phase 2 measures the cost in the claim and sweep plans and records the result in B15-F6c. | baseline |
 
@@ -846,7 +856,9 @@ forge or delete it. AC-80 to AC-86 test this.
 - **`db/migrations/0001a_rollback_audit.up.sql`** is one transaction with no down file. It is applied after
   `0001_baseline.sql` and before `0002`.
   - Running it a second time raises `BP900 down_refused: 0001a already applied`.
-  - `0002_schema_b15.up.sql` and `.down.sql` both raise `BP900 rollback_audit_missing` if it is absent.
+  - `0002_schema_b15.down.sql` raises `BP900 rollback_audit_missing` if it is absent. **Phase 2:** `0002` up does
+    not require it. The property that matters, no down without a permanent record, is enforced by down itself,
+    and self-check item 12 checks the audit's integrity whenever it is installed.
   - `0002` down never alters, drops or revokes anything in it, and re-up never touches it. Its rows therefore
     survive both down and re-up.
 - **Objects it creates:**
@@ -879,7 +891,7 @@ forge or delete it. AC-80 to AC-86 test this.
 | `mode` | `text NOT NULL` | `CHECK (mode IN ('refuse', 'map'))` |
 | `acknowledged` | `boolean NOT NULL` | true when the acknowledgement was set and correct |
 | `ack_value` | `text` | the acknowledgement string when `acknowledged`, otherwise null. It is a fixed public phrase, not a secret. |
-| `ack_source` | `text` | `pg_settings.source` of `brandpilot.b15_down_ack` when `acknowledged` (`session` or `client`) |
+| `ack_source` | `text` | `'session'` when `acknowledged`. Phase 2: `pg_settings` does not list placeholder settings, so the source is derived. A stored role or database default is refused (step 0 and the writer read `pg_db_role_setting`), which leaves the session's own `SET`, `SET LOCAL` or connection options. |
 | `tenant_count`, `publish_attempt_count` | `bigint NOT NULL` | counted by the pre-flight |
 | `quarantined_jobs`, `tenant_mismatch_escalations` | `bigint NOT NULL` | counted by the pre-flight (the rows map mode maps) |
 
@@ -900,16 +912,21 @@ forge or delete it. AC-80 to AC-86 test this.
 - **Attributes:** `LANGUAGE plpgsql VOLATILE SECURITY DEFINER`, owner `brandpilot_audit_owner`, `SET search_path =
   pg_catalog, bp_audit, pg_temp`, `REVOKE ALL … FROM PUBLIC`, EXECUTE for `brandpilot_migrator` only.
 - **Refusals.**
-  - It raises `BP900 down_refused: rollback not authorised` unless `current_user = 'brandpilot_migrator'`, called
-    from the down file, which runs as the migrator.
-  - It raises the same error if `session_user` is a member of `brandpilot_app`, `brandpilot_worker`,
-    `brandpilot_operator` or `brandpilot_guard`.
+  - EXECUTE is granted to `brandpilot_migrator` only.
+  - It raises `BP900 down_refused: rollback not authorised` unless `session_user` is a member of
+    `brandpilot_migrator` and of none of `brandpilot_app`, `brandpilot_worker` and `brandpilot_operator`.
+    - Phase 2: `brandpilot_guard` is not in the list, because the migrator is a member of it (§2.1).
+    - A superuser is a member of every role, so it is refused too: down runs as the migrator.
+  - It raises `BP900 … acknowledgement persisted` if `pg_db_role_setting` holds `brandpilot.b15_down_ack` for this
+    database or all databases.
+  - `current_user_name` records the caller's role: the session's `role` setting, or `session_user` when none is
+    set. Inside the definer function, `current_user` is the owner.
 - **Argument checks (`22023`):**
   - `p_mode IN ('refuse', 'map')`;
   - `p_counts` is an object with exactly the keys `tenants`, `publish_attempts`, `quarantined_jobs` and
     `tenant_mismatch_escalations`, each a non-negative integer.
-- **It reads the acknowledgement itself,** with `current_setting('brandpilot.b15_down_ack', true)`, and its source
-  from `pg_settings`. The caller cannot pass it in.
+- **It reads the acknowledgement itself,** with `current_setting('brandpilot.b15_down_ack', true)`. The caller cannot
+  pass it in.
 - **Effect.** It inserts one row, then runs `pg_notify('bp_security_alert', json {kind: 'schema_rollback', id,
   database})`, which is delivered only if down commits. It raises `WARNING 'BP_SECURITY_ALERT schema_rollback id=%'`.
 - **Returns** the row's `id`.
@@ -919,10 +936,12 @@ forge or delete it. AC-80 to AC-86 test this.
 1. **Step 0, before any other statement.**
    - If `bp_audit.record_schema_rollback` is missing, or not owned by `brandpilot_audit_owner`, down raises
      `BP900 rollback_audit_missing`.
-   - If `pg_settings.source` for `brandpilot.b15_down_ack` is `database`, `user` or `database user`, down raises
-     `BP900 down_refused: acknowledgement persisted`. A stored default is not an explicit act, so this check runs
-     even when no acknowledgement is needed.
-   - If `session_user` is in any of the four roles listed in §2.13.3, down raises `BP900`.
+   - If `pg_db_role_setting` holds `brandpilot.b15_down_ack` for this database or for all databases, for any role,
+     down raises `BP900 down_refused: acknowledgement persisted`. A stored default is not an explicit act, so this
+     check runs even when no acknowledgement is needed. (Phase 2: `pg_settings` does not list placeholders, so
+     its `source` cannot be used.)
+   - If `session_user` is a member of `brandpilot_app`, `brandpilot_worker` or `brandpilot_operator`, down raises
+     `BP900`.
 2. **Step 1:** the pre-flight, unchanged. It is the only part that runs before the audit write, and it only reads.
    It needs the transaction-local `NO FORCE ROW LEVEL SECURITY` to count rows across tenants.
    - That change is held under an `ACCESS EXCLUSIVE` lock, so no other session sees it.
@@ -952,7 +971,7 @@ refused or failed down leaves no row.
 #### 2.13.5 Self-check additions (§2.10)
 
 The up and validate migrations assert these. Down drops `security_self_check()` itself.
-- **11.** `worker_execution_contexts` is owned by `brandpilot_lookup`, has forced RLS with no policy, and grants no
+- **11.** `worker_execution_contexts` is owned by `brandpilot_lookup`, has forced RLS (deny-all policy), and grants no
   privilege to any other role or `PUBLIC`.
 - **12.** `bp_audit.schema_rollback_events` and its two triggers exist and are enabled (`tgenabled = 'O'`). The
   table and writer are owned by `brandpilot_audit_owner`. No role other than `brandpilot_migrator` holds any
@@ -1526,7 +1545,8 @@ and no context, and leaves the job unchanged:
 **AC-75 Stale workers.**
 - (a) Takeover: s1 claims `JA_DUE` with `n1` and a 30 s lease, then commits. Wait 31 s. s2 claims it with `n2`
   (one row) and commits. s1 then runs `bind_publish_job('<JA_DUE>', n1)` and gets zero rows; its E01 `UPDATE`
-  updates 0 rows; and its `INSERT` of an intent row raises `42501` (RLS). The job keeps `lease_owner = n2`.
+  updates 0 rows; and its `INSERT` of an intent row raises `BP007` (phase 2: the `BEFORE` trigger runs before the
+  RLS check). The job keeps `lease_owner = n2`.
 - (b) Expiry while bound: s1 binds `JA_DUE` (30 s lease), waits 31 s inside the transaction, then takes E01, which
   raises `BP003`.
 - (c) Owner check: as superuser, a fixture makes the context's `owner_nonce` differ from the job's `lease_owner`
@@ -1570,7 +1590,7 @@ As app, `resolve_unknown_publish_job` under `app.tenant_id = tA` still works (re
   `brandpilot_lookup`;
 - for `brandpilot_migrator`, only `USAGE`, `SELECT` and `EXECUTE` are true;
 - a second run of `0001a` raises `BP900`;
-- on a database without `0001a`, `0002` up raises `BP900 rollback_audit_missing`, and so does `0002` down.
+- on a database without `0001a`, `0002` up succeeds (phase 2), and `0002` down raises `BP900 rollback_audit_missing`.
 
 **AC-81 App and worker cannot forge or remove a record.** With one record present:
 - As app, as worker and as operator, each of these raises `42501`, and the table is unchanged:
@@ -1620,9 +1640,22 @@ As app, `resolve_unknown_publish_job` under `app.tenant_id = tA` still works (re
 **AC-86 The record exists if and only if down commits.**
 - In `0002_schema_b15.down.sql`, the line that calls `bp_audit.record_schema_rollback` comes before the first
   `DROP`, `REVOKE`, `ALTER FUNCTION`, `ALTER TABLE … DROP` and `UPDATE` statement (checked with `grep -n`).
-- Fault injection: as superuser, create a view `bp_test_block` that depends on `publish_jobs.lease_owner`. An
+- Fault injection: as superuser, create a view `bp_test_block` that depends on `jobs.lease_owner` (phase 2: down drops that column;
+  `publish_jobs.lease_owner` is a baseline column that down keeps). An
   acknowledged down then fails at the column drop after the audit call, the transaction rolls back, and no record
   exists.
+
+
+**AC-87 A held `failed_terminal` job is released only by platform staff (D-6, round 7 phase 2).** Given `JA_FT_MISMATCH`
+(`failed_terminal`, `last_error.code = 'tenant_mismatch'`):
+- as app and as worker, every update of it raises `BP005`;
+- as operator, under `app.tenant_id = tA`, `operator_cancel_publish_job` raises `BP409`;
+- `operator_release_quarantined_job(<JA_FT_MISMATCH>, 'oncall-7', 'synthetic release')` returns `queued`, and leaves
+  the job `queued` with a null `last_error` and no lease;
+- it writes one audit row `publish_job.operator_released` with `detail.previous_state = 'failed_terminal'` and
+  `db_session_user`, and one `publish_job.state_changed` outbox row;
+- the job then reconciles before any send, as in §2.8.5, because `attempt_count > 0`. A re-send still needs a human
+  re-send authorisation (E01).
 
 ---
 
@@ -1966,7 +1999,7 @@ These decisions do not authorise application scaffolding (`docs/DECISIONS.md`, "
 | D-3 | Who may resolve an unknown outcome, and who may cancel it (L-2, L-4, G-B15-13) | Resolve: `tenant_owner` plus some workspace roles. Cancel: "tenant admin". | **Resolve:** `tenant_owner`, plus `workspace_admin` and `approver` of the job's workspace. Not `editor`: a `not_published` decision authorises a send of approved content after an uncertain outcome, which is closer to an approval than to scheduling. **Cancel:** `tenant_owner` and `workspace_admin` of the job's workspace. **Security review (PR #3) agrees,** and asks for the actor to be bound to a live session (follow-up B15-F5). | Owner, 2026-12-14: "Accept — Owner, workspace admins and approvers can resolve; only owner/admin can cancel." **Decided by the product owner on 2026-12-14.** |
 | D-4 | A platform-operator database role | (a) `brandpilot_operator` (NOLOGIN, granted to named staff logins, with only the three operator functions); (b) operators use a superuser or `BYPASSRLS` session | **(a).** It is auditable (`db_session_user` is recorded), least-privilege, and works under RLS. DevOps owns the logins and the runbook. **Security review conditions:** operator logins are named per person and never shared (the database records `session_user`, not `operator_ref`); those logins hold `brandpilot_operator` only; `operator_cancel_publish_job` on `unknown_needs_review` notifies `bp_security_alert` (done in round 5). | Owner, 2026-12-14: "Accept — Audited, least-privilege access." **Decided by the product owner on 2026-12-14.** |
 | D-5 | Wording of the claim AC "a forged or other-tenant ID gives indistinguishable zero rows" | (a) zero rows for every non-claimable ID of any tenant, while a guessed **due** ID of any tenant is claimed as its own tenant (§2.4); (b) put the tenant in the payload so that the claim can be scoped | **(a).** (b) contradicts D-016 (ID-only payloads; tenant never taken from the payload). Under (a), a guessed due ID dispatches exactly what its own tenant's worker would have dispatched, the worker then runs under RLS, and zero-row spikes are alerted on (queue enumeration). Please confirm this reading. **Security review conditions:** the worker takes the tenant from the claim result, never from the queue message, and quarantines (E03) on any mismatch with the message; a worker metric counts zero-row claims per queue and producer (enumeration cannot be seen in the database); a locked row returns zero rows (round 5). | Owner, 2026-12-14: "Accept with conditions — Atomic claim, tenant-scoped execution context and no arbitrary cross-tenant access." **Accepted in principle; conditions pending AC-65 to AC-79** (§2.12). |
-| D-6 | Interim `failed_terminal` plus `tenant_mismatch` rows when `quarantined` arrives | (a) leave them, with no exit, ever; (b) convert them to `quarantined` so that an operator can release them | **(a).** It matches the interim rule in §5.3 ("no release; publish through a new job") and keeps the record unchanged. None exist before the pilot. | Owner, 2026-12-14: "Accept — Permanent stop unless explicitly released by authorised platform staff." **Decided by the product owner on 2026-12-14.** |
+| D-6 | Interim `failed_terminal` plus `tenant_mismatch` rows when `quarantined` arrives | (a) leave them, with no exit, ever; (b) convert them to `quarantined` so that an operator can release them | **(a), amended by the owner's wording:** the row stays a permanent stop, with no exit for app or worker, unless platform staff release it with `operator_release_quarantined_job` (edge E23, audited exactly like a quarantine release; round 7 phase 2, AC-87). None exist before the pilot. | Owner, 2026-12-14: "Accept — Permanent stop unless explicitly released by authorised platform staff." **Decided by the product owner on 2026-12-14.** |
 | D-7 | Rollback policy | (a) reversible always; (b) reversible until the first pilot tenant, forward-only after | **(b).** See §5.1. Down re-opens the security gaps. **Enforced in the database in round 5** (§5.5 step 1), as the security review required. | Owner, 2026-12-14: "Accept — Reversible before pilot; forward-only after pilot commencement." **Accepted in principle; conditions pending AC-80 to AC-86** (§2.13). |
 | D-8 | How audit rows are protected (L-1) | (a) app and worker keep `INSERT` on `audit_events`; a trigger forces `occurred_at`, restricts `actor_kind`, and reserves the authorisation types for guard functions; (b) revoke `INSERT` and route every audit write through a definer function | **(a)** for this story. The authorisation, which is what L-1 is about, can only be written by `resolve_unknown_publish_job`, as bp-security asked. Moving every ordinary audit write behind a function would change every module's audit path before any of them exists. It can be revisited when the audit module is built. **Security review conditions:** app and worker never own the table (self-check item 7); the trigger stays `SECURITY INVOKER` (item 9); reserved types move to a prefix (follow-up B15-F6d). Residual risk: the app can attribute non-reserved events to any active member of the tenant until B15-F5. | Owner, 2026-12-14: "Accept — Trigger protection; human approvals through dedicated functions." **Decided by the product owner on 2026-12-14.** |
 | D-9 | `publish_jobs.scheduled_for` immutable | (a) immutable (reschedule = cancel plus a new job); (b) mutable while `queued` | **(a).** The slot is part of the idempotency key (§5.1), so changing it on a live job would break the key's meaning. `openapi.yaml` defines no reschedule operation today. | Owner, 2026-12-14: "Accept — Cancel and recreate to reschedule." **Decided by the product owner on 2026-12-14.** |
