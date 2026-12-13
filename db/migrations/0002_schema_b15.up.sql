@@ -172,15 +172,22 @@ AS $$
 $$;
 
 -- Webhook routing. The payload gives only the platform account id, so the tenant must be found here.
+-- D-5 (spec section 2.14.4, F3): webhook routing runs before any claim, so a bound transaction is refused.
 CREATE OR REPLACE FUNCTION resolve_connected_account(p_platform text, p_external_account_id text)
 RETURNS TABLE (tenant_id uuid, connected_account_id uuid, connection_id uuid, workspace_id uuid)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_connected_account runs before a claim' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN QUERY
   SELECT ca.tenant_id, ca.id, ca.connection_id, ca.workspace_id
   FROM connected_accounts ca
   WHERE ca.platform = p_platform AND ca.external_account_id = p_external_account_id
-    AND ca.status <> 'revoked'
-$$;
+    AND ca.status <> 'revoked';
+END $$;
 
 -- Invitation acceptance. The invitee is not yet a member, so the tenant is unknown before this lookup.
 CREATE OR REPLACE FUNCTION resolve_invitation(p_token_hash bytea)
@@ -256,7 +263,7 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   )
   UPDATE publish_jobs pj
-     SET lease_owner = p_owner,
+     SET lease_owner = bp_lease_digest(p_owner),
          lease_until = now() + make_interval(secs => p_lease_seconds),
          state = 'queued',
          version = CASE WHEN pj.state = 'queued' THEN pj.version ELSE pj.version + 1 END
@@ -281,7 +288,7 @@ CREATE UNLOGGED TABLE worker_execution_contexts (
   job_id         text,
   tenant_id      uuid NOT NULL,                    -- read from the job by the definer function, never the caller's
   workspace_id   uuid,
-  owner_nonce    text NOT NULL,
+  owner_digest   text NOT NULL,                    -- bp_lease_digest(nonce); the nonce itself is never stored
   bound_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT worker_execution_contexts_job_ck CHECK (
     (kind = 'publish_job' AND publish_job_id IS NOT NULL AND job_id IS NULL)
@@ -292,6 +299,13 @@ ALTER TABLE worker_execution_contexts FORCE ROW LEVEL SECURITY;
 -- Deny-all: only the owner (brandpilot_lookup, BYPASSRLS) reads or writes it, through the functions below.
 CREATE POLICY worker_execution_contexts_deny ON worker_execution_contexts USING (false) WITH CHECK (false);
 REVOKE ALL ON worker_execution_contexts FROM PUBLIC;
+
+-- Lease owners are stored as the SHA-256 of the claim's nonce (spec section 2.14.3, F2): reading lease_owner never
+-- reveals a nonce, so binding needs proof of it.
+CREATE OR REPLACE FUNCTION bp_lease_digest(p_nonce text) RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$ SELECT encode(sha256(convert_to(p_nonce, 'UTF8')), 'hex') $$;
 
 -- True in a session whose login is a worker (also inside every definer function it calls). Superusers are not.
 CREATE OR REPLACE FUNCTION bp_is_worker_session() RETURNS boolean
@@ -312,11 +326,11 @@ AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION bp_worker_context()
-RETURNS TABLE (kind text, publish_job_id uuid, job_id text, tenant_id uuid, workspace_id uuid, owner_nonce text)
+RETURNS TABLE (kind text, publish_job_id uuid, job_id text, tenant_id uuid, workspace_id uuid, owner_digest text)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
-  SELECT c.kind, c.publish_job_id, c.job_id, c.tenant_id, c.workspace_id, c.owner_nonce
+  SELECT c.kind, c.publish_job_id, c.job_id, c.tenant_id, c.workspace_id, c.owner_digest
     FROM worker_execution_contexts c
    WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()
 $$;
@@ -330,7 +344,7 @@ AS $$ SELECT CASE WHEN bp_is_worker_session() THEN bp_bound_tenant()
 COMMENT ON FUNCTION app_tenant_id() IS 'Tenant context for RLS. Worker sessions: the execution context bound by a claim or bind (spec section 2.12). Other sessions: SET LOCAL app.tenant_id.';
 
 -- Checks every guarded write and guard call from a worker session (spec section 2.12.5), in order: app.tenant_id
--- mismatch, no context, not the bound job. Returns the bound nonce, or null outside a worker session.
+-- mismatch, no context, not the bound job. Returns the bound lease digest, or null outside a worker session.
 CREATE OR REPLACE FUNCTION bp_assert_worker_context(p_publish_job_id uuid, p_job_id text) RETURNS text
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, public, pg_temp
@@ -359,7 +373,7 @@ BEGIN
      OR (p_job_id IS NOT NULL AND (c.kind <> 'job' OR c.job_id IS DISTINCT FROM p_job_id)) THEN
     RAISE EXCEPTION 'worker_context_violation: not the bound job' USING ERRCODE = 'BP007';
   END IF;
-  RETURN c.owner_nonce;
+  RETURN c.owner_digest;
 END $$;
 
 -- Shared start of every claim, bind and sweep (owner brandpilot_lookup; not executable by anyone else).
@@ -404,7 +418,7 @@ BEGIN
   SELECT * INTO c FROM worker_execution_contexts w
    WHERE w.xact_id = pg_current_xact_id_if_assigned() AND w.backend_pid = pg_backend_pid();
   IF FOUND THEN
-    IF c.kind = 'publish_job' AND c.publish_job_id = p_job_id AND c.owner_nonce = p_owner THEN
+    IF c.kind = 'publish_job' AND c.publish_job_id = p_job_id AND c.owner_digest = bp_lease_digest(p_owner) THEN
       RETURN QUERY SELECT pj.id, pj.tenant_id, pj.workspace_id, pj.state FROM publish_jobs pj WHERE pj.id = p_job_id;
       RETURN;
     END IF;
@@ -415,11 +429,11 @@ BEGIN
   WITH j AS (
     SELECT pj.id, pj.tenant_id, pj.workspace_id, pj.state
       FROM publish_jobs pj
-     WHERE pj.id = p_job_id AND pj.lease_owner = p_owner AND pj.lease_until > clock_timestamp()
+     WHERE pj.id = p_job_id AND pj.lease_owner = bp_lease_digest(p_owner) AND pj.lease_until > clock_timestamp()
        FOR NO KEY UPDATE
   ), ctx AS (
-    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_nonce)
-    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', j.id, j.tenant_id, j.workspace_id, p_owner FROM j
+    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_digest)
+    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', j.id, j.tenant_id, j.workspace_id, bp_lease_digest(p_owner) FROM j
     RETURNING 1
   )
   SELECT j.id, j.tenant_id, j.workspace_id, j.state FROM j;
@@ -445,7 +459,7 @@ BEGIN
   SELECT * INTO c FROM worker_execution_contexts w
    WHERE w.xact_id = pg_current_xact_id_if_assigned() AND w.backend_pid = pg_backend_pid();
   IF FOUND THEN
-    IF c.kind = 'job' AND c.job_id = p_job_id AND c.owner_nonce = p_owner THEN
+    IF c.kind = 'job' AND c.job_id = p_job_id AND c.owner_digest = bp_lease_digest(p_owner) THEN
       RETURN QUERY SELECT j.id, j.tenant_id, j.workspace_id, j.kind, j.version FROM jobs j WHERE j.id = p_job_id;
       RETURN;
     END IF;
@@ -456,11 +470,12 @@ BEGIN
   WITH j AS (
     SELECT x.id, x.tenant_id, x.workspace_id, x.kind, x.version
       FROM jobs x
-     WHERE x.id = p_job_id AND x.state = 'running' AND x.lease_owner = p_owner AND x.lease_until > clock_timestamp()
+     WHERE x.id = p_job_id AND x.state = 'running' AND x.lease_owner = bp_lease_digest(p_owner)
+       AND x.lease_until > clock_timestamp()
        FOR NO KEY UPDATE
   ), ctx AS (
-    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, job_id, tenant_id, workspace_id, owner_nonce)
-    SELECT pg_current_xact_id(), pg_backend_pid(), 'job', j.id, j.tenant_id, j.workspace_id, p_owner FROM j
+    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, job_id, tenant_id, workspace_id, owner_digest)
+    SELECT pg_current_xact_id(), pg_backend_pid(), 'job', j.id, j.tenant_id, j.workspace_id, bp_lease_digest(p_owner) FROM j
     RETURNING 1
   )
   SELECT j.id, j.tenant_id, j.workspace_id, j.kind, j.version FROM j;
@@ -501,7 +516,7 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   ), claimed AS (
   UPDATE publish_jobs pj
-     SET lease_owner = p_owner,
+     SET lease_owner = bp_lease_digest(p_owner),
          lease_until = now() + make_interval(secs => p_lease_seconds),
          state = 'queued',
          version = CASE WHEN pj.state = 'queued' THEN pj.version ELSE pj.version + 1 END
@@ -510,8 +525,8 @@ BEGIN
   RETURNING pj.id, pj.tenant_id, pj.workspace_id
   ), ctx AS (
     -- D-5: the execution context is created in the same statement as the lease (spec section 2.12.4).
-    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_nonce)
-    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', c.id, c.tenant_id, c.workspace_id, p_owner FROM claimed c
+    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_digest)
+    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', c.id, c.tenant_id, c.workspace_id, bp_lease_digest(p_owner) FROM claimed c
     RETURNING 1
   )
   SELECT c.id, c.tenant_id, c.workspace_id FROM claimed c;
@@ -546,7 +561,7 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   ), claimed AS (
   UPDATE publish_jobs pj
-     SET lease_owner = p_owner,
+     SET lease_owner = bp_lease_digest(p_owner),
          lease_until = now() + make_interval(secs => p_lease_seconds),
          state = 'reconciling',
          version = CASE WHEN pj.state = 'reconciling' THEN pj.version ELSE pj.version + 1 END
@@ -555,8 +570,8 @@ BEGIN
   RETURNING pj.id, pj.tenant_id, pj.workspace_id
   ), ctx AS (
     -- D-5: the execution context is created in the same statement as the lease (spec section 2.12.4).
-    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_nonce)
-    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', c.id, c.tenant_id, c.workspace_id, p_owner FROM claimed c
+    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, workspace_id, owner_digest)
+    SELECT pg_current_xact_id(), pg_backend_pid(), 'publish_job', c.id, c.tenant_id, c.workspace_id, bp_lease_digest(p_owner) FROM claimed c
     RETURNING 1
   )
   SELECT c.id, c.tenant_id, c.workspace_id FROM claimed c;
@@ -592,15 +607,15 @@ BEGIN
   UPDATE jobs j
      SET state = 'running',
          started_at = now(),
-         lease_owner = p_owner,
+         lease_owner = bp_lease_digest(p_owner),
          lease_until = now() + make_interval(secs => p_lease_seconds),
          version = j.version + 1
    FROM due
    WHERE j.id = due.id
   RETURNING j.id, j.tenant_id, j.workspace_id, j.kind, j.version
   ), ctx AS (
-    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, job_id, tenant_id, workspace_id, owner_nonce)
-    SELECT pg_current_xact_id(), pg_backend_pid(), 'job', c.id, c.tenant_id, c.workspace_id, p_owner FROM claimed c
+    INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, job_id, tenant_id, workspace_id, owner_digest)
+    SELECT pg_current_xact_id(), pg_backend_pid(), 'job', c.id, c.tenant_id, c.workspace_id, bp_lease_digest(p_owner) FROM claimed c
     RETURNING 1
   )
   SELECT c.id, c.tenant_id, c.workspace_id, c.kind, c.version FROM claimed c;
@@ -1468,12 +1483,12 @@ BEGIN
     RAISE EXCEPTION 'invalid argument: detail must be a JSON object of at most 4096 bytes' USING ERRCODE = '22023';
   END IF;
   -- D-5: the bound job, with the bound claim's nonce.
-  IF bp_is_worker_session() AND bp_assert_worker_context(p_job_id, NULL) IS DISTINCT FROM p_owner THEN
+  IF bp_is_worker_session() AND bp_assert_worker_context(p_job_id, NULL) IS DISTINCT FROM bp_lease_digest(p_owner) THEN
     RAISE EXCEPTION 'worker_context_violation: p_owner is not the bound claim' USING ERRCODE = 'BP007';
   END IF;
 
   SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
-  IF NOT FOUND OR j.state <> 'reconciling' OR j.lease_owner IS DISTINCT FROM p_owner
+  IF NOT FOUND OR j.state <> 'reconciling' OR j.lease_owner IS DISTINCT FROM bp_lease_digest(p_owner)
      OR j.lease_until IS NULL OR j.lease_until <= now() THEN
     RETURN;
   END IF;
@@ -1847,8 +1862,20 @@ BEGIN
       USING ERRCODE = 'BP901';
   END IF;
 
-  -- 12. D-7: when the rollback audit (0001a) is installed, it is intact. Down refuses without it.
+  -- 12. D-7: when the rollback audit (0001a) is installed, it is intact and nobody reaches its owner (spec
+  --     sections 2.13.5 and 2.14.1). Down refuses without it.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'bp_audit') THEN
+    -- No member at all, so no role reaches the owner directly or transitively.
+    FOR r IN SELECT pg_get_userbyid(a.member) AS member FROM pg_auth_members a
+              WHERE a.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'brandpilot_audit_owner') LOOP
+      RAISE EXCEPTION 'security_self_check_failed: role % is a member of brandpilot_audit_owner', r.member
+        USING ERRCODE = 'BP901';
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'brandpilot_audit_owner' AND NOT rolcanlogin
+                      AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb) THEN
+      RAISE EXCEPTION 'security_self_check_failed: brandpilot_audit_owner can log in or holds a privileged attribute'
+        USING ERRCODE = 'BP901';
+    END IF;
     IF NOT EXISTS (
          SELECT 1 FROM pg_namespace n
           WHERE n.nspname = 'bp_audit' AND pg_get_userbyid(n.nspowner) = 'brandpilot_audit_owner'
@@ -1863,7 +1890,8 @@ BEGIN
                                AND NOT (x.grantee = 'brandpilot_migrator'::regrole AND x.privilege_type = 'SELECT'))
             AND (SELECT count(*) FROM pg_trigger t
                   WHERE t.tgrelid = c.oid AND t.tgenabled = 'O'
-                    AND t.tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate')) = 2)
+                    AND t.tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate',
+                                     'schema_rollback_events_only_with_down')) = 3)
        OR NOT EXISTS (
          SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
           WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback' AND p.prosecdef
@@ -1873,6 +1901,27 @@ BEGIN
       RAISE EXCEPTION 'security_self_check_failed: the rollback audit in schema bp_audit is not intact' USING ERRCODE = 'BP901';
     END IF;
   END IF;
+
+  -- 13. D-5 (spec section 2.14.4, F3): the worker executes no RLS-bypassing definer function except the reviewed
+  --     ones, each of which checks or creates the execution context.
+  FOR r IN
+    SELECT p.oid::regprocedure AS fn
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    JOIN pg_roles o ON o.oid = p.proowner
+    WHERE p.prosecdef AND (o.rolbypassrls OR o.rolsuper)
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+      AND has_function_privilege('brandpilot_worker', p.oid, 'EXECUTE')
+      AND p.oid::regprocedure::text NOT IN (
+            'claim_publish_job(uuid,text,integer)', 'claim_reconcile_job(uuid,text,integer)',
+            'claim_job(text,text,integer)', 'bind_publish_job(uuid,text)', 'bind_job(text,text)',
+            'lease_due_publish_jobs(integer,text,integer)', 'sweep_expired_job_leases(integer)',
+            'due_reconcile_job_ids(integer)', 'resolve_connected_account(text,text)', 'bp_bound_tenant()',
+            'bp_worker_context()')
+  LOOP
+    RAISE EXCEPTION 'security_self_check_failed: the worker can execute %, which bypasses RLS without the execution context', r.fn
+      USING ERRCODE = 'BP901';
+  END LOOP;
 END $$;
 
 -- ----------------------------------------------------------------------------
@@ -2020,6 +2069,9 @@ GRANT EXECUTE ON FUNCTION bp_bound_tenant()
 GRANT EXECUTE ON FUNCTION bp_worker_context() TO brandpilot_worker, brandpilot_guard;
 GRANT EXECUTE ON FUNCTION bind_publish_job(uuid, text), bind_job(text, text) TO brandpilot_worker;
 REVOKE EXECUTE ON FUNCTION lease_due_publish_jobs(integer, text, integer) FROM brandpilot_app;
+-- D-5 (spec section 2.14.4, F3): API-only lookups bypass RLS and ignore the execution context; the worker has none.
+REVOKE EXECUTE ON FUNCTION resolve_session(bytea), memberships_for_user(uuid), resolve_user_by_email_hash(bytea),
+  resolve_invitation(bytea), resolve_external_link(bytea) FROM brandpilot_worker;
 GRANT EXECUTE ON FUNCTION claim_publish_job(uuid, text, integer), claim_reconcile_job(uuid, text, integer),
   claim_job(text, text, integer), sweep_expired_job_leases(integer), due_reconcile_job_ids(integer),
   record_reconcile_event(uuid, text, text, timestamptz, uuid, jsonb), record_late_published(uuid, text, text)

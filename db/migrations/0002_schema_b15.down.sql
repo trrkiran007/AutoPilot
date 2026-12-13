@@ -182,6 +182,7 @@ AS $$ SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid $$;
 COMMENT ON FUNCTION app_tenant_id() IS 'Tenant context for RLS. Set per transaction with SET LOCAL app.tenant_id.';
 DROP FUNCTION bp_bound_tenant();
 DROP FUNCTION bp_is_worker_session();
+DROP FUNCTION bp_lease_digest(text);
 DROP TABLE worker_execution_contexts;
 ALTER FUNCTION forbid_mutation() RESET search_path;
 ALTER FUNCTION chain_append_only_row() RESET search_path;

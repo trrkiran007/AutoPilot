@@ -2,8 +2,9 @@
 -- 0001a_rollback_audit.up.sql: permanent rollback audit (BP-SCHEMA-B15, decision D-7 owner condition)
 -- Spec: docs/03-build-pack/SCHEMA-B15-SPEC.md section 2.13. Forward-only: there is no down file, and no later
 -- down migration alters, drops or revokes anything it creates. Apply after 0001_baseline.sql. 0002_schema_b15's
--- down refuses without it. Run as the bootstrap superuser in production (follow-up B15-F7); the test harness runs
--- it as brandpilot_migrator. contracts/schema.sql includes the same text.
+-- down refuses without it. Run it as a superuser (it refuses otherwise): no role, the migrator included, may be a
+-- member of brandpilot_audit_owner (spec section 2.14.1). This file is the contract for schema bp_audit;
+-- contracts/schema.sql, which the migrator loads, does not include it.
 -- =============================================================================
 SET lock_timeout = '5s';
 
@@ -14,19 +15,28 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'bp_audit') THEN
     RAISE EXCEPTION 'down_refused: 0001a already applied' USING ERRCODE = 'BP900';
   END IF;
+  IF NOT (SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user) THEN
+    RAISE EXCEPTION 'down_refused: 0001a must be installed by a superuser (spec section 2.14.1)' USING ERRCODE = 'BP900';
+  END IF;
 END $$;
 
--- Owner of the permanent rollback audit (spec section 2.13). NOLOGIN, no members. PostgreSQL 16 gives the role
--- that creates it ADMIN OPTION; production creates it as the bootstrap superuser (follow-up B15-F7).
+-- Owner of the permanent rollback audit (spec sections 2.13 and 2.14.1). NOLOGIN, and no role is a member of it,
+-- the migrator included. Installed by a superuser: a non-superuser that creates a role keeps ADMIN on it.
 DO $$
+DECLARE
+  m record;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'brandpilot_audit_owner') THEN
     CREATE ROLE brandpilot_audit_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
+  ALTER ROLE brandpilot_audit_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+  -- Remove every existing membership, whoever granted it.
+  FOR m IN SELECT pg_get_userbyid(a.member) AS member, pg_get_userbyid(a.grantor) AS grantor
+             FROM pg_auth_members a WHERE a.roleid = 'brandpilot_audit_owner'::regrole LOOP
+    EXECUTE format('REVOKE brandpilot_audit_owner FROM %I GRANTED BY %I CASCADE', m.member, m.grantor);
+  END LOOP;
 END $$;
 
--- The migrator may act as the owner only while this file creates its objects; the grant is revoked below.
-GRANT brandpilot_audit_owner TO brandpilot_migrator WITH SET TRUE, INHERIT FALSE;
 CREATE SCHEMA bp_audit AUTHORIZATION brandpilot_audit_owner;
 SET ROLE brandpilot_audit_owner;
 REVOKE ALL ON SCHEMA bp_audit FROM PUBLIC;
@@ -68,6 +78,25 @@ CREATE TRIGGER schema_rollback_events_immutable BEFORE UPDATE OR DELETE ON bp_au
   FOR EACH ROW EXECUTE FUNCTION bp_audit.forbid_rollback_audit_change();
 CREATE TRIGGER schema_rollback_events_no_truncate BEFORE TRUNCATE ON bp_audit.schema_rollback_events
   FOR EACH STATEMENT EXECUTE FUNCTION bp_audit.forbid_rollback_audit_change();
+
+-- A record commits only together with a completed 0002 down (spec section 2.14.2, F4).
+CREATE FUNCTION bp_audit.require_completed_down() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bp_audit, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_attribute
+              WHERE attrelid = to_regclass('public.publish_attempts') AND attname = 'call_deadline_at'
+                AND NOT attisdropped)
+     OR to_regprocedure('public.security_self_check()') IS NOT NULL THEN
+    RAISE EXCEPTION 'down_refused: a rollback record needs a completed 0002 down in the same transaction'
+      USING ERRCODE = 'BP900';
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION bp_audit.require_completed_down() FROM PUBLIC;
+CREATE CONSTRAINT TRIGGER schema_rollback_events_only_with_down AFTER INSERT ON bp_audit.schema_rollback_events
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bp_audit.require_completed_down();
 
 -- The only writer. Called by 0002_schema_b15.down.sql after its pre-flight and before it removes any protection,
 -- so the row exists if and only if the down commits. It reads the acknowledgement itself.
@@ -142,6 +171,5 @@ GRANT SELECT ON bp_audit.schema_rollback_events TO brandpilot_migrator;
 GRANT USAGE ON SCHEMA bp_audit TO brandpilot_migrator;
 
 RESET ROLE;
-REVOKE brandpilot_audit_owner FROM brandpilot_migrator GRANTED BY brandpilot_migrator;
 
 COMMIT;
