@@ -139,6 +139,58 @@ fixture surgery from inside a worker transaction), `bp_test.e04`, `clone_pj`, `p
 | `sql/D7-table_constraints.sql` | CHECKs, NOT NULL and GENERATED ALWAYS on the record table |
 
 
+### Result against the architect's migration (b6b... merged, 0001a + 0002 up/validate/down)
+
+`db/tests/run.sh` : 110 tests, 110 passed. 34 are new (AC-65 to AC-87, D5-*, D7-*); 42 existing tests were adapted (below).
+
+### Existing tests adapted for D-5 (no security assertion weakened)
+
+A worker no longer follows `app.tenant_id` (spec §2.12): it must claim or bind before it reads or writes, and it sees and changes only its bound job.
+`bp_test.wb(id)` (harness, superuser-owned) binds the worker's current transaction to a publish job (uuid text) or a running generic job (`job_` id);
+where the job has no live lease it puts a fixture lease on it first (replica role), and `bp_test.wb_end(uuid)` removes that lease again before COMMIT.
+Where a test used to check "another tenant's job is invisible / refused through `app.tenant_id`" it now checks the stronger result: zero rows for an
+unbound worker, BP007 for a worker whose GUC differs from the bound tenant, and BP007 for a second claim or a guard call on another job.
+Tests adapted: AC-04, 12, 13, 17, 19, 25, 28 to 33, 35, 38 to 42 (both), 46, 47, 50 (both), SEC-F1, SEC-F2 (both), SEC-F4, SEC-R2-3 (workers); AC-21 and AC-22
+(the lookup role owns `worker_execution_contexts`; `bp_bound_tenant()` is executable by the operator, spec §2.12.3); AC-33 and AC-34 (the operator release of a held
+`failed_terminal` job is edge E23, so it is no longer refused: AC-33 shows it inside a rolled-back transaction and keeps every other path refused; AC-87 is the E23 test);
+AC-54 (the context table is excluded from the row digests). `run.sh` loads 0001a after the baseline and accepts several globs joined with `|` (`run.sh all 'AC-6|D5-'`).
+
+Things a test can no longer do, and what replaced it: a worker cannot bind to an expired lease (AC-39d, AC-46: bind returns zero rows, the unbound worker is refused); a worker cannot
+write twice out of a leased state in one transaction (the first state change releases the lease, B15-F2w: AC-42 re-binds); a worker cannot bind to a queued generic job
+(AC-12, AC-47: claim it, then do fixture surgery inside the transaction); a dual (app + worker) login is a worker session (AC-32: bound by the fixture, still refused by class).
+
+### Mutation proof (scratch copies of the migration, not committed)
+
+Each row: one protection removed in a copy of `db/migrations/` passed through `BP_MIGRATIONS_DIR`, and the tests that then fail (all of them pass on the real migration).
+Where the migration's own `security_self_check()` or `0002 validate` would stop the copy before any test could run (items 11 and 12, and the audit checks), that check is switched
+off in the copy as well, so the row shows the tests catch the missing protection on their own.
+
+| # | Protection removed | Tests that fail |
+|---|---|---|
+| M1 | the binding in the worker's RLS path (`app_tenant_id()` follows `app.tenant_id` again for workers) | AC-65, 66, 67, 68, 72, 75 (both), 76, 77, 78, D5-guc, D5-esc, D5-shadow, D5-parallel |
+| M2 | BP007 on an `app.tenant_id` that differs from the bound tenant (`bp_assert_worker_context`) | AC-67, 76, D5-guc, D5-esc |
+| M3 | the live-lease check in `bind_publish_job` | AC-73 |
+| M4a | the context table granted to the worker (self-check item 11 off) | AC-70, 79, D5-esc |
+| M4b | as M4a, and the deny-all policy made permissive | AC-70, 79, D5-esc |
+| M9 | a context survives its transaction (matched on the backend only) | AC-68 |
+| M10 | a second claim or bind is allowed in a bound transaction | AC-71 |
+| M5 | the D-7 audit insert removed from `0002 down` | AC-83, 84, 86 |
+| M6 | the no-mutation triggers removed from the audit table (self-check item 12 off) | AC-80, 81, 84 |
+| M7 | the audit table and schema granted to app, worker and operator (self-check item 12 off) | AC-80, 81 |
+| M8 | edge E23 (held `failed_terminal` to `queued`) open to the worker and the app, not only the operator | AC-33, 87 |
+
+### Spec ambiguities found while writing these tests
+
+- AC-75(a) said the intent insert after a takeover raises `42501` (RLS); the BEFORE-row trigger runs first and raises BP007. Corrected in dcef3cb.
+- AC-86 named `publish_jobs.lease_owner`, a baseline column that down keeps; the blocking view must depend on `jobs.lease_owner`. Corrected in dcef3cb.
+- AC-80 said `0002 up` raises on a database without 0001a; after dcef3cb only `down` needs it (the test follows dcef3cb).
+- AC-21 and AC-22 say no table-level `UPDATE`/`INSERT`/`DELETE` for `brandpilot_lookup` on any table in `public`, but §2.12.2 makes it the owner of `worker_execution_contexts`, and an owner holds every privilege. The tests exempt that one table and assert it is the only table the role owns.
+- §2.12.2 says no other role is granted a privilege on the context table. The migrator is a member of `brandpilot_lookup` (inherit), so it holds the owner's rights through membership. The tests do not assert `42501` for the migrator on the context table or the claim functions.
+- Fixtures `JA_DUE2`, `JA_RECON`, `JA_RECON2` and `JOB_A` used in the AC text are not in the §4.5 list. Mapped to `clone_pj(JA_DUE)`, `JA_RECONCILING`, `JA_RECON_FOR_MARKER` and `GA_QUEUED`.
+- AC-66 expects `42501` for a worker insert into `escalation_events` with no context; no §2.7 trigger covers that table, so RLS decides (`42501`).
+- Some old fixtures hold a lease whose owner is not a valid nonce (`fixture-owner`, `buggy-path`); `bind_*` refuses those owners (`22023`), so `bp_test.wb` replaces such a lease.
+- The spec does not say whether a worker with a still-live but changed lease (taken over by another claim) may finish its own transaction: AC-75(b) asserts only that a transaction that began inside its lease cannot take E01 after the lease expired, and that a new transaction cannot bind.
+
 ## Regression tests for the bp-security and bp-reviewer findings on PR #3 (`SEC-*`)
 
 `db/tests/run.sh all 'SEC-*'` runs only these. They were written from the finding text and SPEC §2.11, and each has a
