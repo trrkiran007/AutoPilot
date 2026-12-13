@@ -847,7 +847,8 @@ are `BP005`, covered in AC-34.)
 - `cancel_unknown_publish_job` raises `BP409`;
 - `operator_release_quarantined_job` and `operator_cancel_publish_job` raise `BP409`.
 
-The row is unchanged at the end.
+The job row is unchanged at the end. Its attempt row is not: `record_late_published` sets the attempt to `published`
+and records the post (§2.8.4), as it does for every late `Published`.
 
 **AC-34 Quarantine is released only by an operator.** **Given** `JA_QUARANTINED`:
 - as worker and as app, any update raises `BP005`.
@@ -899,7 +900,7 @@ transaction:
 - (d) On `JA_EXPIRED_LEASE` without claiming it → `BP003`.
 - (e) On `JA_DUE` after a `platform_posts` row for it was inserted earlier in the transaction → `BP003`.
 - (f) A valid update followed by `COMMIT` with no attempt insert → `COMMIT` fails with `BP003`
-  (`LAST_ERROR_SQLSTATE`).
+  (`LAST_ERROR_SQLSTATE`, a psql variable: compare it as `text`).
 - (g) A valid update plus the attempt insert, `status = 'sending'`, `attempt_no = 1`, `call_deadline_at = now() +
   120 s` → `COMMIT` succeeds.
 - (h) The superuser fixture sets `JA_FUTURE_CLAIMED` (`queued`, live lease, `scheduled_for = now() + 1 h`); E01 on it
@@ -944,8 +945,9 @@ transaction:
 
 **AC-43 Resolution guards** (L-2). As app under `tA`:
 - On `JA_DUE`, any outcome raises `BP409`. On `JA_UNKNOWN`, `p_expected_attempt_count = 2` raises `BP409`.
-- On `JA_UNKNOWN_EXHAUSTED` (`attempt_count = max_attempts`), `not_published` raises `BP409`, and `published` with a
-  URL succeeds.
+- On `JA_UNKNOWN_EXHAUSTED` (`attempt_count = max_attempts = 3`, so `p_expected_attempt_count = 3`), `not_published`
+  raises `BP409`, and `published` with a URL succeeds: exhaustion limits only `not_published`, because `published`
+  sends nothing (§2.8.1).
 - Actors: `uA_owner`, `uA_admin` and `uA_approver` succeed (fresh database each). `uA_editor`, `uA_viewer`,
   `uA_revoked`, `uA2_admin` and `uB_admin` raise `BP403`. These follow the recommended D-3; if D-3 decides
   differently, QA changes only this list.
@@ -976,7 +978,8 @@ transaction:
 - On `JA_RECON_FOR_MARKER` (`J` is in the past): with `clock_timestamp() + interval '1 min'` it raises `22023`
   (`search start in the future`); with `clock_timestamp()`, one row is returned and `checked_at` equals the value
   passed.
-- With the wrong `p_owner`, or after the lease has expired, zero rows.
+- With a well-formed nonce that is not the lease owner, or after the lease has expired, zero rows. A malformed
+  `p_owner` raises `22023` (§2.8.3).
 - `p_result = 'resolved'` raises `22023`.
 - `matched` with another job's post raises `22023`.
 
