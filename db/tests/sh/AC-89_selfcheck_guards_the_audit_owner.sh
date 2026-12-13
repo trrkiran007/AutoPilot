@@ -9,6 +9,7 @@ BP_TEST_NAME="$(basename "$0")"
 # undoing it makes the check pass again. Roles are cluster-wide, so every change is undone, also when the test fails.
 AO=brandpilot_audit_owner
 T="$BP_DB"
+bp_hide_helpers "$T"   # self-check item 13 (round 9): no definer helper for the worker logins
 bp_psql postgres postgres -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bp_test_x') THEN CREATE ROLE bp_test_x NOLOGIN; END IF; END \$\$" >/dev/null
 cleanup() {
   bp_psql postgres postgres -c "REVOKE bp_test_x FROM brandpilot_migrator" -c "REVOKE $AO FROM bp_test_x" -c "REVOKE $AO FROM brandpilot_migrator" \

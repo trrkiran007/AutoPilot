@@ -242,8 +242,10 @@ bp_clear_blockers() {
 # bp_down_ack_as ROLE DB  -> the down file, acknowledged for DB, run as ROLE; output on stdout+stderr
 bp_down_ack_as() { bp_psql "$1" "$2" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:$2'" -f "$BP_MIG/0002_schema_b15.down.sql" 2>&1; }
 
-bp_up()       { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.up.sql"; }
-bp_validate() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.validate.sql"; }
+# bp_hide_helpers DB -> takes the definer helpers away from the worker logins (SPEC §2.14.6 N4: self-check item 13), in a copy of the template
+bp_hide_helpers() { bp_psql postgres "$1" -c "SELECT bp_test.helpers_to_workers(false)" >/dev/null 2>&1 || true; }
+bp_up()       { bp_hide_helpers "$1"; bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.up.sql"; }
+bp_validate() { bp_hide_helpers "$1"; bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.validate.sql"; }
 bp_down()     { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.down.sql"; }
 # Down with the acknowledgement that SPEC section 5.5 (round 5) requires once tenant data exists.
 bp_down_ack() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:$1'" -f "$BP_MIG/0002_schema_b15.down.sql"; }

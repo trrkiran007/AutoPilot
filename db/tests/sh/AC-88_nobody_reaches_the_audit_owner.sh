@@ -50,6 +50,7 @@ routes() {   # DB LABEL
 
 # 1. the template, as built by the harness
 T="$BP_DB"
+bp_hide_helpers "$T"   # self-check item 13 (round 9): no definer helper for the worker logins
 no_member "$T" "the template"
 routes "$T" "template"
 bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND NOT tgisinternal AND tgenabled = 'O') = 3" "AC-88 three enabled triggers on the audit table"

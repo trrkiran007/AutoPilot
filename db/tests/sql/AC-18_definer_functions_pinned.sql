@@ -39,6 +39,8 @@ BEGIN
 END $$;
 
 -- the self-check passes on the migrated schema ...
+\c - postgres
+SELECT bp_test.helpers_to_workers(false);   -- self-check item 13 (round 9: no definer helper for the worker logins)
 \c - brandpilot_migrator
 SELECT security_self_check();
 -- ... and catches an unpinned definer function, naming it

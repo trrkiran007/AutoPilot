@@ -23,7 +23,7 @@ bp_assert "$T" "NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r
 bp_assert "$T" "NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = '$AO')" "AC-80 the audit owner is a member of nothing"
 # the table's columns are exactly the spec's: nothing secret, nothing extra
 bp_assert_eq "$(bp_scalar "$T" "SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns WHERE table_schema = 'bp_audit' AND table_name = 'schema_rollback_events'")" \
-  "ack_source,ack_value,acknowledged,application_name,backend_pid,client_addr,current_user_name,database_name,id,migration,mode,publish_attempt_count,quarantined_jobs,recorded_at,session_user_name,tenant_count,tenant_mismatch_escalations,txn_started_at,xact_id" "AC-80 the column set"
+  "ack_source,ack_value,acknowledged,application_name,b15_objects,backend_pid,client_addr,current_user_name,database_name,id,migration,mode,publish_attempt_count,quarantined_jobs,recorded_at,session_user_name,tenant_count,tenant_mismatch_escalations,txn_started_at,xact_id" "AC-80 the column set"
 # privileges: nobody but the migrator holds anything
 for r in public brandpilot_app brandpilot_worker brandpilot_operator brandpilot_guard brandpilot_lookup bp_test_app bp_test_worker bp_test_operator bp_test_dual bp_test_outsider; do
   bp_assert "$T" "NOT has_schema_privilege('$r', 'bp_audit', 'USAGE') AND NOT has_schema_privilege('$r', 'bp_audit', 'CREATE')" "AC-80 $r has no privilege on schema bp_audit"

@@ -7,6 +7,7 @@ BP_TEST_NAME="$(basename "$0")"
 
 # AC-96 Self-check item 13 is an exact allowlist over every role a worker login can reach (SPEC §2.14.6 N4), whatever the function owner.
 T="$BP_DB"
+bp_hide_helpers "$T"   # self-check item 13 (round 9): no definer helper for the worker logins
 cleanup() {
   bp_psql postgres postgres -c "DROP SCHEMA IF EXISTS qa_n4 CASCADE" -c "GRANT brandpilot_worker TO bp_test_dual" >/dev/null 2>&1 || true
   bp_psql postgres postgres -c "DROP OWNED BY bp_test_n4" -c "DROP ROLE IF EXISTS bp_test_n4" >/dev/null 2>&1 || true

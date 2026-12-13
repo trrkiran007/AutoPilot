@@ -168,6 +168,8 @@ step "create bp_template" bp_mkdb bp_template bp_baseline
 step "0002 up" bp_up bp_template
 step "0002 validate" bp_validate bp_template
 step "20_fixtures" psql_su bp_template -f "$BP_TESTS/lib/20_fixtures.sql"
+# Round 9 (SPEC §2.14.6 N4): the definer helpers reach the worker logins only now, after the last self-check of the build
+step "helpers for the worker logins" psql_su bp_template -c 'SELECT bp_test.helpers_to_workers(true)'
 BP_EXTRA_DBS=()   # templates are kept; only per-test databases are dropped
 
 # ---------------------------------------------------------------- test loop

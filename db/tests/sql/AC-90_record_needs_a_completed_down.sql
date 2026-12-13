@@ -36,15 +36,12 @@ BEGIN;
 SET CONSTRAINTS ALL IMMEDIATE;
 SELECT bp_test.expect_error($q$SELECT bp_audit.record_schema_rollback('refuse', '{"tenants": 0, "publish_attempts": 0, "quarantined_jobs": 0, "tenant_mismatch_escalations": 0}'::jsonb)$q$, 'BP900', 'AC-90d immediate: refused at the statement');
 ROLLBACK;
--- (e) partial reversal is not a completed down: only security_self_check() dropped, call_deadline_at still present
+-- (e) partial reversal is not a completed down: only security_self_check() dropped, call_deadline_at still present. Round 9 (§2.14.6 N1): the writer
+-- refuses at the CALL when any of 0002's objects is missing (it used to refuse at COMMIT); either way no record is left.
 BEGIN;
 DROP FUNCTION security_self_check();
-SELECT bp_audit.record_schema_rollback('refuse', '{"tenants": 0, "publish_attempts": 0, "quarantined_jobs": 0, "tenant_mismatch_escalations": 0}'::jsonb);
-\set ON_ERROR_STOP 0
-COMMIT;
-\set ON_ERROR_STOP 1
-SELECT :'LAST_ERROR_SQLSTATE' AS st2 \gset
-SELECT bp_test.assert_eq(:'st2'::text, 'BP900'::text, 'AC-90e dropping only security_self_check() does not make it a completed down');
+SELECT bp_test.assert_true(bp_test.error_text($q$SELECT bp_audit.record_schema_rollback('refuse', '{"tenants": 0, "publish_attempts": 0, "quarantined_jobs": 0, "tenant_mismatch_escalations": 0}'::jsonb)$q$) LIKE 'BP900|%', 'AC-90e dropping only security_self_check() is refused (BP900)');
+ROLLBACK;
 \c - postgres
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_audit.schema_rollback_events), :n0::bigint, 'AC-90 no row after any attempt');
 SELECT bp_test.assert_true(to_regprocedure('security_self_check()') IS NOT NULL, 'AC-90e the refused commit left the self-check function in place');

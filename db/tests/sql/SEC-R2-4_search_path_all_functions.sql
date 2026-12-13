@@ -16,6 +16,8 @@ SELECT bp_test.assert_eq(count(*), 0::bigint, 'SEC-R2-4 every non-extension func
 SELECT bp_test.assert_true(count(*) >= 20, 'SEC-R2-4 the check looked at many functions (' || count(*) || ')')
   FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f' AND p.proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp'];
 
+\c - postgres
+SELECT bp_test.helpers_to_workers(false);   -- self-check item 13 (round 9: no definer helper for the worker logins)
 \c - brandpilot_migrator
 SELECT security_self_check();
 -- (a) the spec's probe: reset an existing invoker trigger function

@@ -10,8 +10,8 @@ SET client_min_messages = notice;
 \c - postgres
 SET session_replication_role = replica;
 INSERT INTO bp_audit.schema_rollback_events (recorded_at, txn_started_at, xact_id, migration, database_name, session_user_name, current_user_name, backend_pid, mode, acknowledged,
-                                             tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations)
-  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'qa_fixture', 'brandpilot_migrator', 'brandpilot_migrator', 1, 'refuse', false, 0, 0, 0, 0)
+                                             tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations, b15_objects)
+  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'qa_fixture', 'brandpilot_migrator', 'brandpilot_migrator', 1, 'refuse', false, 0, 0, 0, 0, '[]'::jsonb)
   RETURNING id AS rec1 \gset
 RESET session_replication_role;
 \c - postgres
@@ -22,8 +22,8 @@ CREATE FUNCTION bp_test.t_ac81(p_label text) RETURNS void LANGUAGE plpgsql AS $f
 BEGIN
   PERFORM bp_test.expect_error('SELECT count(*) FROM bp_audit.schema_rollback_events', '42501', p_label || ' SELECT');
   PERFORM bp_test.expect_error($q$INSERT INTO bp_audit.schema_rollback_events (recorded_at, txn_started_at, xact_id, migration, database_name, session_user_name, current_user_name, backend_pid, mode, acknowledged,
-                                    tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations)
-                                  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'x', 'x', 'x', 1, 'map', true, 0, 0, 0, 0)$q$, '42501', p_label || ' INSERT (a forged record)');
+                                    tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations, b15_objects)
+                                  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'x', 'x', 'x', 1, 'map', true, 0, 0, 0, 0, '[]'::jsonb)$q$, '42501', p_label || ' INSERT (a forged record)');
   PERFORM bp_test.expect_error('UPDATE bp_audit.schema_rollback_events SET acknowledged = false', '42501', p_label || ' UPDATE');
   PERFORM bp_test.expect_error('DELETE FROM bp_audit.schema_rollback_events', '42501', p_label || ' DELETE');
   PERFORM bp_test.expect_error('TRUNCATE bp_audit.schema_rollback_events', '42501', p_label || ' TRUNCATE');
@@ -58,8 +58,8 @@ SELECT bp_test.expect_error('UPDATE bp_audit.schema_rollback_events SET acknowle
 SELECT bp_test.expect_error('DELETE FROM bp_audit.schema_rollback_events', '42501', 'AC-81 migrator DELETE');
 SELECT bp_test.expect_error('TRUNCATE bp_audit.schema_rollback_events', '42501', 'AC-81 migrator TRUNCATE');
 SELECT bp_test.expect_error($q$INSERT INTO bp_audit.schema_rollback_events (recorded_at, txn_started_at, xact_id, migration, database_name, session_user_name, current_user_name, backend_pid, mode, acknowledged,
-                                    tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations)
-                                  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'x', 'x', 'x', 1, 'map', true, 0, 0, 0, 0)$q$, '42501', 'AC-81 migrator INSERT (a forged record)');
+                                    tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations, b15_objects)
+                                  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'x', 'x', 'x', 1, 'map', true, 0, 0, 0, 0, '[]'::jsonb)$q$, '42501', 'AC-81 migrator INSERT (a forged record)');
 SELECT bp_test.expect_error('ALTER TABLE bp_audit.schema_rollback_events DISABLE TRIGGER ALL', '42501', 'AC-81 migrator DISABLE TRIGGER');
 SELECT bp_test.expect_error('DROP SCHEMA bp_audit CASCADE', '42501', 'AC-81 migrator DROP SCHEMA');
 SELECT bp_test.expect_error('CREATE OR REPLACE FUNCTION bp_audit.record_schema_rollback(text, jsonb) RETURNS bigint LANGUAGE sql AS $f$ SELECT 1::bigint $f$', '42501', 'AC-81 migrator replaces the writer');

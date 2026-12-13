@@ -40,6 +40,7 @@ COMMIT;
 
 -- the self-check passes, and items 11 and 12 are real checks
 \c - postgres
+SELECT bp_test.helpers_to_workers(false);   -- self-check item 13 (round 9: no definer helper for the worker logins)
 SELECT security_self_check();   -- raises BP901 if anything is wrong, so reaching the next line is the assertion
 -- item 11, by catalog
 SELECT bp_test.assert_eq((SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'worker_execution_contexts'::regclass), 'brandpilot_lookup', 'AC-79 item 11: owner is brandpilot_lookup');

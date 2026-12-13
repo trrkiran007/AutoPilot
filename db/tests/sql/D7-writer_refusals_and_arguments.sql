@@ -51,10 +51,15 @@ BEGIN;
 SELECT bp_audit.record_schema_rollback('refuse', '{"tenants":1,"publish_attempts":2,"quarantined_jobs":3,"tenant_mismatch_escalations":4}') AS r1 \gset
 SELECT bp_test.assert_true(acknowledged = false AND ack_value IS NULL AND ack_source IS NULL AND mode = 'refuse' AND tenant_count = 1 AND publish_attempt_count = 2 AND quarantined_jobs = 3 AND tenant_mismatch_escalations = 4
                            AND database_name = current_database() AND session_user_name = 'brandpilot_migrator' AND migration = '0002_schema_b15', 'D7 an unacknowledged record') FROM bp_audit.schema_rollback_events WHERE id = :r1;
+-- (one record per transaction, §2.14.6 N1: each record below is made in its own, rolled-back transaction)
+ROLLBACK;
+BEGIN;
 -- a wrong acknowledgement: still false
 SELECT set_config('brandpilot.b15_down_ack', 'reopens-security-gaps:some_other_db', false);
 SELECT bp_audit.record_schema_rollback('map', '{"tenants":0,"publish_attempts":0,"quarantined_jobs":0,"tenant_mismatch_escalations":0}') AS r2 \gset
 SELECT bp_test.assert_true(acknowledged = false AND ack_value IS NULL, 'D7 a wrong-database acknowledgement is not recorded as one') FROM bp_audit.schema_rollback_events WHERE id = :r2;
+ROLLBACK;
+BEGIN;
 -- the right acknowledgement, from the session
 SELECT set_config('brandpilot.b15_down_ack', 'reopens-security-gaps:' || current_database(), false);
 SELECT bp_audit.record_schema_rollback('map', '{"tenants":0,"publish_attempts":0,"quarantined_jobs":0,"tenant_mismatch_escalations":0}') AS r3 \gset

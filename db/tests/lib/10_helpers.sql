@@ -576,7 +576,25 @@ BEGIN
   FOR r IN SELECT p.oid::regprocedure AS fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'bp_test' AND p.prosecdef LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', r.fn);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO bp_test_app, bp_test_worker, bp_test_dual, bp_test_operator, bp_test_outsider, bp_test_temp_worker,
-                    brandpilot_app, brandpilot_migrator', r.fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO bp_test_app, bp_test_operator, bp_test_outsider, brandpilot_migrator', r.fn);
+  END LOOP;
+END $$;
+
+-- Round 9 (SPEC §2.14.6 N4): self-check item 13 rejects a SECURITY DEFINER function that any role reachable from a worker login can execute, whoever owns
+-- it. The harness's definer helpers (su, su_exec, wb, ...) are therefore granted to the worker logins (bp_test_worker, bp_test_dual,
+-- bp_test_temp_worker) only AFTER 0002 up and validate, in the test template, by helpers_to_workers(true). A test that runs 0002 up or the
+-- self-check on a copy of that template first calls helpers_to_workers(false) (the copy is thrown away afterwards). The roles brandpilot_app,
+-- brandpilot_worker and PUBLIC never hold them.
+CREATE FUNCTION bp_test.helpers_to_workers(p_on boolean) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT p.oid::regprocedure AS fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'bp_test' AND p.prosecdef LOOP
+    IF p_on THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO bp_test_worker, bp_test_dual, bp_test_temp_worker', r.fn);
+    ELSE
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM bp_test_worker, bp_test_dual, bp_test_temp_worker', r.fn);
+    END IF;
   END LOOP;
 END $$;

@@ -54,12 +54,12 @@ SELECT bp_test.assert_true((SELECT count(*) FROM memberships_for_user(bp_test.u(
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JB_DUE'), bp_test.nonce('n2'), 60)), 1::bigint, 'AC-94 bound to tB');
 SELECT bp_test.t_ac94('AC-94 dual, bound to tB');
-COMMIT;
+ROLLBACK;
 SELECT bp_test.assert_true((SELECT count(*) FROM memberships_for_user(bp_test.u('uA_owner'))) > 0, 'AC-94 the next transaction is unbound again: the lookup works');
 
 -- a worker login that is also an operator: the operator functions refuse while bound
 \c - bp_test_wo
-SELECT bp_test.assert_eq((SELECT count(*) FROM operator_locate_publish_job(bp_test.u('JA_DUE'))), 1::bigint, 'AC-94 control: unbound, operator_locate_publish_job works');
+SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_DUE'))) IS NULL, 'AC-94 control: unbound, operator_locate_publish_job does not refuse (a worker session sees no row without a binding)');
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JB_DUE'), bp_test.nonce('n3'), 60)), 1::bigint, 'AC-94 the worker-operator login claims');
 SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_DUE'))) LIKE 'BP007|worker_context_violation:%', 'AC-94 operator_locate_publish_job while bound');

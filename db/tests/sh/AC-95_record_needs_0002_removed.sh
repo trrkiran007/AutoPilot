@@ -104,7 +104,7 @@ bp_assert "$D" "to_regprocedure('security_self_check()') IS NOT NULL" "AC-95 and
 
 # --- a real down: the record's b15_objects, and every recorded object gone
 bp_newdb g bp_template; G="$BP_LAST_DB"; bp_clear_blockers "$G"
-trg_oids="$(while read -r trg tbl; do bp_scalar "$G" "SELECT t.oid FROM pg_trigger t WHERE t.tgname = '$trg' AND t.tgrelid = to_regclass('$tbl')"; done < "$BP_OUT/triggers.txt" | tr '\n' ' ')"
+trg_oids="$(while read -r trg tbl <&3; do bp_scalar "$G" "SELECT t.oid FROM pg_trigger t WHERE t.tgname = '$trg' AND t.tgrelid = to_regclass('$tbl')" </dev/null; done 3< "$BP_OUT/triggers.txt" | tr '\n' ' ')"
 fn_oids="$(for f in 'security_self_check()' 'bp_lease_digest(text)' 'bp_claim_begin(boolean, integer)' 'claim_publish_job(uuid, text, integer)' 'bind_publish_job(uuid, text)'; do bp_scalar "$G" "SELECT to_regprocedure('$f')::oid"; done | tr '\n' ' ')"
 rel_oid="$(bp_scalar "$G" "SELECT 'worker_execution_contexts'::regclass::oid")"
 col_rel="$(bp_scalar "$G" "SELECT 'publish_attempts'::regclass::oid")"
