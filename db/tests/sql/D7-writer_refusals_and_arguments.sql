@@ -45,6 +45,8 @@ SELECT bp_test.expect_error($q$SELECT bp_audit.record_schema_rollback('map', NUL
 SELECT bp_test.expect_error($q$SELECT bp_audit.record_schema_rollback('map', '{"tenants":0,"publish_attempts":0,"quarantined_jobs":0,"tenant_mismatch_escalations":0}', 'reopens-security-gaps:x')$q$, '42883', 'D7 the acknowledgement cannot be passed in (no three-argument form)');
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_audit.schema_rollback_events), 0::bigint, 'D7 no refused call left a record');
 
+-- (round 8, §2.14.2: a record outside a completed down is refused at COMMIT, so the checks below read the rows inside the transaction and roll it back)
+BEGIN;
 -- no acknowledgement set: acknowledged = false and nothing stored from the session
 SELECT bp_audit.record_schema_rollback('refuse', '{"tenants":1,"publish_attempts":2,"quarantined_jobs":3,"tenant_mismatch_escalations":4}') AS r1 \gset
 SELECT bp_test.assert_true(acknowledged = false AND ack_value IS NULL AND ack_source IS NULL AND mode = 'refuse' AND tenant_count = 1 AND publish_attempt_count = 2 AND quarantined_jobs = 3 AND tenant_mismatch_escalations = 4
@@ -60,6 +62,8 @@ SELECT bp_test.assert_true(acknowledged = true AND ack_value = 'reopens-security
 SELECT bp_test.assert_true(:r1 < :r2 AND :r2 < :r3, 'D7 ids increase');
 -- a role set on the session through SET ROLE is recorded as the caller's role, not the owner of the definer function
 SELECT bp_test.assert_true(current_user_name = 'brandpilot_migrator' AND current_user_name <> 'brandpilot_audit_owner', 'D7 current_user_name is the caller, not the definer owner') FROM bp_audit.schema_rollback_events WHERE id = :r3;
+
+ROLLBACK;
 
 \c - postgres
 DROP OWNED BY bp_test_mixed_app; DROP ROLE bp_test_mixed_app;

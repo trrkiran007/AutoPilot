@@ -26,7 +26,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('X_TE
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60)), 1::bigint,
                          'AC-19 the real row is claimed');
 \c - postgres
-SELECT bp_test.assert_eq(lease_owner, bp_test.nonce('n1'), 'AC-19 the real JA_DUE is the one that was leased')
+SELECT bp_test.assert_eq(lease_owner, bp_lease_digest(bp_test.nonce('n1')), 'AC-19 the real JA_DUE is the one that was leased')
   FROM publish_jobs WHERE id = bp_test.u('JA_DUE');
 
 -- the app shadows memberships so that uA_viewer looks like a workspace_admin

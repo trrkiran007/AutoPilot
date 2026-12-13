@@ -19,7 +19,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE tenant_id = bp
 SELECT bp_test.assert_eq(bp_test.su('SELECT count(*) FROM worker_execution_contexts'), '1', 'AC-65 exactly one context row exists');
 SELECT bp_test.assert_eq(bp_test.su($q$SELECT (xact_id = pg_current_xact_id() AND backend_pid = pg_backend_pid() AND kind = 'publish_job'
                                           AND publish_job_id = '$q$ || bp_test.u('JA_DUE') || $q$' AND job_id IS NULL
-                                          AND owner_nonce = '$q$ || bp_test.nonce('n1') || $q$' AND tenant_id = '$q$ || bp_test.u('tA') || $q$'
+                                          AND owner_digest = '$q$ || bp_lease_digest(bp_test.nonce('n1')) || $q$' AND tenant_id = '$q$ || bp_test.u('tA') || $q$'
                                           AND workspace_id = '$q$ || bp_test.u('wsA1') || $q$')::text
                                      FROM worker_execution_contexts$q$), 'true', 'AC-65 the context row is this transaction, JA_DUE, n1, tA, wsA1');
 COMMIT;
@@ -36,8 +36,8 @@ COMMIT;
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_reconcile_job(bp_test.u('JA_RECONCILING'), bp_test.nonce('n3'), 60)), 1::bigint, 'AC-65 claim_reconcile_job returns one row');
 SELECT bp_test.assert_eq(bp_bound_tenant(), bp_test.u('tA'), 'AC-65 claim_reconcile_job binds tA');
-SELECT bp_test.assert_eq(bp_test.su($q$SELECT kind || ':' || publish_job_id || ':' || owner_nonce FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()$q$),
-                         'publish_job:' || bp_test.u('JA_RECONCILING') || ':' || bp_test.nonce('n3'), 'AC-65 claim_reconcile_job context row');
+SELECT bp_test.assert_eq(bp_test.su($q$SELECT kind || ':' || publish_job_id || ':' || owner_digest FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()$q$),
+                         'publish_job:' || bp_test.u('JA_RECONCILING') || ':' || bp_lease_digest(bp_test.nonce('n3')), 'AC-65 claim_reconcile_job context row');
 COMMIT;
 
 -- and a job of tenant B binds tenant B, nothing of tenant A

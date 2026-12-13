@@ -19,7 +19,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_reconcile_job(x, bp_test.no
   FROM (SELECT bp_test.u(n) AS x FROM unnest(ARRAY['JA_SENDING_LIVE', 'JA_DUE', 'JA_UNKNOWN', 'JA_RATE_DUE', 'JA_RECONCILING_NOT_DUE']) n) q;
 
 \c - postgres
-SELECT bp_test.assert_true(state = 'reconciling' AND lease_owner = bp_test.nonce('n1'), 'AC-10 JA_RECONCILING stays reconciling and is leased')
+SELECT bp_test.assert_true(state = 'reconciling' AND lease_owner = bp_lease_digest(bp_test.nonce('n1')), 'AC-10 JA_RECONCILING stays reconciling and is leased')
   FROM publish_jobs WHERE id = bp_test.u('JA_RECONCILING');
 SELECT bp_test.assert_true(state = 'reconciling' AND version = :v_exp + 1, 'AC-10 JA_SENDING_EXPIRED became reconciling, version + 1')
   FROM publish_jobs WHERE id = bp_test.u('JA_SENDING_EXPIRED');

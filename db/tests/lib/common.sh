@@ -216,7 +216,7 @@ bp_race_results() {
 # ---------------------------------------------------------------------------
 # Round 7 (SPEC §2.13.1): the forward-only audit migration. run.sh loads it into bp_baseline; tests that build a
 # database from nothing use this.
-bp_audit_up() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"; }
+bp_audit_up() { bp_psql postgres "$1" -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"; }
 # bp_mk_noaudit NAME  -> a database with the frozen baseline and the harness fixtures but WITHOUT 0001a (SPEC §2.13.1).
 # Built as run.sh builds bp_baseline, minus the audit migration.
 bp_mk_noaudit() {

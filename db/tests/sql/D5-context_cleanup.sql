@@ -8,7 +8,7 @@ SET client_min_messages = notice;
 -- per lease_due_publish_jobs (SPEC §2.12.2), and a dead row never matters: it is never the current transaction's.
 \c - postgres
 -- 150 dead rows with long-finished xids (setup by the superuser; the table has no other writer)
-INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, owner_nonce)
+INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, owner_digest)
 SELECT (i + 2)::text::xid8, 1, 'publish_job', bp_test.u('JA_FUTURE'), bp_test.u('tA'), 'dead-' || i FROM generate_series(1, 150) i;
 SELECT bp_test.assert_eq((SELECT count(*) FROM worker_execution_contexts), 150::bigint, 'D5-cleanup fixture: 150 dead rows');
 

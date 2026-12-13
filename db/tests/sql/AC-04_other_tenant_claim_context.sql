@@ -34,6 +34,6 @@ SELECT bp_test.expect_error(format('UPDATE publish_jobs SET version = version WH
 COMMIT;
 
 \c - postgres
-SELECT bp_test.assert_true(lease_owner = bp_test.nonce('n1'), 'AC-04 JB_DUE is leased to the claimer')
+SELECT bp_test.assert_true(lease_owner = bp_lease_digest(bp_test.nonce('n1')), 'AC-04 JB_DUE is leased to the claimer')
   FROM publish_jobs WHERE id = bp_test.u('JB_DUE');
 SELECT bp_test.pass('AC-04');

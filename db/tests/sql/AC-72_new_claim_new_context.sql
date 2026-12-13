@@ -23,14 +23,14 @@ SELECT bp_test.assert_eq(bp_bound_tenant(), bp_test.u('tB'), 'AC-72 txn 2 is bou
 SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE tenant_id = bp_test.u('tA')), 0::bigint, 'AC-72 txn 2: no tA row is visible');
 SELECT bp_test.assert_eq((SELECT count(DISTINCT tenant_id) FROM publish_jobs), 1::bigint, 'AC-72 txn 2: one tenant visible');
 SELECT bp_test.assert_eq(bp_test.e04(bp_test.u('JA_DUE')), 0::bigint, 'AC-72 txn 2: an UPDATE of JA_DUE updates zero rows');
-SELECT bp_test.assert_eq(bp_test.my_ctx(), 'publish_job:' || bp_test.u('JB_DUE') || ':' || bp_test.nonce('n2') || ':' || bp_test.u('tB'), 'AC-72 txn 2: one context row, for JB_DUE');
+SELECT bp_test.assert_eq(bp_test.my_ctx(), 'publish_job:' || bp_test.u('JB_DUE') || ':' || bp_lease_digest(bp_test.nonce('n2')) || ':' || bp_test.u('tB'), 'AC-72 txn 2: one context row, for JB_DUE');
 COMMIT;
 -- the lease of JA_DUE (txn 1) stays n1's, and txn 2's context gave no access to it
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n2'))), 0::bigint, 'AC-72 the nonce of txn 2 does not bind JA_DUE');
 SELECT bp_test.assert_true(bp_bound_tenant() IS NULL, 'AC-72 and leaves the transaction unbound');
 COMMIT;
-SELECT bp_test.assert_eq(bp_test.su('SELECT lease_owner FROM publish_jobs WHERE id = ''' || bp_test.u('JA_DUE') || ''''), bp_test.nonce('n1'), 'AC-72 JA_DUE is still leased to n1');
+SELECT bp_test.assert_eq(bp_test.su('SELECT lease_owner FROM publish_jobs WHERE id = ''' || bp_test.u('JA_DUE') || ''''), bp_lease_digest(bp_test.nonce('n1')), 'AC-72 JA_DUE is still leased to n1');
 
 -- the next client of a pooled connection
 DISCARD ALL;

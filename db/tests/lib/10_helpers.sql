@@ -230,7 +230,7 @@ LANGUAGE sql AS $$ SELECT bp_test.su(format('SELECT to_jsonb(t)::text FROM jobs 
 -- The contexts of the current transaction, as 'kind:job:nonce:tenant' (one per line, sorted), as superuser.
 CREATE FUNCTION bp_test.my_ctx() RETURNS text
 LANGUAGE sql AS $$
-  SELECT bp_test.su($q$SELECT string_agg(kind || ':' || coalesce(publish_job_id::text, job_id) || ':' || owner_nonce || ':' || tenant_id, ',' ORDER BY publish_job_id, job_id)
+  SELECT bp_test.su($q$SELECT string_agg(kind || ':' || coalesce(publish_job_id::text, job_id) || ':' || owner_digest || ':' || tenant_id, ',' ORDER BY publish_job_id, job_id)
                          FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()$q$)
 $$;
 
@@ -257,25 +257,31 @@ BEGIN
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
 
--- wb(id): worker bind. Called by a WORKER session inside its transaction; binds the transaction to a publish job (uuid text) or a
--- running generic job (job_ id), exactly as bind_publish_job / bind_job would. Where the job has no live lease, a fixture lease is put on it
--- (replica role, superuser-owned) so that the worker has something to bind to. Returns the owner nonce. wb_end(id) removes that fixture
--- lease again (call it before COMMIT when the test later looks at the lease columns).
-CREATE FUNCTION bp_test.wb(p_id text) RETURNS text
+-- wb(id [, nonce]): worker bind. Called by a WORKER session inside its transaction; binds the transaction to a publish job (uuid text) or a
+-- running generic job (job_ id), exactly as bind_publish_job / bind_job would. Round 8 (SPEC §2.14.3): lease_owner holds a digest, so a bind
+-- needs the real nonce. With p_nonce the bind uses it (the test claimed the job itself). Without, a fixture lease is put on the job
+-- (replica role, superuser-owned, the fixture nonce's digest; the previous owner and expiry are remembered for the transaction) so that the worker has
+-- something to bind to. Returns the nonce used. wb_end(id) puts the previous lease back (call it before COMMIT when the test later
+-- looks at the lease columns).
+CREATE FUNCTION bp_test.wb(p_id text, p_nonce text DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE o text; n integer;
+DECLARE o text := coalesce(p_nonce, 'qa-fixture-bind-lease-nonce'); n integer; prev record;
 BEGIN
   IF p_id LIKE 'job\_%' THEN
-    SELECT lease_owner INTO o FROM jobs WHERE id = p_id AND state = 'running' AND lease_until > clock_timestamp();
-    IF o IS NULL THEN RAISE EXCEPTION 'wb: generic job % is not running with a live lease; claim it first', p_id; END IF;
+    IF p_nonce IS NULL THEN
+      IF NOT EXISTS (SELECT 1 FROM jobs WHERE id = p_id AND state = 'running') THEN RAISE EXCEPTION 'wb: generic job % is not running; claim it first', p_id; END IF;
+      PERFORM set_config('session_replication_role', 'replica', true);
+      UPDATE jobs SET lease_owner = bp_lease_digest(o), lease_until = clock_timestamp() + interval '10 minutes' WHERE id = p_id;
+      PERFORM set_config('session_replication_role', 'origin', true);
+    END IF;
     SELECT count(*) INTO n FROM bind_job(p_id, o);
   ELSE
-    SELECT lease_owner INTO o FROM publish_jobs WHERE id = p_id::uuid AND lease_until > clock_timestamp();
-    IF o IS NULL OR o !~ '^[A-Za-z0-9_-]{22,128}$' THEN   -- no live lease, or one whose owner is not a valid nonce (older fixtures): put a fixture lease on
+    IF p_nonce IS NULL THEN
+      SELECT lease_owner, lease_until INTO prev FROM publish_jobs WHERE id = p_id::uuid;
+      PERFORM set_config('bp_test.wb_prev_' || md5(p_id), coalesce(prev.lease_owner, '') || '|' || coalesce(prev.lease_until::text, ''), true);
       PERFORM set_config('session_replication_role', 'replica', true);
-      UPDATE publish_jobs SET lease_owner = 'qa-fixture-bind-lease-nonce', lease_until = greatest(coalesce(lease_until, clock_timestamp()), clock_timestamp() + interval '10 minutes') WHERE id = p_id::uuid;
+      UPDATE publish_jobs SET lease_owner = bp_lease_digest(o), lease_until = greatest(coalesce(lease_until, clock_timestamp()), clock_timestamp() + interval '10 minutes') WHERE id = p_id::uuid;
       PERFORM set_config('session_replication_role', 'origin', true);
-      o := 'qa-fixture-bind-lease-nonce';
     END IF;
     SELECT count(*) INTO n FROM bind_publish_job(p_id::uuid, o);
   END IF;
@@ -284,10 +290,11 @@ BEGIN
 END $$;
 CREATE FUNCTION bp_test.wb_end(p_id uuid) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE n bigint;
+DECLARE n bigint; prev text := nullif(current_setting('bp_test.wb_prev_' || md5(p_id::text), true), '');
 BEGIN
   PERFORM set_config('session_replication_role', 'replica', true);
-  UPDATE publish_jobs SET lease_owner = NULL, lease_until = NULL WHERE id = p_id AND lease_owner = 'qa-fixture-bind-lease-nonce';
+  UPDATE publish_jobs SET lease_owner = nullif(split_part(coalesce(prev, '|'), '|', 1), ''), lease_until = nullif(split_part(coalesce(prev, '|'), '|', 2), '')::timestamptz
+   WHERE id = p_id AND lease_owner = bp_lease_digest('qa-fixture-bind-lease-nonce');
   GET DIAGNOSTICS n = ROW_COUNT;
   PERFORM set_config('session_replication_role', 'origin', true);
   RETURN n;
@@ -555,5 +562,21 @@ BEGIN
     IF v_bad > 0 THEN
       RAISE EXCEPTION 'fixtures: % row(s) break foreign key % on %', v_bad, r.conname, r.child;
     END IF;
+  END LOOP;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- Round 8 (SPEC §2.14.4, self-check item 13): the worker role executes no superuser-owned SECURITY DEFINER function except the reviewed
+-- ones. The harness's own definer helpers (su, su_exec, wb, ...) are fixtures for the test LOGINS, never for the role brandpilot_worker
+-- (or PUBLIC): they are granted to the bp_test_* logins and to the other brandpilot_* roles by name.
+-- -----------------------------------------------------------------------------
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT p.oid::regprocedure AS fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'bp_test' AND p.prosecdef LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', r.fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO bp_test_app, bp_test_worker, bp_test_dual, bp_test_operator, bp_test_outsider, bp_test_temp_worker,
+                    brandpilot_app, brandpilot_migrator', r.fn);
   END LOOP;
 END $$;

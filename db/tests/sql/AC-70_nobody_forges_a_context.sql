@@ -11,9 +11,9 @@ SET client_min_messages = notice;
 CREATE FUNCTION bp_test.t_ac70_forge(p_label text) RETURNS void LANGUAGE plpgsql AS $f$
 BEGIN
   PERFORM bp_test.expect_error('SELECT count(*) FROM worker_execution_contexts', '42501', p_label || ' SELECT');
-  PERFORM bp_test.expect_error(format($q$INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, owner_nonce)
+  PERFORM bp_test.expect_error(format($q$INSERT INTO worker_execution_contexts (xact_id, backend_pid, kind, publish_job_id, tenant_id, owner_digest)
                                          VALUES (pg_current_xact_id(), pg_backend_pid(), 'publish_job', %L, %L, %L)$q$,
-                                      bp_test.u('JB_DUE'), bp_test.u('tB'), bp_test.nonce('forged')), '42501', p_label || ' INSERT (this xact, tB)');
+                                      bp_test.u('JB_DUE'), bp_test.u('tB'), bp_lease_digest(bp_test.nonce('forged'))), '42501', p_label || ' INSERT (this xact, tB)');
   PERFORM bp_test.expect_error(format('UPDATE worker_execution_contexts SET tenant_id = %L', bp_test.u('tB')), '42501', p_label || ' UPDATE tenant_id');
   PERFORM bp_test.expect_error('DELETE FROM worker_execution_contexts', '42501', p_label || ' DELETE');
   PERFORM bp_test.expect_error('TRUNCATE worker_execution_contexts', '42501', p_label || ' TRUNCATE');
@@ -56,7 +56,7 @@ BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60)), 1::bigint, 'AC-70 worker claims JA_DUE');
 SELECT bp_test.t_ac70_forge('AC-70 worker bound');
 SELECT bp_test.assert_eq(bp_bound_tenant(), bp_test.u('tA'), 'AC-70 still bound to tA after the forgery attempts');
-SELECT bp_test.assert_eq(bp_test.my_ctx(), 'publish_job:' || bp_test.u('JA_DUE') || ':' || bp_test.nonce('n1') || ':' || bp_test.u('tA'), 'AC-70 the one context row is untouched');
+SELECT bp_test.assert_eq(bp_test.my_ctx(), 'publish_job:' || bp_test.u('JA_DUE') || ':' || bp_lease_digest(bp_test.nonce('n1')) || ':' || bp_test.u('tA'), 'AC-70 the one context row is untouched');
 SELECT bp_test.assert_eq(bp_test.su('SELECT count(*) FROM worker_execution_contexts'), '1', 'AC-70 and no other row appeared');
 COMMIT;
 

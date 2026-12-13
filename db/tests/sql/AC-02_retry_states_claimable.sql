@@ -19,10 +19,10 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_R
                          'AC-02 exhausted failed_retryable: zero rows');
 
 \c - postgres
-SELECT bp_test.assert_true(state = 'queued' AND version = :v_rate + 1 AND lease_owner = bp_test.nonce('n1'),
+SELECT bp_test.assert_true(state = 'queued' AND version = :v_rate + 1 AND lease_owner = bp_lease_digest(bp_test.nonce('n1')),
                            'AC-02 JA_RATE_DUE is now queued, version + 1')
   FROM publish_jobs WHERE id = bp_test.u('JA_RATE_DUE');
-SELECT bp_test.assert_true(state = 'queued' AND version = :v_retry + 1 AND lease_owner = bp_test.nonce('n2'),
+SELECT bp_test.assert_true(state = 'queued' AND version = :v_retry + 1 AND lease_owner = bp_lease_digest(bp_test.nonce('n2')),
                            'AC-02 JA_RETRY_DUE is now queued, version + 1')
   FROM publish_jobs WHERE id = bp_test.u('JA_RETRY_DUE');
 SELECT bp_test.assert_unchanged('ac02');

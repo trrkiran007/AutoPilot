@@ -37,7 +37,7 @@ SELECT clock_timestamp() AS t1 \gset
 SELECT bp_test.assert_true(
          state = 'running' AND version = :v0 + 1 AND :cv = :v0 + 1
          AND started_at BETWEEN :'t0'::timestamptz AND :'t1'::timestamptz
-         AND lease_owner = bp_test.nonce('n1')
+         AND lease_owner = bp_lease_digest(bp_test.nonce('n1'))
          AND lease_until BETWEEN :'t0'::timestamptz + interval '119 seconds' AND :'t1'::timestamptz + interval '121 seconds',
          'AC-11 running, started_at = now(), lease set about 120 s ahead, version + 1 = claimed_version')
   FROM jobs WHERE id = bp_test.jid('GA_QUEUED');

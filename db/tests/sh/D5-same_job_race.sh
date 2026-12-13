@@ -31,6 +31,6 @@ bp_assert "$BP_DB" "NOT EXISTS (SELECT 1 FROM bp_test.race_results l JOIN bp_tes
                                  JOIN bp_test.race_results v ON v.test_id = l.test_id AND v.session = l.session || '_vis'
                                  WHERE l.test_id = 'd5r' AND l.session ~ '^s[0-9]$' AND l.rows_returned = 0 AND (u.rows_returned <> 1 OR v.rows_returned <> 0))" "D5-race every loser is unbound and sees nothing"
 bp_assert "$BP_DB" "NOT EXISTS (SELECT 1 FROM bp_test.race_results WHERE test_id = 'd5r' AND session LIKE '%\\_other' AND rows_returned <> 0)" "D5-race nobody saw a row of the other tenant"
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = bp_test.u('JA_DUE')) = (SELECT owner_nonce FROM bp_test.race_results r WHERE r.test_id = 'd5r' AND r.rows_returned = 1 AND r.session IN ('s1','s2','s3'))" "D5-race JA_DUE's lease is its winner's nonce"
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = bp_test.u('JB_DUE')) = (SELECT owner_nonce FROM bp_test.race_results r WHERE r.test_id = 'd5r' AND r.rows_returned = 1 AND r.session IN ('s4','s5','s6'))" "D5-race JB_DUE's lease is its winner's nonce"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = bp_test.u('JA_DUE')) = (SELECT bp_lease_digest(owner_nonce) FROM bp_test.race_results r WHERE r.test_id = 'd5r' AND r.rows_returned = 1 AND r.session IN ('s1','s2','s3'))" "D5-race JA_DUE's lease is its winner's nonce"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = bp_test.u('JB_DUE')) = (SELECT bp_lease_digest(owner_nonce) FROM bp_test.race_results r WHERE r.test_id = 'd5r' AND r.rows_returned = 1 AND r.session IN ('s4','s5','s6'))" "D5-race JB_DUE's lease is its winner's nonce"
 bp_pass D5-race

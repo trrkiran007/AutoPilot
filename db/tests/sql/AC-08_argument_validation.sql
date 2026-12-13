@@ -66,6 +66,6 @@ END $$;
 
 \c - postgres
 SELECT bp_test.assert_unchanged('ac08');
-SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE lease_owner = bp_test.nonce('n8')), 0::bigint,
+SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE lease_owner = bp_lease_digest(bp_test.nonce('n8'))), 0::bigint,
                          'AC-08 no row was leased by any invalid call');
 SELECT bp_test.pass('AC-08');

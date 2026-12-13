@@ -13,8 +13,8 @@ SELECT bp_test.snap_take('ac78', 'publish_jobs', ARRAY[bp_test.u('JA_DUE')::text
 BEGIN;
 SELECT bp_test.assert_eq((SELECT kind FROM claim_job(bp_test.jid('GA_QUEUED'), bp_test.nonce('n1'), 60)), 'capability_probe', 'AC-78 claim_job returns the job kind');
 SELECT bp_test.assert_eq(bp_bound_tenant(), bp_test.u('tA'), 'AC-78 claim_job binds tA');
-SELECT bp_test.assert_eq(bp_test.su('SELECT kind || '':'' || job_id || '':'' || (publish_job_id IS NULL)::text || '':'' || owner_nonce FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()'),
-                         'job:' || bp_test.jid('GA_QUEUED') || ':true:' || bp_test.nonce('n1'), 'AC-78 the context row has kind = job and the job id');
+SELECT bp_test.assert_eq(bp_test.su('SELECT kind || '':'' || job_id || '':'' || (publish_job_id IS NULL)::text || '':'' || owner_digest FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()'),
+                         'job:' || bp_test.jid('GA_QUEUED') || ':true:' || bp_lease_digest(bp_test.nonce('n1')), 'AC-78 the context row has kind = job and the job id');
 SELECT bp_test.assert_eq((SELECT count(DISTINCT tenant_id) FROM jobs), 1::bigint, 'AC-78 only tenant tA jobs are visible');
 COMMIT;
 
@@ -26,7 +26,7 @@ SELECT bp_test.assert_eq((SELECT kind FROM bind_job(bp_test.jid('GA_QUEUED'), bp
 SELECT bp_test.assert_eq((SELECT version FROM bind_job(bp_test.jid('GA_QUEUED'), bp_test.nonce('n1'))), 2, 'AC-78 bind_job returns the current version (claim made it 2)');
 SELECT bp_test.assert_eq(bp_test.rows_affected(format(
   $q$UPDATE jobs SET state = 'succeeded', result = '{}', finished_at = now(), lease_owner = NULL, lease_until = NULL, version = version + 1
-      WHERE id = %L AND state = 'running' AND version = 2 AND lease_owner = %L$q$, bp_test.jid('GA_QUEUED'), bp_test.nonce('n1'))),
+      WHERE id = %L AND state = 'running' AND version = 2 AND lease_owner = bp_lease_digest(%L)$q$, bp_test.jid('GA_QUEUED'), bp_test.nonce('n1'))),
   1::bigint, 'AC-78 the completion write (J2) succeeds in the bound transaction');
 -- and a publish_jobs write is refused while bound to a jobs row
 SELECT bp_test.expect_error(format($q$UPDATE publish_jobs SET state = 'paused', version = version + 1 WHERE id = %L$q$, bp_test.u('JA_DUE')),

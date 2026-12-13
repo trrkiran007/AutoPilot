@@ -34,7 +34,7 @@ UPDATE publish_jobs SET state = 'unknown_needs_review', version = version + 1 WH
 COMMIT;
 SQL
 # the job is back in queue with a live lease (fixture surgery); attempt 2 is the latest attempt, its call deadline long past
-bp_su_replica "$A" "UPDATE publish_jobs SET state = 'queued', lease_owner = '$NA', lease_until = now() + interval '1 hour' WHERE id = '$JU'; UPDATE publish_attempts SET status = 'unknown', started_at = now() - interval '65 minutes', call_deadline_at = now() - interval '60 minutes' WHERE publish_job_id = '$JU' AND attempt_no = 2"
+bp_su_replica "$A" "UPDATE publish_jobs SET state = 'queued', lease_owner = bp_lease_digest('$NA'), lease_until = now() + interval '1 hour' WHERE id = '$JU'; UPDATE publish_attempts SET status = 'unknown', started_at = now() - interval '65 minutes', call_deadline_at = now() - interval '60 minutes' WHERE publish_job_id = '$JU' AND attempt_no = 2"
 bp_assert "$A" "(SELECT attempt_count = 2 AND max_attempts >= 3 AND state = 'queued' AND lease_until > now() AND scheduled_for IS NULL FROM publish_jobs WHERE id = '$JU')" "AC-42a precondition: queued, attempt 2, live lease, room for a third attempt"
 bp_assert "$A" "(SELECT count(*) FROM audit_events WHERE entity_id = '$JU' AND event_type = 'publish_job.unknown_resolved' AND detail->>'publish_attempt_id' = (SELECT id::text FROM publish_attempts WHERE publish_job_id = '$JU' AND attempt_no = 1)) = 1" "AC-42a precondition: the one authorisation names attempt 1"
 before="$(bp_scalar "$A" "SELECT bp_test.footprint('$JU')")"

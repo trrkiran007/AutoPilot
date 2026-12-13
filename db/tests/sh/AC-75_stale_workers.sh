@@ -34,7 +34,7 @@ bp_spawn b bp_test_worker "$BP_DB" "$BP_OUT/b.sql"
 bp_run_ok a1 bp_test_worker "$BP_DB" -c "BEGIN; SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job('$D1', bp_test.nonce('n1'), 30)), 1::bigint, 'AC-75a s1 claim'); COMMIT;"
 bp_wait_true "$BP_DB" "(SELECT lease_until < clock_timestamp() FROM publish_jobs WHERE id = '$D1')" "the 30 s lease of JA_DUE to expire" 60
 bp_run_ok a2 bp_test_worker "$BP_DB" -c "BEGIN; SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job('$D1', bp_test.nonce('n2'), 60)), 1::bigint, 'AC-75a s2 takes over'); COMMIT;"
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$D1') = bp_test.nonce('n2')" "AC-75a s2 holds the lease"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$D1') = bp_lease_digest(bp_test.nonce('n2'))" "AC-75a s2 holds the lease"
 bp_su "$BP_DB" -At -c "SELECT bp_test.pj_json('$D1')" > "$BP_OUT/job.before"
 bp_su "$BP_DB" -At -c "SELECT count(*) FROM publish_attempts" > "$BP_OUT/att.before"
 for setting in "'$TA'" "'$TB'" "''" "NULL"; do
@@ -60,7 +60,7 @@ COMMIT;
 SQL
   bp_run_ok "stale" bp_test_worker "$BP_DB" < "$BP_OUT/stale.sql"
 done
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$D1') = bp_test.nonce('n2')" "AC-75a the job keeps lease_owner = n2"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$D1') = bp_lease_digest(bp_test.nonce('n2'))" "AC-75a the job keeps lease_owner = n2"
 bp_su "$BP_DB" -At -c "SELECT bp_test.pj_json('$D1')" > "$BP_OUT/job.after"
 cmp -s "$BP_OUT/job.before" "$BP_OUT/job.after" || bp_fail "AC-75a the job changed under the stale worker's probes"
 bp_assert_eq "$(bp_scalar "$BP_DB" "SELECT count(*) FROM publish_attempts")" "$(cat "$BP_OUT/att.before")" "AC-75a no attempt row was written"

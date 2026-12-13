@@ -23,7 +23,7 @@ audit_dump "$T" > "$BP_OUT/audit.after"
 cmp -s "$BP_OUT/audit.before" "$BP_OUT/audit.after" || { diff "$BP_OUT/audit.before" "$BP_OUT/audit.after" | head >&2; bp_fail "AC-84 bp_audit (schema, grants, owners) changed by down"; }
 # the protections still hold after down
 bp_assert "$T" "NOT has_table_privilege('brandpilot_app', 'bp_audit.schema_rollback_events', 'SELECT') AND NOT has_function_privilege('brandpilot_worker', 'bp_audit.record_schema_rollback(text, jsonb)', 'EXECUTE')" "AC-84 the audit protections still hold after down"
-bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND tgenabled = 'O' AND NOT tgisinternal) = 2" "AC-84 the triggers are still enabled after down"
+bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND tgenabled = 'O' AND NOT tgisinternal) = 3" "AC-84 the triggers are still enabled after down"
 # re-up
 bp_up "$T" >"$BP_OUT/up2.out" 2>&1 || { cat "$BP_OUT/up2.out" >&2; bp_fail "AC-84 up after down"; }
 bp_validate "$T" >/dev/null 2>&1 || bp_fail "AC-84 validate after down"

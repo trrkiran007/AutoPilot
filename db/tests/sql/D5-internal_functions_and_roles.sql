@@ -75,8 +75,8 @@ SELECT bp_test.expect_error('SELECT bp_claim_begin(true, 100)', '42501', 'D5-fn 
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 0::bigint, 'D5-fn unbound: bp_worker_context() returns zero rows');
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60)), 1::bigint, 'D5-fn claim');
-SELECT bp_test.assert_eq((SELECT kind || ':' || publish_job_id || ':' || tenant_id || ':' || workspace_id || ':' || owner_nonce FROM bp_worker_context()),
-                         'publish_job:' || bp_test.u('JA_DUE') || ':' || bp_test.u('tA') || ':' || bp_test.u('wsA1') || ':' || bp_test.nonce('n1'), 'D5-fn bp_worker_context() describes this transaction');
+SELECT bp_test.assert_eq((SELECT kind || ':' || publish_job_id || ':' || tenant_id || ':' || workspace_id || ':' || owner_digest FROM bp_worker_context()),
+                         'publish_job:' || bp_test.u('JA_DUE') || ':' || bp_test.u('tA') || ':' || bp_test.u('wsA1') || ':' || bp_lease_digest(bp_test.nonce('n1')), 'D5-fn bp_worker_context() describes this transaction');
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 1::bigint, 'D5-fn exactly one row');
 ROLLBACK;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 0::bigint, 'D5-fn after ROLLBACK: zero rows again');
