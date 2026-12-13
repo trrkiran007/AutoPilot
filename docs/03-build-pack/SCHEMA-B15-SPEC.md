@@ -115,7 +115,7 @@ architect rules require.
 
 | ID | Finding | Proposal | State |
 |---|---|---|---|
-| F-1 | `audit_events.seq` is `GENERATED ALWAYS AS IDENTITY`, and any role with `INSERT` can write `INSERT … OVERRIDING SYSTEM VALUE`, choosing its own `seq`. That would let a writer reorder the hash chain. | Phase B adds a probe test. If PostgreSQL 16 lets a `BEFORE INSERT` trigger reassign an identity column, `audit_events_authz` sets `NEW.seq` from the identity sequence. If it does not, the finding is recorded as a Gap for the chain verifier (nightly job, already a Gap) and is not fixed in this story. | Deferred to the phase B probe |
+| F-1 | `audit_events.seq` is `GENERATED ALWAYS AS IDENTITY`, and any role with `INSERT` can write `INSERT … OVERRIDING SYSTEM VALUE`, choosing its own `seq`. That would let a writer reorder the hash chain. | Phase B adds a probe test. If PostgreSQL 16 lets a `BEFORE INSERT` trigger reassign an identity column, `audit_events_authz` sets `NEW.seq` from the identity sequence. If it does not, the finding is recorded as a Gap for the chain verifier (nightly job, already a Gap) and is not fixed in this story. | **Resolved in phase B:** the probe showed it works, and `audit_events_authz` sets `NEW.seq` from the identity sequence on every insert. |
 | F-2 | On PostgreSQL 15 and later, `ALTER FUNCTION … OWNER TO r` by a non-superuser requires `r` to have `CREATE` on the schema, and `public` no longer grants `CREATE` to `PUBLIC`. The baseline's `OWNER TO brandpilot_lookup`, run as `brandpilot_migrator`, may therefore fail. | The migration grants `CREATE ON SCHEMA public` to `brandpilot_lookup` and `brandpilot_guard` only for its ownership statements, and revokes it before commit. Ownership persists after the revoke. `security_self_check()` fails if either role still holds `CREATE` on `public`. The harness does the same around the baseline (§4.3). | Resolved in phase B |
 | F-3 | Revoking `TEMP` from `brandpilot_app` and `brandpilot_worker` has no effect while `PUBLIC` holds it, and `PUBLIC` holds it by default. | Revoke from `PUBLIC` (see G-B15-7). | Resolved in phase B |
 | F-4 | A login role that is a member of both `brandpilot_app` and `brandpilot_worker` would blur the caller class. | `bp_caller_class()` returns `ambiguous` for any such role, and every guarded write by it raises `BP002`. The DevOps runbook gives each login role exactly one of the app, worker and operator roles. | Resolved in phase B |
@@ -155,7 +155,7 @@ so the down migration does **not** drop them. It removes every privilege and own
 |---|---|---|
 | `bp_caller_class() RETURNS text`, `LANGUAGE sql STABLE` | Checks, in this order: `current_user = 'brandpilot_guard'` → `'guard'`; `current_user = 'brandpilot_lookup'` → `'lookup'`. Then it counts membership (`pg_has_role(current_user, r, 'MEMBER')`) in `brandpilot_app`, `brandpilot_worker` and `brandpilot_operator`. More than one → `'ambiguous'`; exactly one → `'app'`, `'worker'` or `'operator'`; none → `'other'` (the migrator, the table owner and outsiders). A superuser is a member of every role, so it is `'ambiguous'`. | `PUBLIC` (it reads only the catalog) |
 | `bp_publish_propagation_delay() RETURNS interval`, `LANGUAGE sql IMMUTABLE` | Returns `interval '60 seconds'`, the Proposed value (G-A3, G7). Changing it is a migration. The judge time of an attempt is `J = call_deadline_at + bp_publish_propagation_delay()`. | `PUBLIC` |
-| `bp_capability_keys_known(p_capabilities jsonb) RETURNS boolean`, `LANGUAGE sql IMMUTABLE` | True if every top-level key of `p_capabilities` is one of: `publish.image`, `publish.carousel`, `publish.reel`, `publish.story`, `publish.video`, `publish.text`, `insights.read`. True for `'{}'`. False for a non-object value. | `PUBLIC` |
+| `bp_capability_keys_known(p_capabilities jsonb) RETURNS boolean`, `LANGUAGE sql IMMUTABLE` | True if every top-level key of `p_capabilities` is one of: `publish.image`, `publish.carousel`, `publish.reel`, `publish.story`, `publish.video`, `publish.text`, `comments.read`, `comments.reply`, `dm.read`, `insights.read` (every key `openapi.yaml` lists, plus `publish.video`; round 5). True for `'{}'`. False for a non-object value. | `PUBLIC` |
 
 ### 2.3 Settings read by triggers
 
@@ -196,6 +196,8 @@ exactly as its own tenant's worker would have dispatched it. Decision D-5 confir
   - `next_attempt_at IS NULL OR next_attempt_at <= now()`
   - `scheduled_for IS NULL OR scheduled_for <= now()`
   - `lease_until IS NULL OR lease_until < now()`
+  - `coalesce(last_error->>'code', '') <> 'tenant_mismatch'` (round 5, §2.11): a locked row gives zero rows, with no
+    message, like every other non-claimable row (AC-3, D-5)
 - **Effect:** one `UPDATE` sets `lease_owner = p_owner` and `lease_until = now() + p_lease_seconds`, and sets
   `state = 'queued'`. If the state changed (`rate_limited` or `failed_retryable` → `queued`, edge E06), it also sets
   `version = version + 1`.
@@ -230,7 +232,10 @@ exactly as its own tenant's worker would have dispatched it. Decision D-5 confir
   - it moves claimed rows to `queued`;
   - it checks its arguments;
   - it pins `search_path`;
-  - it is executable by `brandpilot_worker` only. The baseline also let `brandpilot_app` execute it.
+  - it is executable by `brandpilot_worker` only. The baseline also let `brandpilot_app` execute it;
+  - it skips due rows with `last_error->>'code' = 'tenant_mismatch'`, and raises
+    `WARNING 'BP_SECURITY_ALERT tenant_mismatch_due_skipped job=% tenant=%'` for each (up to 10 per call), never an
+    error, so one locked row cannot stop the sweep for other tenants (round 5, §2.11).
 - It stays as the scheduler's safety-net sweep. Deprecating it in favour of by-ID claims is a later decision, not
   part of this story.
 
@@ -338,12 +343,12 @@ with that `brandpilot.transition_path`.
 
 | Edge | From | To | Allowed callers | Conditions checked by the database (failure → `BP003` unless stated) |
 |---|---|---|---|---|
-| E01 | `queued` | `sending` | W | `OLD.lease_owner IS NOT NULL` and `OLD.lease_until > now()`; `NEW.lease_until > now()`; `scheduled_for IS NULL OR <= now()`; `NEW.attempt_count = OLD.attempt_count + 1` and `<= max_attempts`; `OLD.platform_post_id IS NULL` and no `platform_posts` row has `publish_job_id = id` (L-3); if `OLD.attempt_count > 0`, a **re-send authorisation** exists (below). Checked at commit by `publish_jobs_sending_has_intent`: a `publish_attempts` row with `attempt_no = NEW.attempt_count`, `status = 'sending'`, and `started_at = now()` (the same transaction). |
+| E01 | `queued` | `sending` | W | `OLD.lease_owner IS NOT NULL` and `OLD.lease_until > clock_timestamp()` (not `now()`: round 5); the lease columns unchanged (`NEW` = `OLD`; the attempt row sets the call lease, §2.11); `scheduled_for IS NULL OR <= now()`; `NEW.attempt_count = OLD.attempt_count + 1` and `<= max_attempts`; `OLD.platform_post_id IS NULL` and no `platform_posts` row has `publish_job_id = id` (L-3); if `OLD.attempt_count > 0`, a **re-send authorisation** exists (below). Checked at commit by `publish_jobs_sending_has_intent`: a `publish_attempts` row with `attempt_no = NEW.attempt_count`, `status = 'sending'`, and `started_at = now()` (the same transaction). |
 | E02 | `queued` | `reconciling` | W | `attempt_count > 0`. |
 | E03 | `queued`, `reconciling` | `quarantined` | W | `NEW.last_error->>'code' = 'tenant_mismatch'`; the lease is cleared. |
 | E04 | `queued` | `paused`, `held`, `rate_limited`, `needs_reauth`, `assisted_pending` | A, W | The lease is cleared. |
 | E05 | `paused`, `held`, `needs_reauth` | `queued` | A, W | none |
-| E06 | `rate_limited`, `failed_retryable` | `queued` | L, W | For `failed_retryable`: `attempt_count < max_attempts`. |
+| E06 | `rate_limited`, `failed_retryable` | `queued` | L, W | For `failed_retryable`: `attempt_count < max_attempts`. For W: `next_attempt_at IS NULL OR <= now()` (round 5). |
 | E07 | `held` | `assisted_pending` | A, W | none |
 | E08 | `queued`, `paused`, `held`, `rate_limited`, `needs_reauth` | `cancelled` | A, W | The lease is cleared. |
 | E09 | `sending` | `published` | W, G:`late_published` | Post rule P, with source `automated`. |
@@ -369,7 +374,8 @@ An allowed edge taken by a caller not listed in its row is `BP002`. So is any wr
 
 **Same-state updates** (`OLD.state = NEW.state`):
 - **Open states:** allowed for A, W and L, subject to the column rules in §2.5.2 and the grants. L may change only
-  `lease_owner` and `lease_until`.
+  `lease_owner` and `lease_until`. A and W may not change the lease columns (`BP002`), nor set a reserved
+  `last_error` code (`BP006`, §2.11). G:`call_lease` may change only `lease_until` of a `sending` job (§2.11).
 - **`published`, `cancelled`, `failed_terminal`, `quarantined`:** refused with `BP002` for every caller class, or
   with `BP005` when the job is `tenant_mismatch`.
 
@@ -567,9 +573,9 @@ Tables not listed keep their baseline grants. "—" means no privilege.
 
 | Table | `brandpilot_app` | `brandpilot_worker` | `brandpilot_guard` |
 |---|---|---|---|
-| `publish_jobs` | `SELECT`, `INSERT`, `UPDATE (state, version, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id)` | `SELECT`, `INSERT`, `UPDATE (state, version, attempt_count, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id, lease_owner, lease_until)` | `SELECT`, `UPDATE (state, version, last_error, lease_owner, lease_until, next_attempt_at, platform_post_id)` |
+| `publish_jobs` | `SELECT`, `INSERT`, `UPDATE (state, version, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id)` | `SELECT`, `INSERT`, `UPDATE (state, version, attempt_count, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id)` (no lease columns: round 5) | `SELECT`, `UPDATE (state, version, last_error, lease_owner, lease_until, next_attempt_at, platform_post_id)` |
 | `publish_attempts` | `SELECT` | `SELECT`, `INSERT`, `UPDATE (status, error_class, platform_code, finished_at, request_fingerprint)` | `SELECT`, `UPDATE (status, finished_at)` |
-| `platform_posts` | `SELECT`, `INSERT` | `SELECT`, `INSERT`, `UPDATE (state, last_reconciled_at, platform_url, platform_post_ref)` | `SELECT`, `INSERT` |
+| `platform_posts` | `SELECT`, `INSERT` | `SELECT`, `INSERT`, `UPDATE (state, last_reconciled_at, platform_url, platform_post_ref)` | `SELECT`, `INSERT`, `UPDATE (platform_post_ref)` (round 5, F-4) |
 | `reconciliation_events` | `SELECT` | `SELECT` | `SELECT`, `INSERT` |
 | `audit_events` | `SELECT`, `INSERT` (guarded) | `SELECT`, `INSERT` (guarded) | `SELECT`, `INSERT` |
 | `approval_requests` | `SELECT`, `INSERT`, `UPDATE (status, reviewers, decided_at, decided_by, policy_decision_id, version)` | `SELECT` | — |
@@ -590,6 +596,68 @@ Tables not listed keep their baseline grants. "—" means no privilege.
 - **Removed:** `DELETE` on `publish_jobs`, `publish_attempts`, `platform_posts`, `reconciliation_events`,
   `approval_requests` and `escalation_events` is revoked from app and worker. The table-level `UPDATE` on the tables
   above is replaced by the column lists.
+
+### 2.11 Round 5 changes (PR #3 security and reviewer findings)
+
+Normative. Earlier sections are updated to match; where any text still differs, this section governs.
+
+- **Reserved error codes (security F-1).** `publish_jobs_transition_guard` refuses with `BP006` (`forged_record`) any
+  update that makes `last_error->>'code'` become a reserved code (today only `tenant_mismatch`), unless the update is
+  E03 by W. This holds for same-state updates too. So the app can never set it, and the only way into the lock is
+  quarantine, which the operator functions release or cancel.
+- **Locked rows are skipped, not raised (F-1).** `claim_publish_job`, `claim_reconcile_job`, `lease_due_publish_jobs`
+  and `due_reconcile_job_ids` exclude rows with `last_error->>'code' = 'tenant_mismatch'`. The by-ID claims return
+  zero rows with no message (AC-3). The sweep warns `BP_SECURITY_ALERT tenant_mismatch_due_skipped` for due locked rows.
+- **Legacy rows (F-1).** Up step 6b moves every open job that already carries `tenant_mismatch` (the baseline let the
+  app set it) to `quarantined`, with an audit row `schema.b15_up_quarantined` (`actor_kind = 'system'`, detail
+  `{original_state, last_error, version, db_session_user}`), so an operator can release or cancel it. `failed_terminal`
+  rows keep their state (D-6). With these two rules no other operator path is needed.
+- **Leases (security F-2).**
+  - The worker has no `UPDATE` on `lease_owner` or `lease_until` (`42501`). Only the claim functions start a lease.
+  - Every state change by A or W releases the lease (the trigger sets both columns to null), except E01.
+  - E01 keeps the claim lease unchanged and checks `OLD.lease_until > clock_timestamp()`.
+  - New trigger **`publish_attempts_set_call_lease`** (`AFTER INSERT ON publish_attempts`, `SECURITY DEFINER`, owner
+    `brandpilot_guard`, path `call_lease`): sets the job's `lease_until = NEW.call_deadline_at + interval '30 seconds'`
+    when the job is `sending` with `attempt_count = NEW.attempt_no` and a lease owner. The 30 s is the Proposed lease
+    margin (G7). Like the tenant-mismatch watch, it is a definer trigger and is not in self-check item 9's list.
+  - E06 by W requires `next_attempt_at IS NULL OR <= now()`.
+  - The database cannot tell which worker holds a live lease, so the worker fences every write with
+    `WHERE lease_owner = <its nonce>` (follow-up B15-F2w).
+- **Late Published after a human `published` resolution (security F-4).** In `record_late_published`, if the job's
+  post has a null `platform_post_ref` and the attempt is `published`, the function sets the ref (set once) and
+  returns `already_recorded`, with no alert. Any other differing ref is still `duplicate_post`.
+- **`platform_post.recorded` (reviewer 6).** `resolve_unknown_publish_job` (`published`) and `record_late_published`
+  (outcomes `published` and `recorded_state_kept`) write an outbox row `platform_post.recorded` (`aggregate_type =
+  'platform_post'`, payload `{platform_post_id, publish_job_id, connected_account_id, source: 'automated',
+  published_at}`) in the same transaction as the post.
+- **Operator cancel of an unknown outcome** notifies `bp_security_alert` with `kind = 'operator_cancel_unknown'`
+  (D-4 condition).
+- **Pinned helpers (security F-6).** `forbid_mutation`, `chain_append_only_row`, `touch_updated_at` and
+  `media_assets_lock_provenance` get `SET search_path = pg_catalog, public, pg_temp`; down resets them.
+  `app_tenant_id()` is not pinned (follow-up B15-F6c).
+- **Capability keys (reviewer 3).** See §2.2 and P-5.
+- **Down (security F-3).** See §5.5 step 1.
+
+New acceptance criteria for these rules:
+
+**AC-59 A locked row never stops the sweep.** With `JA_DUE` given `last_error.code = 'tenant_mismatch'` by the
+superuser fixture: `lease_due_publish_jobs` as worker leases `JB_DUE` (tenant B) and not `JA_DUE`, and stderr has
+`BP_SECURITY_ALERT tenant_mismatch_due_skipped`; `claim_publish_job(JA_DUE, …)` returns zero rows with an empty stderr.
+
+**AC-60 Nobody but quarantine sets the reserved code.** As app and as worker, a same-state update setting
+`last_error = '{"code":"tenant_mismatch"}'` on `JA_DUE` raises `BP006`; E04 setting it raises `BP006`; E03 by the
+worker succeeds. Up moves a pre-up open job with that code to `quarantined` and writes `schema.b15_up_quarantined`.
+
+**AC-61 Leases come only from the claim functions.** As worker: `UPDATE publish_jobs SET lease_owner = …` or
+`lease_until = …` raises `42501`. After a claim, E01 that changes `lease_until` cannot be written (`42501`); E01 plus
+the intent row commits, and the job's `lease_until = call_deadline_at + 30 s`. A claim with a 30 s lease, then
+`BEGIN`, a 31 s wait and E01 raises `BP003`. E10 leaves the job with a null lease. E06 by the worker before
+`next_attempt_at` raises `BP003`.
+
+**AC-62 A resolved post is not a duplicate.** After `resolve_unknown_publish_job(JA_UNKNOWN, …, 'published', url, …)`,
+`record_late_published(<its attempt>, 'ref-X', NULL)` returns `already_recorded` with no warning, and the post's ref
+is `ref-X`; a second call with `'ref-Y'` returns `duplicate_post`. Each of the two guard paths that records a post
+writes one `platform_post.recorded` outbox row.
 
 ### 2.10 `security_self_check() RETURNS void`
 
@@ -1025,7 +1093,11 @@ passes, and every pre-up row is still present (row counts per table are equal).
 **AC-53 Down refuses to lose data by default.** **Given** a database after up that contains any of: a `quarantined`
 job, a `tenant_mismatch` escalation, a `jobs` row with `scheduled_for` or `next_attempt_at` in the future, or a
 `running` `jobs` row with a lease, **when** the down file runs with no mode setting, **then** it raises `BP900`, naming
-the first blocking table and count, and the schema still equals `dump(after up)`.
+the first blocking table and count, and the schema still equals `dump(after up)`. **Round 5:** with none of those rows
+but any `tenants` or `publish_attempts` row, the default mode also raises `BP900` with a message naming G-B15-6,
+G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1; it succeeds with `brandpilot.b15_down_ack =
+'reopens-security-gaps:<database>'` (and the `BP_SECURITY_ALERT` warning) or in map mode. The populated round trip in
+AC-52 and the AC-53 control case therefore set the acknowledgement.
 
 **AC-54 Down in map mode.** **Given** the AC-53 database without the future-scheduled and leased `jobs` rows, **when**
 the down runs with `SET brandpilot.b15_down_mode = 'map'`, **then** it succeeds, and:
@@ -1309,6 +1381,7 @@ any of these exists:
 | an `escalation_events` row with `reason_code = 'tenant_mismatch'` | the old check does not allow the reason |
 | a `jobs` row with `scheduled_for > now()` or `next_attempt_at > now()` and `state = 'queued'` | dropping the columns would make it run early. This is refused **in every mode**. |
 | a `jobs` row with `state = 'running'` and a non-null lease | the lease would be lost, and the job would fall back to the interim sweep with no signal. This is refused **in every mode**. |
+| any `tenants` or `publish_attempts` row (round 5, D-7 enforced) | down re-opens G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1 for real data. Checked after the rows above. Refused unless map mode is set or `brandpilot.b15_down_ack = 'reopens-security-gaps:<current_database()>'`; the message names the gaps. When it proceeds with tenant data it raises `WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: …'`. |
 
 **Step 2: map mode** (`SET brandpilot.b15_down_mode = 'map'`, the first two rows only). Down maps each row to the
 interim equivalent defined in `connector-interface.md` §5.3:
@@ -1370,13 +1443,13 @@ mapping.
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
 | D-1 | `workflow_runs` (G-B15-1) | (a) define it now; (b) drop it from ADR-0002 for v1 | **(b).** No v1 work needs it: the generic `jobs` table carries all background work. It returns with the orchestrator story, with its own claim function. Phase B edits ADR-0002. |
-| D-2 | `video` format (G-B15-3) | (a) add the `publish.video` capability key; (b) drop `video` from `publish_jobs.format` | **(a).** It keeps `openapi.yaml` unchanged (the format enum at line 4181), and stays fail-closed: a `video` job goes to `assisted_pending` until an adapter probe reports the key `available`. Which platforms report it is for Integrations to confirm from Meta's documentation (`CLAUDE.md` §4.5). (b) would need a contract change. |
-| D-3 | Who may resolve an unknown outcome, and who may cancel it (L-2, L-4, G-B15-13) | Resolve: `tenant_owner` plus some workspace roles. Cancel: "tenant admin". | **Resolve:** `tenant_owner`, plus `workspace_admin` and `approver` of the job's workspace. Not `editor`: a `not_published` decision authorises a send of approved content after an uncertain outcome, which is closer to an approval than to scheduling. **Cancel:** `tenant_owner` and `workspace_admin` of the job's workspace. |
-| D-4 | A platform-operator database role | (a) `brandpilot_operator` (NOLOGIN, granted to named staff logins, with only the three operator functions); (b) operators use a superuser or `BYPASSRLS` session | **(a).** It is auditable (`db_session_user` is recorded), least-privilege, and works under RLS. DevOps owns the logins and the runbook. |
-| D-5 | Wording of the claim AC "a forged or other-tenant ID gives indistinguishable zero rows" | (a) zero rows for every non-claimable ID of any tenant, while a guessed **due** ID of any tenant is claimed as its own tenant (§2.4); (b) put the tenant in the payload so that the claim can be scoped | **(a).** (b) contradicts D-016 (ID-only payloads; tenant never taken from the payload). Under (a), a guessed due ID dispatches exactly what its own tenant's worker would have dispatched, the worker then runs under RLS, and zero-row spikes are alerted on (queue enumeration). Please confirm this reading. |
+| D-2 | `video` format (G-B15-3) | (a) add the `publish.video` capability key; (b) drop `video` from `publish_jobs.format` | **(a).** It keeps the `openapi.yaml` format enum (line 4181) unchanged; the capability key list (line 3650) gains `publish.video` additively in P-5, and stays fail-closed: a `video` job goes to `assisted_pending` until an adapter probe reports the key `available`. Which platforms report it is for Integrations to confirm from Meta's documentation (`CLAUDE.md` §4.5). (b) would need a contract change. |
+| D-3 | Who may resolve an unknown outcome, and who may cancel it (L-2, L-4, G-B15-13) | Resolve: `tenant_owner` plus some workspace roles. Cancel: "tenant admin". | **Resolve:** `tenant_owner`, plus `workspace_admin` and `approver` of the job's workspace. Not `editor`: a `not_published` decision authorises a send of approved content after an uncertain outcome, which is closer to an approval than to scheduling. **Cancel:** `tenant_owner` and `workspace_admin` of the job's workspace. **Security review (PR #3) agrees,** and asks for the actor to be bound to a live session (follow-up B15-F5). |
+| D-4 | A platform-operator database role | (a) `brandpilot_operator` (NOLOGIN, granted to named staff logins, with only the three operator functions); (b) operators use a superuser or `BYPASSRLS` session | **(a).** It is auditable (`db_session_user` is recorded), least-privilege, and works under RLS. DevOps owns the logins and the runbook. **Security review conditions:** operator logins are named per person and never shared (the database records `session_user`, not `operator_ref`); those logins hold `brandpilot_operator` only; `operator_cancel_publish_job` on `unknown_needs_review` notifies `bp_security_alert` (done in round 5). |
+| D-5 | Wording of the claim AC "a forged or other-tenant ID gives indistinguishable zero rows" | (a) zero rows for every non-claimable ID of any tenant, while a guessed **due** ID of any tenant is claimed as its own tenant (§2.4); (b) put the tenant in the payload so that the claim can be scoped | **(a).** (b) contradicts D-016 (ID-only payloads; tenant never taken from the payload). Under (a), a guessed due ID dispatches exactly what its own tenant's worker would have dispatched, the worker then runs under RLS, and zero-row spikes are alerted on (queue enumeration). Please confirm this reading. **Security review conditions:** the worker takes the tenant from the claim result, never from the queue message, and quarantines (E03) on any mismatch with the message; a worker metric counts zero-row claims per queue and producer (enumeration cannot be seen in the database); a locked row returns zero rows (round 5). |
 | D-6 | Interim `failed_terminal` plus `tenant_mismatch` rows when `quarantined` arrives | (a) leave them, with no exit, ever; (b) convert them to `quarantined` so that an operator can release them | **(a).** It matches the interim rule in §5.3 ("no release; publish through a new job") and keeps the record unchanged. None exist before the pilot. |
-| D-7 | Rollback policy | (a) reversible always; (b) reversible until the first pilot tenant, forward-only after | **(b).** See §5.1. Down re-opens the security gaps. |
-| D-8 | How audit rows are protected (L-1) | (a) app and worker keep `INSERT` on `audit_events`; a trigger forces `occurred_at`, restricts `actor_kind`, and reserves the authorisation types for guard functions; (b) revoke `INSERT` and route every audit write through a definer function | **(a)** for this story. The authorisation, which is what L-1 is about, can only be written by `resolve_unknown_publish_job`, as bp-security asked. Moving every ordinary audit write behind a function would change every module's audit path before any of them exists. It can be revisited when the audit module is built. |
+| D-7 | Rollback policy | (a) reversible always; (b) reversible until the first pilot tenant, forward-only after | **(b).** See §5.1. Down re-opens the security gaps. **Enforced in the database in round 5** (§5.5 step 1), as the security review required. |
+| D-8 | How audit rows are protected (L-1) | (a) app and worker keep `INSERT` on `audit_events`; a trigger forces `occurred_at`, restricts `actor_kind`, and reserves the authorisation types for guard functions; (b) revoke `INSERT` and route every audit write through a definer function | **(a)** for this story. The authorisation, which is what L-1 is about, can only be written by `resolve_unknown_publish_job`, as bp-security asked. Moving every ordinary audit write behind a function would change every module's audit path before any of them exists. It can be revisited when the audit module is built. **Security review conditions:** app and worker never own the table (self-check item 7); the trigger stays `SECURITY INVOKER` (item 9); reserved types move to a prefix (follow-up B15-F6d). Residual risk: the app can attribute non-reserved events to any active member of the tenant until B15-F5. |
 | D-9 | `publish_jobs.scheduled_for` immutable | (a) immutable (reschedule = cancel plus a new job); (b) mutable while `queued` | **(a).** The slot is part of the idempotency key (§5.1), so changing it on a live job would break the key's meaning. `openapi.yaml` defines no reschedule operation today. |
 | D-10 | Where migrations live | (a) `db/migrations/` and `db/tests/` now (as the owner directed); (b) `packages/db/` (`CLAUDE.md` §3) | **(a) now,** moved to `packages/db/` when scaffolding is authorised (B-12, B-01, D-01). Phase B adds a line to `CLAUDE.md` §3 recording the interim path and its owners. |
 | D-11 | Propagation delay and the 900 s ceiling as database constants | (a) database constants (`bp_publish_propagation_delay()`, the CHECK limit); (b) application config only | **(a).** The database guards need the values to enforce the judge time and the deadline. Changing either is a migration, which also honours "the ceiling may only increase". Both values stay Proposed (G7, G-A3). |
@@ -1394,6 +1467,7 @@ operation or enum value.
 | P-1 | G-B15-8 | `createPause` description (line 1447): replace "Target effect under 60 seconds (SLO, Proposed)" with "Takes effect within 5 seconds: no new send starts in scope more than 5 s after the pause commits (NFR-PAUSE-01, connector-interface §5.4)." | Descriptive only. The 5 s rule already governs (`CLAUDE.md` §4.8); the text contradicts it. |
 | P-2 | G-B15-4 | Add `quarantined` to `PublishJobState`, with the description "Held by the platform after an integrity check failed. Only platform staff can release or cancel it. No tenant action changes it." | The state now exists in the database, and the API returns job state. Masking it as `failed_terminal` would misreport a job that an operator may later release. This is an additive enum value in responses, so clients must tolerate unknown values. The frontend must render it with the shared state primitives. If the owner prefers to mask it, the alternative is to map it to `failed_terminal` in the API, with no contract change. |
 | P-3 | G-B15-12, L-2 | `:resolve-unknown`: add a `409` response, "`conflict`: the job is not in `unknown_needs_review`, its attempt count changed since it was read, attempts are exhausted (for `not_published`), or it is held for an integrity check." Add a `403` description naming the resolver roles (D-3). In the description, say that `not_published` authorises exactly one re-send through the normal pre-send checks. | The database now refuses these cases (`BP409`, `BP403`). The contract should document the outcomes clients will see. Both changes are additive. |
+| P-5 | G-B15-3, D-2 | `CapabilitySnapshot.capabilities` description (line 3650): add `publish.video` to the key list. | Additive. The database stores every listed key plus `publish.video` (`capability_snapshots_keys_ck`, round 5). |
 | P-4 | G-B15-13, L-4 | `:cancel`: add `unknown_needs_review` to the allowed states, for `tenant_owner` and `workspace_admin` of the job's workspace (D-3), and keep `409 not_cancellable` for `sending`, `reconciling`, `quarantined` and the terminal states. `:retry`: replace "If not found, the job returns to `queued`" with "If not found, the job moves to `unknown_needs_review`, and a person decides through `:resolve-unknown`; there is no automatic re-send." | It aligns the contract with `connector-interface.md` §5.2 and §5.3, which are already decided (D-016 and the round-3 delivery-lead decision). It widens what `:cancel` accepts; no response shape changes. |
 
 Error mapping the API will use (for the API stories, not part of this contract):

@@ -6,6 +6,9 @@
 -- SET brandpilot.b15_down_mode = 'map' maps quarantined jobs to failed_terminal and tenant_mismatch escalations to
 -- dead_letter, writing one audit row schema.b15_down_mapped per mapped job. Future-scheduled or leased running
 -- jobs rows are refused in every mode. The roles brandpilot_guard and brandpilot_operator are left in place.
+-- Decision D-7 is enforced here (security review F-3): when tenant data exists, down also refuses unless map mode
+-- is set or brandpilot.b15_down_ack = 'reopens-security-gaps:<database name>', because it re-opens the gaps
+-- this migration closes.
 -- =============================================================================
 SET lock_timeout = '5s';
 SET statement_timeout = '15min';
@@ -28,6 +31,8 @@ ALTER TABLE publish_jobs NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE escalation_events NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE jobs NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_events NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenants NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE publish_attempts NO FORCE ROW LEVEL SECURITY;
 
 -- Step 1: pre-flight.
 DO $$
@@ -58,6 +63,16 @@ BEGIN
   IF v_n > 0 THEN
     RAISE EXCEPTION 'down_refused: jobs has % running row(s) holding a lease', v_n USING ERRCODE = 'BP900';
   END IF;
+  -- D-7: forward-only once tenant data exists.
+  SELECT (SELECT count(*) FROM tenants) + (SELECT count(*) FROM publish_attempts) INTO v_n;
+  IF v_n > 0 THEN
+    IF v_mode <> 'map'
+       AND coalesce(current_setting('brandpilot.b15_down_ack', true), '') <> 'reopens-security-gaps:' || current_database() THEN
+      RAISE EXCEPTION 'down_refused: tenant data exists (% tenants and attempts). Down re-opens G-B15-6 (unpinned search_path), G-B15-7 (TEMPORARY for PUBLIC, broad lookup UPDATE), G-B15-10 (mutable attempts and reconciliation rows), G-B15-12 and G-B15-14 (no state-machine or tenant-mismatch guard) and L-1 (forgeable re-send authorisation). Policy D-7 is forward-only; to proceed anyway set brandpilot.b15_down_ack = ''reopens-security-gaps:%'' or use map mode', v_n, current_database()
+        USING ERRCODE = 'BP900';
+    END IF;
+    RAISE WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: re-opening G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1 on database %', current_database();
+  END IF;
 END $$;
 
 -- Step 4a: triggers first, so that the guards do not block the mapping.
@@ -65,6 +80,7 @@ DROP TRIGGER publish_jobs_transition_guard ON publish_jobs;
 DROP TRIGGER publish_jobs_sending_has_intent ON publish_jobs;
 DROP TRIGGER publish_jobs_tenant_mismatch_watch ON publish_jobs;
 DROP TRIGGER publish_attempts_guard ON publish_attempts;
+DROP TRIGGER publish_attempts_set_call_lease ON publish_attempts;
 DROP TRIGGER publish_attempts_no_delete ON publish_attempts;
 DROP TRIGGER publish_attempts_no_truncate ON publish_attempts;
 DROP TRIGGER reconciliation_events_no_mutation ON reconciliation_events;
@@ -104,6 +120,7 @@ DROP FUNCTION publish_jobs_transition_guard();
 DROP FUNCTION publish_jobs_sending_has_intent();
 DROP FUNCTION publish_jobs_tenant_mismatch_watch();
 DROP FUNCTION publish_attempts_guard();
+DROP FUNCTION publish_attempts_set_call_lease();
 DROP FUNCTION platform_posts_guard();
 DROP FUNCTION audit_events_authz();
 DROP FUNCTION approval_events_authz();
@@ -122,6 +139,10 @@ DROP FUNCTION record_late_published(uuid, text, text);
 DROP FUNCTION operator_release_quarantined_job(uuid, text, text);
 DROP FUNCTION operator_cancel_publish_job(uuid, text, text);
 DROP FUNCTION security_self_check();
+ALTER FUNCTION forbid_mutation() RESET search_path;
+ALTER FUNCTION chain_append_only_row() RESET search_path;
+ALTER FUNCTION touch_updated_at() RESET search_path;
+ALTER FUNCTION media_assets_lock_provenance() RESET search_path;
 
 -- Step 4c: indexes, constraints and columns.
 DROP INDEX publish_jobs_reconcile_due_idx;
@@ -244,7 +265,7 @@ END $$;
 REVOKE UPDATE (state, version, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id)
   ON publish_jobs FROM brandpilot_app;
 REVOKE UPDATE (state, version, attempt_count, next_attempt_at, last_error, policy_decision_id, assisted_task_id,
-               platform_post_id, lease_owner, lease_until)
+               platform_post_id)
   ON publish_jobs FROM brandpilot_worker;
 REVOKE UPDATE (state, version, last_error, lease_owner, lease_until, next_attempt_at, platform_post_id)
   ON publish_jobs FROM brandpilot_guard;
@@ -253,6 +274,7 @@ REVOKE UPDATE (status, error_class, platform_code, finished_at, request_fingerpr
   FROM brandpilot_worker;
 REVOKE UPDATE (status, finished_at) ON publish_attempts FROM brandpilot_guard;
 REVOKE UPDATE (state, last_reconciled_at, platform_url, platform_post_ref) ON platform_posts FROM brandpilot_worker;
+REVOKE UPDATE (platform_post_ref) ON platform_posts FROM brandpilot_guard;
 REVOKE UPDATE (status, reviewers, decided_at, decided_by, policy_decision_id, version) ON approval_requests
   FROM brandpilot_app;
 REVOKE UPDATE (state, resolved_at, resolved_by) ON escalation_events
@@ -313,6 +335,8 @@ ALTER TABLE publish_jobs FORCE ROW LEVEL SECURITY;
 ALTER TABLE escalation_events FORCE ROW LEVEL SECURITY;
 ALTER TABLE jobs FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_events FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
+ALTER TABLE publish_attempts FORCE ROW LEVEL SECURITY;
 
 -- Self-check. The migration fails if any tenant-scoped table is missing FORCE RLS or its policy.
 DO $$
