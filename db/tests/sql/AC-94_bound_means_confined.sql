@@ -59,17 +59,17 @@ SELECT bp_test.assert_true((SELECT count(*) FROM memberships_for_user(bp_test.u(
 
 -- a worker login that is also an operator: the operator functions refuse while bound
 \c - bp_test_wo
-SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_DUE'))) IS NULL, 'AC-94 control: unbound, operator_locate_publish_job does not refuse (a worker session sees no row without a binding)');
+SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_QUARANTINED'))) IS NULL, 'AC-94 control: unbound, operator_locate_publish_job does not refuse (a worker session sees no row without a binding)');
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JB_DUE'), bp_test.nonce('n3'), 60)), 1::bigint, 'AC-94 the worker-operator login claims');
-SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_DUE'))) LIKE 'BP007|worker_context_violation:%', 'AC-94 operator_locate_publish_job while bound');
+SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_locate_publish_job(%L)', bp_test.u('JA_QUARANTINED'))) LIKE 'BP007|worker_context_violation:%', 'AC-94 operator_locate_publish_job while bound');
 SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_release_quarantined_job(%L, %L, %L)', bp_test.u('JA_QUARANTINED'), 'oncall-1', 'try')) LIKE 'BP007|worker_context_violation:%', 'AC-94 operator_release_quarantined_job while bound');
 SELECT bp_test.assert_true(bp_test.error_text(format('SELECT * FROM operator_cancel_publish_job(%L, %L, %L)', bp_test.u('JA_QUARANTINED'), 'oncall-1', 'try')) LIKE 'BP007|worker_context_violation:%', 'AC-94 operator_cancel_publish_job while bound');
 ROLLBACK;
 
 -- the operator proper, unbound: still works (AC-34 and AC-87 cover the functions in full)
 \c - bp_test_operator
-SELECT bp_test.assert_eq((SELECT count(*) FROM operator_locate_publish_job(bp_test.u('JA_DUE'))), 1::bigint, 'AC-94 control: the operator locates a job');
+SELECT bp_test.assert_eq((SELECT count(*) FROM operator_locate_publish_job(bp_test.u('JA_QUARANTINED'))), 1::bigint, 'AC-94 control: the operator locates a job');
 
 \c - postgres
 SELECT bp_test.assert_eq(bp_test.pj_json(bp_test.u('JA_UNKNOWN')), :'unk_before', 'AC-94 nothing changed on JA_UNKNOWN');

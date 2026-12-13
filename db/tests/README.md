@@ -172,7 +172,25 @@ Written blind from the spec (c13b796, before the migration was merged), then ada
 
 **Known failing: AC-89 (disabled or dropped `schema_rollback_events_only_with_down`).** The spec says the BP901 message names `brandpilot_audit_owner` for each listed change; for this one the message is "the rollback audit in schema bp_audit is not intact". Check and refusal are correct, only the message text deviates. The test keeps the spec's wording.
 
-Adapted for round 8, with no assertion weakened: lease comparisons use `bp_lease_digest(nonce)` (AC-01, 02, 04, 05, 06, 07, 08, 10, 11, 13, 16, 19, 39, 42, 72, 74, 75, 78, SEC-F2, D5-race); the context column is `owner_digest` (AC-65, 69, 70, 72, 75, 78, D5-context_cleanup, D5-internal); the fixtures store `bp_lease_digest('synthetic-owner-...')`; `bp_test.wb(id [, nonce])` binds with the given nonce or puts a digest lease on the job (and `wb_end` restores the previous lease); 0001a is loaded as `postgres` (`run.sh`, `bp_audit_up`); AC-80 and AC-84 expect three audit triggers and no membership at all; AC-81 and D7-writer no longer commit a writer record (the deferred trigger refuses it), so AC-81 places its fixture record as the superuser and D7-writer reads inside a rolled-back transaction. The harness's SECURITY DEFINER helpers are no longer executable by `brandpilot_worker` or PUBLIC (self-check item 13 would otherwise fail on them); the bp_test_* logins hold them.
+Adapted for round 8. **Correction (round 9):** this paragraph first said "no assertion weakened". That was wrong: in f0cddcf the blind AC-92 assertion that the dual (app + worker) login is refused by the five revoked lookups (`t_ac92_revoked` for `bp_test_dual`, expecting 42501) was dropped, without being listed. It is restored below in round 9 (as the spec's AC-94 states it: bound, the dual login gets BP007; unbound it holds the app's EXECUTE, so 42501 was the wrong expectation). The adaptations: lease comparisons use `bp_lease_digest(nonce)` (AC-01, 02, 04, 05, 06, 07, 08, 10, 11, 13, 16, 19, 39, 42, 72, 74, 75, 78, SEC-F2, D5-race); the context column is `owner_digest` (AC-65, 69, 70, 72, 75, 78, D5-context_cleanup, D5-internal); the fixtures store `bp_lease_digest('synthetic-owner-...')`; `bp_test.wb(id [, nonce])` binds with the given nonce or puts a digest lease on the job (and `wb_end` restores the previous lease); 0001a is loaded as `postgres` (`run.sh`, `bp_audit_up`); AC-80 and AC-84 expect three audit triggers and no membership at all; AC-81 and D7-writer no longer commit a writer record (the deferred trigger refuses it), so AC-81 places its fixture record as the superuser and D7-writer reads inside a rolled-back transaction. The harness's SECURITY DEFINER helpers are no longer executable by `brandpilot_worker` or PUBLIC (self-check item 13 would otherwise fail on them); the bp_test_* logins hold them.
+
+### Round 9 (SPEC §2.14.6, final PR #3 reviews N1 to N4): AC-94 to AC-96
+
+Written blind from the spec (b42ee2d, before the migration was merged), then adapted. Against be340d0 + 132a805: **119 tests, 119 pass**.
+
+- AC-94 (N3): the dual login, bound to tA or tB by a claim, gets BP007 (`worker_context_violation:`) from the six lookups (a tA and a tB key each), `resolve_unknown_publish_job` and `cancel_unknown_publish_job` (tA and tB jobs); after a failed bind or in the next transaction the lookup works again; a worker login that also holds the operator role gets BP007 from `operator_locate_publish_job`, `operator_release_quarantined_job` and `operator_cancel_publish_job` while bound; the operator proper still locates a job.
+- AC-95 (N1): route A (the two markers renamed, writer refused at the call; every trigger, function, the context table and the column renamed instead of dropped after the call: refused at COMMIT; markers renamed after the call: refused), route B (the writer after a committed down raises BP900 and the row count is unchanged, invalid arguments still 22023), two records in one transaction (23505; in a real down the down fails and leaves nothing), the unique constraint, and after a real down `b15_objects` contains the OIDs of the 15 triggers (read from the down file), the 5 functions, the context table and the column, none of which exists any more.
+- AC-96 (N4): an unlisted definer function in another schema, owned by the migrator (no BYPASSRLS), is refused when the worker role, PUBLIC, or the app role with a dual login can execute it, and passes when no login is in both roles; an allowlisted function (`resolve_session`) whose body no longer refers to the execution context is refused.
+
+Changes to existing assertions in round 9 (each is also in the report; none removed without a replacement):
+
+- AC-92: the two assertions "a worker grant on `memberships_for_user` / `resolve_session` makes the self-check raise BP901" were removed. Both functions are on the item 13 allowlist now (they refuse while bound), so the grant is no longer a failure; the spec (AC-92, round 9) says to use the AC-96 function instead, which AC-96 does. The superuser-owned leak function check stays in AC-92. The dual-login assertion is restored (above).
+- AC-90 (e): "dropping only `security_self_check()` then writing a record: COMMIT raises BP900" became "the writer raises BP900 at the call" (spec N1: the writer refuses when any 0002 object is missing). The row count assertion after it stays.
+- D7-writer: the three records of the unacknowledged, wrong-acknowledgement and right-acknowledgement cases are now made in three separate rolled-back transactions (one record per transaction, N1); the assertions are unchanged.
+- AC-80 expects the column `b15_objects`; AC-81 and D7-table_constraints give `b15_objects` in their forged inserts (so the CHECK or NOT NULL they test is the one that fires).
+- The definer helpers (`su`, `su_exec`, `wb`, ...) are no longer granted to `brandpilot_app` and not to the worker logins in the baseline; `bp_test.helpers_to_workers(true)` grants them to `bp_test_worker`, `bp_test_dual` and `bp_test_temp_worker` in the test template only after the last self-check of the build, and `bp_up`, `bp_validate` and the tests that run the self-check call `helpers_to_workers(false)` on their own copy first (self-check item 13 fails on them whoever owns them, §2.14.6 N4).
+
+Mutation proof (round 9, scratch copies, not committed): see the table below, rows S1 to S4.
 
 ### Mutation proof (scratch copies of the migration, not committed)
 
@@ -199,6 +217,10 @@ off in the copy as well, so the row shows the tests catch the missing protection
 | R4 | `memberships_for_user` executable by the worker again (item 13 off) | AC-92 |
 | R5 | the BP007 check removed from `resolve_connected_account` | AC-92 |
 | R6 | the completed-down guard of the deferred trigger removed | AC-90 |
+| S1 | the OID-gone check removed from the commit trigger | AC-90, AC-95 |
+| S2 | one record per transaction removed (`schema_rollback_events_xact_uq`) | AC-95 |
+| S3 | the BP007 bound check removed from `memberships_for_user` | AC-92, AC-94 |
+| S4 | self-check item 13 (the allowlist) removed | AC-92, AC-96 |
 
 ### Spec ambiguities found while writing these tests
 
