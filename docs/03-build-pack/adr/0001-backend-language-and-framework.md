@@ -54,25 +54,27 @@ choice as a Gap (Q-007, B-12). D-009 is now superseded for the backend language 
 **TypeScript with NestJS for the API, BullMQ on Redis for workers (ADR-0002), React + Vite + Tailwind +
 shadcn/ui for the web app, PostgreSQL 16 with pgvector, Redis, OpenAPI 3.1 as the API contract, Docker and OpenTofu for
 infrastructure, and Vitest or Jest plus Playwright for tests.** This is the stack the product owner decided; the full
-table is in `docs/DECISIONS.md` D-013.
+table is in `docs/DECISIONS.md` D-013. On 2026-12-13 the owner narrowed the test runner to Vitest (B-14, D-015) and chose
+zod for runtime validation (B-13, D-014); both are below.
 
 The queue library is implied by this decision: BullMQ, not Celery. The state machine, the outbox and the scheduler stay
 in Postgres (ADR-0002).
 
-### Test runner (Proposed — awaiting product-owner confirmation, P-009)
+### Test runner (Decided, B-14 / D-015)
 
-> The owner's decision (D-013) says "Vitest/Jest + Playwright". Choosing Vitest everywhere is the architect's
-> refinement, recorded as **P-009** in `docs/DECISIONS.md`. It is not decided until the owner confirms it.
+> **Decided 2026-12-13 by the product owner (B-14, D-015):** "Vitest as the unified test runner across the TypeScript
+> monorepo." This accepts the architect's proposal P-009 and narrows D-013's "Vitest/Jest". Playwright stays for end to
+> end.
 
-**Proposed: Vitest for the API, the web app and the workers.** Jest is the alternative, because NestJS ships a Jest preset.
+**Decided: Vitest for the API, the web app and the workers.** Jest was the alternative, because NestJS ships a Jest preset.
 
 - Why Vitest: one runner and one config style across three packages; native to the Vite web app; faster in CI; one set
   of mocking and coverage conventions for the team.
 - Cost: NestJS controllers and providers rely on decorator metadata, so Vitest needs `unplugin-swc` (or the SWC
   plugin) in the test config. This is a one-time setup in sprint 0, owned by `bp-devops`.
 - Playwright runs the end-to-end suite (ADR-0017 contract tests and the pilot journey, BACKLOG QA-008 and C-46).
-- Revisit if the SWC transform breaks more than once in a sprint. The fallback is Jest in the API only, with Vitest in
-  web and workers, recorded as a new ADR.
+- Revisit if the SWC transform breaks more than once in a sprint. Falling back to Jest in the API only would reverse
+  part of B-14, so it needs a new owner decision as well as a new ADR.
 
 ### Superseded: the week-1 skills check (recorded, not applied)
 
@@ -119,12 +121,13 @@ Original language-specific consequences (verbatim; the other original consequenc
 - The API is a NestJS application with one module per domain (ADR-0017). Module boundaries are enforced by lint rules
   (for example `eslint-plugin-boundaries` or `dependency-cruiser`), wired in CI by `bp-devops`. Import-linter is not used.
 - Workers are BullMQ consumers on Redis. Redis holds queue hints only. If Redis loses a job, the scheduler re-derives due
-  work from Postgres state, so no business state lives in Redis (ADR-0002). How a job is identified and claimed (job ID
-  = state-machine row ID, conditional claim in Postgres) is **Proposed — awaiting product-owner confirmation** in
-  ADR-0002. Delivery is at-least-once; a duplicate post is prevented by the publish job key and reconcile-before-retry
+  work from Postgres state, so no business state lives in Redis (ADR-0002). How a job is identified and claimed is
+  **Decided** by B-15 (D-016): the payload carries only the job ID, and the worker claims it in Postgres (ADR-0002;
+  publish procedure in `contracts/connector-interface.md` §5.5). Delivery is at-least-once; a duplicate post is prevented by the publish job key and reconcile-before-retry
   (ADR-0006), not by BullMQ.
-- **Proposed (P-009, awaiting product-owner confirmation):** the model gateway validates structured output with zod
-  (ADR-0004), with JSON Schema export for provider structured-output options. D-013 does not name a validation library.
+- **Decided (B-13, D-014): zod for runtime validation** at API boundaries, configuration, model outputs, webhooks and
+  inter-service messages. The model gateway's structured output uses zod with JSON Schema export for provider
+  structured-output options (ADR-0004); API request and response validation follows ADR-0017.
 - The eval harness is written in TypeScript. The cost is fewer off-the-shelf evaluation libraries, to be recorded
   against AI-011 if it slows the week-4 baseline.
 - The typed client is generated from `contracts/openapi.yaml` with `openapi-typescript`, and drift fails CI (C-03).
@@ -139,12 +142,12 @@ Original language-specific consequences (verbatim; the other original consequenc
 - A workload needs a library that is materially better in Python and cannot be reached from TypeScript without a
   second service. That would be a new ADR, not a rewrite.
 - The eval or data work moves to a team whose main language is Python.
-- The SWC test transform fails repeatedly (see Test runner, if P-009 is confirmed).
+- The SWC test transform fails repeatedly (see Test runner, B-14).
 - A BlueMount-wide platform decision changes the Node baseline.
 
 ## Links
 
-- [Decision log D-013, P-009 (proposed refinements), D-009 (superseded), Q-007 (closed)](../../DECISIONS.md)
+- [Decision log D-013, D-014 to D-016 (B-13 to B-15), P-009 (accepted, superseded), D-009 (superseded), Q-007 (closed)](../../DECISIONS.md)
 - [Delivery plan §8 (backend language under option D)](../../04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md)
 - [Reconciliation record for B-12](../RECONCILIATION-B12.md)
 - [Discovery report §8, §13 (Gap Q-007)](../../02-report/DISCOVERY-REPORT.md)

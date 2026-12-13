@@ -18,6 +18,8 @@ and D-01; B-02 blocks the Meta business verification filing, not scaffolding.
 | Product name, before Meta verification is filed | B-02 | Product owner + counsel |
 | ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private) | D-03 → D-012 | — |
 | ~~Backend language~~ **Decided:** TypeScript / NestJS | B-12 → D-013 | — |
+| ~~Runtime validation, test runner, job payloads~~ **Decided:** zod, Vitest, ID-only job payloads (does not unblock scaffolding) | B-13, B-14, B-15 → D-014, D-015, D-016 | — |
+| ~~Agent model assignments~~ **Decided:** Opus for architect, security, reviewer; Sonnet for the rest | D-017 | — |
 
 ## Sprint 0: set-up (planned)
 

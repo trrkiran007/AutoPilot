@@ -251,6 +251,9 @@ Plus the BrandPilot-internal class, which is not returned by an adapter:
 - **Reconcile before any re-send.** If `attempt_count > 0`, dispatch goes to `reconciling` first, whatever the previous error class. The reconciler searches the platform (`find_post`). `Found` records the post and moves to `published`. `NotFound` moves to `queued` (if attempts remain) or `failed_terminal`. `SearchFailed` keeps the job in `reconciling`. It is never read as "not found".
 - **Reconcile window (Proposed 30 minutes from the attempt start).** If the window passes with no match and no successful search, the job becomes `unknown_needs_review`. Only a person (`:resolve-unknown`) moves it on.
 - **Pause and approval re-check at dequeue.** The dispatcher re-evaluates policy at dequeue and again immediately before the platform call. A deny for a pause moves the job to `paused`. Any other deny moves it to `held`.
+- **Account state re-check at dequeue (D-016, B-15).** At dequeue and again immediately before the platform call, the dispatcher re-reads the connection, the account, the token reference and the latest capability snapshot (§5.5 step 6). A connection or token that is not usable moves the job to `needs_reauth`. A capability that is no longer `available` moves it to `assisted_pending`. The adapter is not called in either case.
+- **Tenant ownership (D-016, B-15).** The worker acts on a job only after confirming that the job, its account and its connection belong to the tenant and workspace it set in `app.tenant_id` (§5.5 step 3). A mismatch never reaches the adapter.
+- **The whole dequeue order is §5.5.** Every dispatch, first send or retry, follows it.
 - **In-flight sends finish.** A pause does not interrupt `sending`. The outcome is recorded and then the pause applies to the next step.
 - **Crash during send.** A `sending` row whose lease has expired is treated as `unknown` (see the `sending -> reconciling` edge).
 
@@ -311,8 +314,13 @@ stateDiagram-v2
 |---|---|---|
 | (new) | `queued` | Request accepted. Policy decision `allow` or `approval_required` already satisfied. Outbox `publish_job.state_changed`. |
 | (new) | `assisted_pending` | Target `delivery: assisted`. Creates `assisted_tasks` row pinned to the approved version. |
-| `queued` | `sending` | Lease held. Policy re-check `allow`. `attempt_count` +1. `publish_attempts` row `sending` written **before** the call. |
+| `queued` | `sending` | §5.5 steps 1–7 passed: lease held by this worker, tenant ownership confirmed, idempotency verified, `attempt_count = 0`, policy re-check `allow`, account state usable. `attempt_count` +1. `publish_attempts` row `sending` written **before** the call, in the same transaction as the transition. |
 | `queued` | `reconciling` | `attempt_count > 0`. Reconcile first, always. |
+| `queued` | `paused` | Policy re-check denies for a pause in scope, or `connected_accounts.status` / `social_connections.status` is `paused`. Lease released. |
+| `queued` | `held` | Policy re-check denies for any other reason, or tenant ownership could not be confirmed (§5.5 step 3; escalation reason is Gap G-B15-2). Lease released. |
+| `queued` | `needs_reauth` | Account state re-check: connection or account `status` is `needs_reauth` or `revoked`, `social_connections.token_vault_ref_id` is null, the referenced `token_vault_refs` row has `destroyed_at` set, `last_refresh_result = 'grant_revoked'`, or `expires_at` (or `social_connections.token_expires_at`) is in the past. Lease released. |
+| `queued` | `assisted_pending` | Account state re-check: the latest `capability_snapshots` row for the account is missing, expired (`expires_at <= now()`), or `publish.<format>` is not `available`. Creates the `assisted_tasks` row pinned to the approved version. Lease released. |
+| `queued` | `rate_limited` | The per-account rate window or `limit.daily_publish_limit` is reached before the send. `next_attempt_at` set. Lease released. |
 | `queued`, `held`, `paused`, `rate_limited`, `needs_reauth` | `cancelled` | Allowed only before `sending`. Otherwise `409 not_cancellable`. |
 | `sending` | `published` | `PublishOutcome.Published`. Creates one `platform_posts` row (`source automated`), sets `publish_jobs.platform_post_id`. Unique index blocks a second. |
 | `sending` | `failed_retryable` | `NotProcessed` with a documented guarantee. |
@@ -333,6 +341,64 @@ Terminal states: `published`, `failed_terminal`, `cancelled`. Each emits a final
 
 - Pause checks run at dequeue and before the call. The target is under 60 seconds (Proposed SLO).
 - A connection that goes `needs_reauth` moves every open job for its accounts to `needs_reauth`. Reauthorisation moves them back to `queued`, and the next dispatch reconciles where needed.
+
+
+### 5.5 Dispatch procedure (normative, D-016 / B-15)
+
+This is the order every publish worker follows when it takes a job. It implements the owner's decision B-15 (D-016):
+the payload carries only the job ID; the worker loads and atomically claims the job in PostgreSQL, verifies idempotency
+and tenant ownership, re-checks policy, pause and account state before the platform call, and reconciles before
+retrying an uncertain outcome. Column and state names are those in `contracts/schema.sql`. Skipping or reordering a step
+is a defect, and the kill-point tests (INT-016) cover each one.
+
+1. **Take the ID only.** The BullMQ payload is the `publish_jobs.id` and nothing the worker trusts besides it. A payload
+   that carries anything else is rejected and logged, not acted on. The BullMQ job is a hint to look; Postgres decides.
+2. **Claim atomically.** Resolve the job's `tenant_id` and `workspace_id` and take the lease in one statement through a
+   `SECURITY DEFINER` function owned by `brandpilot_lookup`, which sets `lease_owner` and `lease_until` only if the row
+   is in a dispatchable state (`queued`, `rate_limited`, `failed_retryable`, with `next_attempt_at` due) and its lease is
+   free or expired. Zero rows means another worker has it, or it is finished, paused or cancelled: complete the BullMQ
+   job and do nothing. A claimed `rate_limited` or `failed_retryable` row first takes its §5.3 edge to `queued`
+   (backoff or `retry_after` elapsed) and then continues. **Gap G-B15-1:** `schema.sql` has only `lease_due_publish_jobs` (a batch of due jobs), not a
+   by-ID claim. Until the by-ID function exists, the worker calls `lease_due_publish_jobs` and processes what it is
+   given, treating the BullMQ message as a wake-up only. It never reads `publish_jobs` without RLS.
+3. **Set the tenant and confirm ownership.** `SET LOCAL app.tenant_id` to the tenant the claim returned, then re-read the
+   job under RLS in the same transaction. Proceed only if all of these hold: the row is visible; `publish_jobs.tenant_id`
+   and `workspace_id` equal what the claim returned; the `connected_accounts` row for `connected_account_id` is visible
+   with the same `tenant_id` and `workspace_id`; and its `social_connections` row (`connection_id`) is visible with the
+   same `tenant_id` and `workspace_id`. Any mismatch: release the lease, move the job to `held`, do not call the adapter,
+   and treat it as a stop condition (`CLAUDE.md` §7, cross-tenant access). The escalation reason code for this case is
+   Gap G-B15-2.
+4. **Verify idempotency.** Under the lease: `lease_owner` is this worker; `state` is still the state the claim saw;
+   `platform_post_id` is null and no `platform_posts` row exists for this `publish_job_id`
+   (`platform_posts_one_per_job_uq`); `idempotency_key` is present (`publish_jobs_idempotency_uq` keeps it unique per
+   account). If a post is already recorded for the job, or any `publish_attempts` row for it is `sending` or `unknown`,
+   the previous outcome is uncertain or already final: go to step 5's reconcile branch. The reconciler, not the worker,
+   moves the job to `published`.
+5. **Reconcile before any retry.** If `attempt_count > 0`, or step 4 found an uncertain attempt, move `queued` →
+   `reconciling` and stop (§5.2). The reconciler alone decides whether a new send is allowed. A worker never sends again
+   on a job whose earlier attempt has no confirmed outcome.
+6. **Re-check policy, pause and account state.** Evaluate the dispatch checkpoint of the policy engine (ADR-0007), which
+   writes a `policy_decisions` row (`action = 'publish'`) before the side effect, and read the account state:
+   - pause in scope (`pauses` active at tenant, workspace, channel or campaign level) → `paused`; other deny → `held`;
+   - `connected_accounts.status` and `social_connections.status` must both be `active` (`paused` → `paused`;
+     `needs_reauth` or `revoked` → `needs_reauth`);
+   - the token must be usable: `social_connections.token_vault_ref_id` set, and that `token_vault_refs` row has no
+     `destroyed_at`, `last_refresh_result` is not `grant_revoked`, and neither it nor `social_connections.token_expires_at`
+     has passed → otherwise `needs_reauth`. The worker checks the reference only; it never reads the secret (rule 4);
+   - the latest `capability_snapshots` row for the account exists, has `expires_at > now()`, and has
+     `publish.<format>` = `available` (§6.2) → otherwise `assisted_pending`;
+   - the per-account rate window and `limit.daily_publish_limit` have room → otherwise `rate_limited`.
+   Each failing branch releases the lease, follows the §5.3 row, and calls no adapter.
+7. **Write intent, then call.** In one transaction, with the job row locked: run the step 6 checks again (this is the
+   "immediately before the platform call" re-check of §5.2), then transition `queued` → `sending` conditional on
+   `state = 'queued'` and `lease_owner` = this worker, increment `attempt_count`, insert the `publish_attempts` row
+   (`status = 'sending'`, `attempt_no` = the new count), and write the outbox event. Commit, then call the adapter. A
+   pause that lands after this commit is an in-flight send and finishes (§5.2).
+8. **Record the outcome** per §5.3, from `sending`. An unknown outcome or a lost lease goes to `reconciling`, never back
+   to `queued`.
+
+The generic `jobs` table follows steps 1–3 with its own states (`queued` → `running`). It has no by-ID claim function
+either (Gap G-B15-1).
 
 ---
 
@@ -417,3 +483,6 @@ Per-key `required` names the scope a status depends on. Clients use it for the "
 | G5 | Instagram daily publish limit, 100 or 50 | Integration lead | Read `content_publishing_limit` at runtime and confirm. |
 | G6 | Page and system user token lifetimes | Integration lead | Platform token pages. |
 | G7 | Reconcile window length (30 minutes is Proposed) | Backend and QA | Tuned with the kill-point matrix. |
+| G-B15-1 | No by-ID claim function, so a worker cannot load a job from an ID-only payload under forced RLS (§5.5 step 2) | Architect | `schema.sql` adds the `SECURITY DEFINER` claim functions. See `docs/DECISIONS.md`. |
+| G-B15-2 | No escalation reason code for a tenant-ownership mismatch (§5.5 step 3) | Architect + Security | `escalation_events.reason_code` gains a value. See `docs/DECISIONS.md`. |
+| G-B15-3 | Job format `video` has no `publish.video` capability key, so it always fails closed (§5.5 step 6, §6) | Architect + Integrations | `schema.sql` and §6 agree. See `docs/DECISIONS.md`. |

@@ -54,8 +54,11 @@ Option **A**, with these rules:
    session variable, so it is safe behind a transaction-mode pooler. The request-context wrapper refuses to change the
    tenant mid-transaction.
 5. **Fail closed:** with no context set, `SELECT` returns zero rows and `INSERT` is rejected.
-6. **Jobs** carry `tenant_id` and `workspace_id` in their payload. The worker sets context before any read. A job without
-   a tenant is rejected (ADR-0002).
+6. **Jobs** carry only the job ID (B-15, D-016, decided 2026-12-13; this replaces the earlier "tenant and workspace in
+   the payload" rule). The worker resolves the tenant through a `SECURITY DEFINER` claim function owned by
+   `brandpilot_lookup`, sets context before any other read, and verifies that the job and the rows it touches belong to
+   that tenant and workspace before acting (ADR-0002; publish: `contracts/connector-interface.md` §5.5). A job whose
+   tenant cannot be resolved or confirmed is not acted on. The by-ID claim functions are Gap G-B15-1.
 7. **Other layers** (catalogued in critical-risk-tests §2.1, L1–L10):
    - cache keys prefixed `t:{tenant_id}:`;
    - pgvector queries filter by tenant before ranking (filter-then-rank, verified with `EXPLAIN`);
@@ -88,6 +91,7 @@ Option **A**, with these rules:
 - [Architecture §6 (multi-tenancy, isolation test suite)](../../01-discovery/product/architecture.md)
 - [Data model §2 (RLS, pooler gap D6)](../../01-discovery/integrations/data-model.md)
 - [Critical risk tests §2 (isolation layers L1 to L10)](../../01-discovery/qa/critical-risk-tests.md)
+- [Decision log D-016 (B-15), Gap G-B15-1](../../DECISIONS.md)
 - [CI/CD and governance (isolation gate)](../../01-discovery/devops/ci-cd-and-governance.md)
 - [Frontend architecture §5 (scope and cache reset)](../../01-discovery/frontend/frontend-architecture.md)
 - [Discovery report R5, §8](../../02-report/DISCOVERY-REPORT.md)

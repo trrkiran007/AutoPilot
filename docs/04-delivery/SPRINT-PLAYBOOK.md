@@ -54,6 +54,9 @@ stateDiagram-v2
 - the contracts it must follow
 - "open a PR and return its link; do not merge"
 
+The agent runs on the model its definition's `model` field names (Opus for architect, security and reviewer;
+Sonnet for the rest). Don't override it, and use Haiku only as `CLAUDE.md` §2 "Models" allows (D-017).
+
 **Agent review.** When CI is green, the delivery lead runs `bp-reviewer` on the PR, and runs
 `bp-security` as well when `CLAUDE.md` §5 says so. The reviewers post their findings as PR
 comments, and the implementer fixes them in the same branch.

@@ -81,23 +81,34 @@ source of truth in every case.
 
 ### Job identity and claiming
 
-> **Proposed — awaiting product-owner confirmation.** This rule was added by the architect during the B-12
-> reconciliation. The owner's decision (D-013) named only the executor. Until the owner confirms it, treat this
-> section as a proposal, not as decided design.
+> **Decided 2026-12-13 by the product owner (B-15, D-016).** The architect proposed this rule as P-009 during the B-12
+> reconciliation. The owner accepted it and widened it: besides loading and atomically claiming the job and verifying
+> idempotency, the worker must **verify tenant ownership** and **re-check account state** (as well as policy and pause)
+> before any external call, and reconcile before retrying an uncertain publish. The rest of this ADR (the choice of
+> executor, revisit triggers) is still Proposed.
 
 - **A BullMQ job carries only an ID.** The BullMQ `jobId` is the `publish_jobs.id` of the row it executes (or, for
   other work, the `id` of the relevant state-machine row, such as `approval_requests.id` or `workflow_runs.id`). The
-  payload holds nothing else that the worker trusts. Because the ID is deterministic, re-enqueueing the same row is an
+  payload holds nothing else that the worker trusts. Tenant and workspace are never taken from the payload; the worker
+  resolves them from Postgres (ADR-0003 item 6). Because the ID is deterministic, re-enqueueing the same row is an
   idempotent `add`: BullMQ does not create a second job while one with that ID is still held in Redis.
 - **The worker claims work in Postgres, not in Redis.** The principle: on start, the worker attempts a conditional
   state transition in Postgres that succeeds only if the row is still in the state the worker expects. If zero rows
   change, the row was already claimed, finished, paused or cancelled, and the worker does nothing and completes the
   BullMQ job. Only the worker that wins the transition may act. The transition is written with its transition row in
   the same transaction, as for every state change.
+- **Before acting, the worker verifies tenant ownership and re-checks account state (B-15).** Ownership means the job and
+  everything it touches belong to the tenant and workspace the worker set as context. Account state means the
+  connection, the token reference and the capability the action needs are still usable. Either check failing means no
+  external call. For publishing, both are steps of the normative procedure below; this ADR does not restate them.
 - **The publish claim procedure is not defined here.** It is normative in `contracts/connector-interface.md` §5
-  (§5.1 Keys and intent, §5.2 Rules that shape the diagram, §5.3 Transition table), and this ADR does not restate
-  it. That procedure includes, and an implementation must not skip:
+  (§5.1 Keys and intent, §5.2 Rules that shape the diagram, §5.3 Transition table, §5.5 Dispatch procedure), and this
+  ADR does not restate it. That procedure includes, and an implementation must not skip:
+  - the claim by ID and the tenant-ownership check (§5.5 steps 2–3);
+  - idempotency verification under the lease (§5.5 step 4);
   - the policy and pause re-check at dequeue (a deny moves the job to `paused` or `held`, not `sending`);
+  - the account and connection state re-check (connection and account active, token reference usable, capability
+    `available`), which moves the job to `needs_reauth` or `assisted_pending` instead of `sending`;
   - reconcile first: a job with `attempt_count > 0` goes `queued` → `reconciling`, never straight to `sending`;
   - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), so a crashed send is recovered through
     `reconciling` when the lease expires;
@@ -105,7 +116,8 @@ source of truth in every case.
     platform call.
 
   The generic `jobs` table follows the same claim principle with its own states (`queued` → `running`,
-  `contracts/schema.sql`).
+  `contracts/schema.sql`). A worker cannot yet load a job by ID alone under forced RLS: the by-ID claim functions are
+  Gap G-B15-1 in `docs/DECISIONS.md`.
 - **The scheduler re-enqueues from Postgres.** It selects due rows (`SKIP LOCKED`) and enqueues them by row ID. It does
   not rely on Redis to know whether a job exists: completed BullMQ jobs are usually removed from Redis, so "the BullMQ
   job is missing" can never on its own be a reason to dispatch. The conditional claim above is what prevents a second
@@ -121,7 +133,7 @@ source of truth in every case.
 - Redis holds queue hints, rate windows and short-lived locks only. Losing Redis delays work but does not lose it,
   because the scheduler re-derives due work from Postgres. Delivery to workers is at-least-once, so a job may run more
   than once. It is kept from publishing twice only by the conditional claim (see Job identity and claiming,
-  Proposed) together with the publish job key and reconcile-before-retry (ADR-0006). BullMQ alone gives no such
+  Decided by B-15) together with the publish job key and reconcile-before-retry (ADR-0006). BullMQ alone gives no such
   guarantee.
 - The chaos and kill-point tests (critical-risk-tests §1.2, K1 to K6) run against this design, and gate G3. The harness
   (INT-016) uses a real Redis and Postgres.
@@ -156,5 +168,5 @@ Switch the executor from BullMQ to option C (pg-boss or graphile-worker) when ei
 - [ADR candidates ADR-002](../../01-discovery/product/adr-candidates.md)
 - [Critical risk tests §1 (kill points)](../../01-discovery/qa/critical-risk-tests.md)
 - [Data model §3 (publish tables)](../../01-discovery/integrations/data-model.md)
-- [Decision log D-013 (BullMQ implied)](../../DECISIONS.md)
+- [Decision log D-013 (BullMQ implied), D-016 (B-15, job identity and claiming), Gap G-B15-1](../../DECISIONS.md)
 - [ADR-0001 (TypeScript and NestJS)](0001-backend-language-and-framework.md)

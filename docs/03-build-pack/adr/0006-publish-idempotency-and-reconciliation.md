@@ -63,6 +63,8 @@ Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `f
 
 **Procedure.**
 1. Claim the job with `SKIP LOCKED`. Re-read its state. Re-run the policy check (ADR-0007, dispatch checkpoint).
+   Decided by B-15 (D-016) and normative in `contracts/connector-interface.md` §5.5: the claim is by job ID, and the
+   worker also verifies tenant ownership, idempotency and account state before step 2.
 2. Write the attempt row `sending` **before** the platform call. This is the intent record.
 3. Call the platform. Pass the key where the platform supports one.
 4. On success, write `published` and the platform ref in one transaction, with the outbox row for the notification.
