@@ -1751,12 +1751,13 @@ END $$;
 --      they identify the writer from current_user, which a definer function would replace with its owner.
 -- ----------------------------------------------------------------------------
 
--- Baseline trigger helpers get a pinned search_path too (security review F-6). app_tenant_id() is left unpinned
+-- Baseline trigger helpers get a pinned search_path too (security review F-6, round 2 R2-5). app_tenant_id() is left unpinned
 -- on purpose: a SET clause stops the planner inlining it into every RLS policy (follow-up in DECISIONS.md).
 ALTER FUNCTION forbid_mutation() SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION chain_append_only_row() SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION touch_updated_at() SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION media_assets_lock_provenance() SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION chain_policy_decision_row() SET search_path = pg_catalog, public, pg_temp;
 
 -- publish_jobs state machine (connector-interface.md section 5.3; spec section 2.6).
 CREATE OR REPLACE FUNCTION publish_jobs_transition_guard() RETURNS trigger
@@ -1839,6 +1840,13 @@ BEGIN
     IF v_reserved THEN
       RAISE EXCEPTION 'forged_record: last_error.code % is set only by quarantine (E03)', NEW.last_error ->> 'code'
         USING ERRCODE = 'BP006';
+    END IF;
+    -- Back-off (security round 2, R2-3): while a job waits in rate_limited or failed_retryable, its next_attempt_at
+    -- may only move later, so that clearing it cannot skip the wait before E06.
+    IF v_who IN ('A', 'W') AND OLD.state IN ('rate_limited', 'failed_retryable')
+       AND OLD.next_attempt_at IS NOT NULL
+       AND (NEW.next_attempt_at IS NULL OR NEW.next_attempt_at < OLD.next_attempt_at) THEN
+      RAISE EXCEPTION 'transition_guard_failed: next_attempt_at of a waiting job only moves later' USING ERRCODE = 'BP003';
     END IF;
     -- Leases (security review F-2): only the claim functions start or move a lease; the call lease after E01 is
     -- set by publish_attempts_set_call_lease from the attempt's own deadline.
@@ -2830,6 +2838,22 @@ BEGIN
     RAISE EXCEPTION 'security_self_check_failed: a caller-identifying trigger function is SECURITY DEFINER'
       USING ERRCODE = 'BP901';
   END IF;
+
+  -- 10. Every function of the schema (definer, invoker or trigger), except extension members, pins search_path.
+  --     app_tenant_id() is the one exception: a SET clause would stop it being inlined into the RLS policies
+  --     (follow-up B15-F6c in DECISIONS.md).
+  FOR r IN
+    SELECT p.oid::regprocedure AS fn
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname <> 'app_tenant_id'
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                       WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+      AND (p.proconfig IS NULL OR NOT ('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig)))
+  LOOP
+    RAISE EXCEPTION 'security_self_check_failed: function % has no pinned search_path', r.fn USING ERRCODE = 'BP901';
+  END LOOP;
 END $$;
 
 -- ----------------------------------------------------------------------------

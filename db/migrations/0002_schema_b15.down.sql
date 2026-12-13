@@ -6,9 +6,9 @@
 -- SET brandpilot.b15_down_mode = 'map' maps quarantined jobs to failed_terminal and tenant_mismatch escalations to
 -- dead_letter, writing one audit row schema.b15_down_mapped per mapped job. Future-scheduled or leased running
 -- jobs rows are refused in every mode. The roles brandpilot_guard and brandpilot_operator are left in place.
--- Decision D-7 is enforced here (security review F-3): when tenant data exists, down also refuses unless map mode
--- is set or brandpilot.b15_down_ack = 'reopens-security-gaps:<database name>', because it re-opens the gaps
--- this migration closes.
+-- Decision D-7 is enforced here (security review F-3, round 2 R2-1): when tenant data exists, down refuses in
+-- EVERY mode unless brandpilot.b15_down_ack = 'reopens-security-gaps:<database name>' is set, because it re-opens
+-- the gaps this migration closes. Map mode only says how quarantined rows are mapped; it is not that acknowledgement.
 -- =============================================================================
 SET lock_timeout = '5s';
 SET statement_timeout = '15min';
@@ -46,11 +46,12 @@ BEGIN
   IF v_mode = 'refuse' THEN
     SELECT count(*) INTO v_n FROM publish_jobs WHERE state = 'quarantined';
     IF v_n > 0 THEN
-      RAISE EXCEPTION 'down_refused: publish_jobs has % quarantined row(s); use map mode', v_n USING ERRCODE = 'BP900';
+      RAISE EXCEPTION 'down_refused: publish_jobs has % quarantined row(s), which the default mode cannot keep (map mode is described in SCHEMA-B15-SPEC.md section 5.5)', v_n
+        USING ERRCODE = 'BP900';
     END IF;
     SELECT count(*) INTO v_n FROM escalation_events WHERE reason_code = 'tenant_mismatch';
     IF v_n > 0 THEN
-      RAISE EXCEPTION 'down_refused: escalation_events has % tenant_mismatch row(s); use map mode', v_n
+      RAISE EXCEPTION 'down_refused: escalation_events has % tenant_mismatch row(s), which the default mode cannot keep (map mode is described in SCHEMA-B15-SPEC.md section 5.5)', v_n
         USING ERRCODE = 'BP900';
     END IF;
   END IF;
@@ -66,12 +67,11 @@ BEGIN
   -- D-7: forward-only once tenant data exists.
   SELECT (SELECT count(*) FROM tenants) + (SELECT count(*) FROM publish_attempts) INTO v_n;
   IF v_n > 0 THEN
-    IF v_mode <> 'map'
-       AND coalesce(current_setting('brandpilot.b15_down_ack', true), '') <> 'reopens-security-gaps:' || current_database() THEN
-      RAISE EXCEPTION 'down_refused: tenant data exists (% tenants and attempts). Down re-opens G-B15-6 (unpinned search_path), G-B15-7 (TEMPORARY for PUBLIC, broad lookup UPDATE), G-B15-10 (mutable attempts and reconciliation rows), G-B15-12 and G-B15-14 (no state-machine or tenant-mismatch guard) and L-1 (forgeable re-send authorisation). Policy D-7 is forward-only; to proceed anyway set brandpilot.b15_down_ack = ''reopens-security-gaps:%'' or use map mode', v_n, current_database()
+    IF coalesce(current_setting('brandpilot.b15_down_ack', true), '') <> 'reopens-security-gaps:' || current_database() THEN
+      RAISE EXCEPTION 'down_refused: tenant data exists (% tenants and attempts) and policy D-7 is forward-only. Down would re-open: G-B15-1 (no by-ID claims), G-B15-2 and G-B15-4 (no tenant_mismatch reason or quarantine), G-B15-3 (no publish.video key), G-B15-5 (sweep ignores scheduled_for), G-B15-6 (unpinned search_path), G-B15-7 (TEMPORARY for PUBLIC, broad lookup UPDATE, worker DELETE on attempts), G-B15-9 (no jobs lease), G-B15-10 (mutable attempts and reconciliation rows), G-B15-11 (no per-attempt deadline), G-B15-12 and G-B15-14 (no state-machine or tenant-mismatch guard), G-B15-13 (no unknown-outcome cancel), L-1 (forgeable re-send authorisation), L-2 to L-4 (unguarded resolution, late Published and cancel), and PR #3 F-1 and F-2 (forgeable tenant_mismatch, worker-written leases). Running it needs bp-security sign-off (SCHEMA-B15-SPEC.md section 5.5).', v_n
         USING ERRCODE = 'BP900';
     END IF;
-    RAISE WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: re-opening G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1 on database %', current_database();
+    RAISE WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: re-opening G-B15-1 to G-B15-7, G-B15-9 to G-B15-14, L-1 to L-4 and PR #3 F-1 and F-2 on database % (mode %)', current_database(), v_mode;
   END IF;
 END $$;
 
@@ -143,6 +143,7 @@ ALTER FUNCTION forbid_mutation() RESET search_path;
 ALTER FUNCTION chain_append_only_row() RESET search_path;
 ALTER FUNCTION touch_updated_at() RESET search_path;
 ALTER FUNCTION media_assets_lock_provenance() RESET search_path;
+ALTER FUNCTION chain_policy_decision_row() RESET search_path;
 
 -- Step 4c: indexes, constraints and columns.
 DROP INDEX publish_jobs_reconcile_due_idx;

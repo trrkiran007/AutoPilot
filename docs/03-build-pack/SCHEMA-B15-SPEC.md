@@ -80,7 +80,7 @@ architect rules require.
 | G-B15-3 `video` key | Recommended: add `publish.video` to the v1 capability keys (`connector-interface.md` §6.1) and keep `format = 'video'`. That keeps `openapi.yaml`'s format enum (line 4181) unchanged. The database gets `capability_snapshots_keys_ck` so that only known keys are stored. Decision D-2 chooses between this and dropping `video`. | §2.5.7 | AC-49 | Decision D-2 (recommendation given) |
 | G-B15-4 `quarantined` | `publish_jobs_state_ck` adds `quarantined`. Entry requires `last_error.code = 'tenant_mismatch'`. The only exits are the operator functions. `publish_jobs_queue_idx` needs no change, because its predicate is a list of open states and `quarantined` is not in it. `PublishJobState` is the contract PR (§7, P-2). The operator runbook belongs to `bp-devops`. | §2.5.1, §2.6, §2.8 | AC-33 to AC-35 | DB in phase B; API in contract PR |
 | G-B15-5 `scheduled_for` | `lease_due_publish_jobs` and every claim check `scheduled_for IS NULL OR scheduled_for <= now()`. The `queued → sending` edge checks it again. | §2.4 | AC-3, AC-16, AC-39, AC-45 | Resolved in phase B |
-| G-B15-6 `search_path` | Every `SECURITY DEFINER` function, old and new, is `SET search_path = pg_catalog, public, pg_temp`. `security_self_check()` fails on any that is not, any that `PUBLIC` can execute, and any owned by a role other than `brandpilot_lookup` or `brandpilot_guard`. | §2.10 | AC-18, AC-19 | Resolved in phase B |
+| G-B15-6 `search_path` | Every `SECURITY DEFINER` function, old and new, is `SET search_path = pg_catalog, public, pg_temp`. `security_self_check()` fails on any that is not, any that `PUBLIC` can execute, and any owned by a role other than `brandpilot_lookup` or `brandpilot_guard`. Round 6: every other function in `public` except `app_tenant_id()` is pinned too, and self-check item 10 asserts it. | §2.10 | AC-18, AC-19, AC-64 | Resolved in phase B |
 | G-B15-7 grants | `brandpilot_lookup` gets column-level `UPDATE` only. `TEMPORARY` is revoked on the database from `PUBLIC`, which is where app and worker get it from. Revoking it from the two roles alone would do nothing. | §2.9 | AC-20, AC-21 | Resolved in phase B |
 | G-B15-8 pause 60 s | `openapi.yaml` text only. | §7 P-1 | — | Contract PR |
 | G-B15-9 `jobs` lease | Columns `lease_owner`, `lease_until`, `next_attempt_at` and `scheduled_for`, with `jobs_lease_ck`. `claim_job`, `sweep_expired_job_leases` and `jobs_transition_guard`. | §2.5.3, §2.4, §2.7 | AC-11 to AC-14, AC-47 | Resolved in phase B |
@@ -621,6 +621,10 @@ Normative. Earlier sections are updated to match; where any text still differs, 
     when the job is `sending` with `attempt_count = NEW.attempt_no` and a lease owner. The 30 s is the Proposed lease
     margin (G7). Like the tenant-mismatch watch, it is a definer trigger and is not in self-check item 9's list.
   - E06 by W requires `next_attempt_at IS NULL OR <= now()`.
+  - **Round 6 (security R2-3):** while a job is `rate_limited` or `failed_retryable` with a non-null
+    `next_attempt_at`, an A/W update may only move `next_attempt_at` later. Clearing it or moving it earlier raises
+    `BP003 transition_guard_failed: next_attempt_at of a waiting job only moves later`, so back-off cannot be skipped
+    by two statements.
   - The database cannot tell which worker holds a live lease, so the worker fences every write with
     `WHERE lease_owner = <its nonce>` (follow-up B15-F2w).
 - **Late Published after a human `published` resolution (security F-4).** In `record_late_published`, if the job's
@@ -632,11 +636,12 @@ Normative. Earlier sections are updated to match; where any text still differs, 
   published_at}`) in the same transaction as the post.
 - **Operator cancel of an unknown outcome** notifies `bp_security_alert` with `kind = 'operator_cancel_unknown'`
   (D-4 condition).
-- **Pinned helpers (security F-6).** `forbid_mutation`, `chain_append_only_row`, `touch_updated_at` and
-  `media_assets_lock_provenance` get `SET search_path = pg_catalog, public, pg_temp`; down resets them.
+- **Pinned helpers (security F-6, round 6 R2-5).** `forbid_mutation`, `chain_append_only_row`, `touch_updated_at`,
+  `media_assets_lock_provenance` and `chain_policy_decision_row` get `SET search_path = pg_catalog, public, pg_temp`; down resets them.
   `app_tenant_id()` is not pinned (follow-up B15-F6c).
 - **Capability keys (reviewer 3).** See §2.2 and P-5.
-- **Down (security F-3).** See §5.5 step 1.
+- **Down (security F-3, round 6 R2-1).** See §5.5 step 1. With tenant data, down needs the acknowledgement in
+  **every** mode; map mode only chooses how quarantined rows are mapped and is not an acknowledgement.
 
 New acceptance criteria for these rules:
 
@@ -659,6 +664,15 @@ the intent row commits, and the job's `lease_until = call_deadline_at + 30 s`. A
 is `ref-X`; a second call with `'ref-Y'` returns `duplicate_post`. Each of the two guard paths that records a post
 writes one `platform_post.recorded` outbox row.
 
+**AC-63 Back-off only moves later (round 6).** As worker, on a `failed_retryable` job with `next_attempt_at = now() +
+1 h`: `SET next_attempt_at = NULL` and `SET next_attempt_at = now()` each raise `BP003`; `SET next_attempt_at =
+next_attempt_at + 1 min` succeeds; E06 then still raises `BP003`.
+
+**AC-64 Every function pins `search_path` (round 6).** After up, every function in `public` that is not an extension
+member, except `app_tenant_id()`, has `search_path=pg_catalog, public, pg_temp` in `proconfig`. As owner, `ALTER
+FUNCTION chain_policy_decision_row() RESET search_path` then `SELECT security_self_check()` raises `BP901` naming the
+function. Roll back.
+
 ### 2.10 `security_self_check() RETURNS void`
 
 `LANGUAGE plpgsql`, invoker, EXECUTE `brandpilot_migrator` only. It runs at the end of every migration, and the
@@ -676,6 +690,8 @@ these is true:
 7. `brandpilot_app` or `brandpilot_worker` has `BYPASSRLS`, or owns a table in `public`.
 8. `brandpilot_guard` or `brandpilot_operator` has `BYPASSRLS`, `LOGIN` or `SUPERUSER`.
 9. Any trigger function named in §2.7, other than `publish_jobs_tenant_mismatch_watch`, is `SECURITY DEFINER`.
+10. **(Round 6.)** Any function in `public` that is not an extension member, definer, invoker or trigger, other than
+    `app_tenant_id()` (kept inlinable, B15-F6c), lacks `search_path=pg_catalog, public, pg_temp` in `proconfig`.
 
 ---
 
@@ -1094,19 +1110,25 @@ passes, and every pre-up row is still present (row counts per table are equal).
 job, a `tenant_mismatch` escalation, a `jobs` row with `scheduled_for` or `next_attempt_at` in the future, or a
 `running` `jobs` row with a lease, **when** the down file runs with no mode setting, **then** it raises `BP900`, naming
 the first blocking table and count, and the schema still equals `dump(after up)`. **Round 5:** with none of those rows
-but any `tenants` or `publish_attempts` row, the default mode also raises `BP900` with a message naming G-B15-6,
-G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1; it succeeds with `brandpilot.b15_down_ack =
-'reopens-security-gaps:<database>'` (and the `BP_SECURITY_ALERT` warning) or in map mode. The populated round trip in
-AC-52 and the AC-53 control case therefore set the acknowledgement.
+but any `tenants` or `publish_attempts` row, down raises `BP900` **in either mode** unless
+`brandpilot.b15_down_ack = 'reopens-security-gaps:<database>'` is set (round 6, security R2-1). The message names
+every gap that would re-open, including G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1, and does not suggest
+map mode or any other way round the acknowledgement. With the acknowledgement it succeeds with the
+`BP_SECURITY_ALERT` warning. The populated round trip in AC-52 and the AC-53 control case therefore set the
+acknowledgement. Map mode with tenant data and no acknowledgement raises `BP900`, and the schema and ACL still equal
+`dump(after up)`.
 
 **AC-54 Down in map mode.** **Given** the AC-53 database without the future-scheduled and leased `jobs` rows, **when**
-the down runs with `SET brandpilot.b15_down_mode = 'map'`, **then** it succeeds, and:
+the down runs with `SET brandpilot.b15_down_mode = 'map'` **and** `SET brandpilot.b15_down_ack =
+'reopens-security-gaps:<database>'` (round 6: the database holds tenant data, so map mode needs the acknowledgement
+too), **then** it succeeds, and:
 - quarantined jobs are now `failed_terminal` with `last_error` unchanged;
 - `tenant_mismatch` escalations are now `dead_letter`;
 - every other row is unchanged (`to_jsonb` minus dropped columns), and row counts per table are equal;
 - one audit row `schema.b15_down_mapped` per mapped job exists.
 
-With future-scheduled `jobs` rows present, map mode still raises `BP900`.
+With future-scheduled `jobs` rows present, map mode still raises `BP900`, with or without the acknowledgement.
+Without the acknowledgement, map mode raises `BP900` (AC-53).
 
 **AC-55 A second up fails cleanly.** Running the up file on an already-migrated database fails on its first guard
 statement, and `dump` is unchanged.
@@ -1381,7 +1403,7 @@ any of these exists:
 | an `escalation_events` row with `reason_code = 'tenant_mismatch'` | the old check does not allow the reason |
 | a `jobs` row with `scheduled_for > now()` or `next_attempt_at > now()` and `state = 'queued'` | dropping the columns would make it run early. This is refused **in every mode**. |
 | a `jobs` row with `state = 'running'` and a non-null lease | the lease would be lost, and the job would fall back to the interim sweep with no signal. This is refused **in every mode**. |
-| any `tenants` or `publish_attempts` row (round 5, D-7 enforced) | down re-opens G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1 for real data. Checked after the rows above. Refused unless map mode is set or `brandpilot.b15_down_ack = 'reopens-security-gaps:<current_database()>'`; the message names the gaps. When it proceeds with tenant data it raises `WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: …'`. |
+| any `tenants` or `publish_attempts` row (round 5, D-7 enforced) | down re-opens G-B15-6, G-B15-7, G-B15-10, G-B15-12, G-B15-14 and L-1 for real data. Checked after the rows above. Refused **in every mode** unless `brandpilot.b15_down_ack = 'reopens-security-gaps:<current_database()>'` is set (round 6, R2-1: map mode is not an acknowledgement). The message names every gap that would re-open and recommends no bypass. The refusals for the first two rows describe map mode only as a way to keep those rows, never as a way round this row. When it proceeds with tenant data it raises `WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: …'`. |
 
 **Step 2: map mode** (`SET brandpilot.b15_down_mode = 'map'`, the first two rows only). Down maps each row to the
 interim equivalent defined in `connector-interface.md` §5.3:
