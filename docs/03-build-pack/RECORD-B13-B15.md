@@ -9,8 +9,9 @@
   inter-service messages (P-009 named only model output). B-15 adds **tenant-ownership verification** and the
   **account-state re-check** to the claim rule.
 - **Not approved by these decisions:** application scaffolding. `apps/` stays blocked on B-01, B-04 and D-01.
-- **Base:** this branch is stacked on `bp/B-12-typescript-reconciliation` (PR #1). The files below are exactly
-  `git diff --stat bp/B-12-typescript-reconciliation...HEAD`.
+- **Base:** this branch was cut from `bp/B-12-typescript-reconciliation` (PR #1, commit `1379e4d`). PR #1 merged into
+  `main` (`b8c8b26`) while this story was in progress, with an identical tree, so this PR targets `main`. The files
+  below are exactly `git diff --stat bp/B-12-typescript-reconciliation...HEAD`, which equals the diff against `main`.
 
 ## 1. Files changed
 
