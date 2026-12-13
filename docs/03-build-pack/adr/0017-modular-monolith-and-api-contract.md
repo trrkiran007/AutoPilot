@@ -1,0 +1,81 @@
+# ADR-0017: Deployment shape, module boundaries and API contract
+
+- **Status:** Accepted for the deployment shape (one modular monolith with async workers), which the blueprint Decided
+  (§5) and the report marks Decided (§8). The OpenAPI tooling and module-lint details are Proposed.
+- **Date:** 2026-12-13
+- **Owner:** Architect.
+
+## Context
+
+Blueprint §5 settles on a modular monolith with async workers. The team is two backend and two frontend engineers plus
+DevOps and QA. Microservices would multiply operations the team cannot carry. The blueprint also requires `/api/v1`,
+OpenAPI, typed clients, pagination, consistent error envelopes, correlation IDs, and async job resources (blueprint §7).
+
+## Decision drivers
+
+1. Operational simplicity for the team size.
+2. Module boundaries that stop one domain writing another's tables.
+3. A typed contract with the front end that CI can check.
+4. Room to split a module out later without a rewrite.
+
+## Options considered
+
+### A. Microservices per domain
+- **Cons:** operations and inter-service contracts the team cannot support. Rejected.
+
+### B. Modular monolith: one API service, one worker image, one scheduler, one webhook route group (chosen)
+- **Pros:** one deploy; one database; module boundaries enforced in code. The shape is already Decided.
+- **Cons:** discipline is needed to keep modules apart.
+
+### C. GraphQL for the front-end contract
+- **Cons:** more moving parts. Rejected for v1.
+
+### D. Hand-written API contract
+- **Cons:** drift between front end and back end. Rejected.
+
+## Decision
+
+**Shape.** Option **B**. Components:
+
+- **API service** (FastAPI or NestJS per ADR-0001): versioned REST at `/api/v1`.
+- **Worker image** (one image, two process types): Celery workers or equivalent (ADR-0002).
+- **Scheduler** (one process): polls due work with `SKIP LOCKED`.
+- **Webhook receiver:** a route group in the API service, not a separate deployable.
+
+The API and worker share an image digest, promoted from staging to prod (infrastructure plan §9).
+
+**Modules.** Public interface per module, owned tables, no cross-module table writes. The module list is architecture §9:
+`identity`, `tenancy`, `brand`, `ai_gateway`, `content`, `creative`, `approvals`, `policy`, `publishing`, `connectors`,
+`audit`, `billing_metering`. `inbox`, `trends` and `analytics` are stubs or absent in v1.
+
+**API contract.**
+- Prefix `/api/v1`. A breaking change needs `/api/v2`.
+- OpenAPI is generated from code. CI fails on drift between the spec and the generated TypeScript client.
+- Typed client: `openapi-typescript` for types and `openapi-fetch` for the client (frontend §0, A-07).
+- Every create or publish accepts `Idempotency-Key` (ADR-0006).
+- Consistent error envelope with `code`, a user-safe `message`, `fieldErrors`, `correlationId` and `retryAfter`.
+- Cursor pagination. Long operations return a job resource that the client polls or follows over SSE (ADR-0011).
+- Contract tests run in CI against the generated spec (ADR candidates ADR-014).
+
+## Consequences
+
+- Module rules are enforced by import-linter if FastAPI is chosen (ADR-0001), or by lint rules if NestJS is chosen.
+- Any module that needs independent scaling or deployment must go through a new ADR. Splitting it is a design change, not a ticket.
+- The OpenAPI document becomes an interface others build against. Changes must be reviewed as contract changes.
+- The SSE events endpoint (`GET /api/v1/events`, frontend §6.1) must be added to the spec. It is a Gap (G-FE-01).
+
+## Revisit triggers
+
+- A module needs a different scaling profile or a separate deploy cadence.
+- The team grows enough that one deployable becomes a coordination problem.
+- Inbox durability or co-editing forces a WebSocket or a long-running workflow (ADR-0002 triggers).
+- The contract generation approach fails in week 1 or 2 and needs a replacement.
+
+## Links
+
+- [Architecture §9 (module boundaries), §12 (containers)](../../01-discovery/product/architecture.md)
+- [Infrastructure plan §7 (deployment), §9 (IaC and images)](../../01-discovery/devops/infrastructure-plan.md)
+- [Frontend architecture §0 (A-07), §3.3 (idempotency), §6.1 (events endpoint)](../../01-discovery/frontend/frontend-architecture.md)
+- [Discovery report §8 (shape row)](../../02-report/DISCOVERY-REPORT.md)
+- [ADR candidates ADR-014](../../01-discovery/product/adr-candidates.md)
+- [Decision log D-009 (shape)](../../DECISIONS.md)

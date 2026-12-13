@@ -24,16 +24,22 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 `docs/02-report/CROSS-FUNCTIONAL-REVIEW.md` for conflicts X-01 to X-14. Headlines:
 
-- **P-001:** Build Governed v1, not the full blueprint, in 16 weeks: IG and FB only, approvals,
-  pause and audit, caps, manual GST invoices.
+- **P-001:** Build Governed v1, not the full blueprint: IG and FB only, approvals, pause and audit,
+  caps, manual GST invoices. *It is sized at 680 days, about 10.6 FTE over 16 weeks (see review
+  X-21).*
 - **P-002:** No Temporal in v1. Use a Postgres state machine plus an outbox and Celery. *(Answers
   Q-006.)*
 - **P-003:** Host on AWS Mumbai, with Hyderabad for disaster recovery. Keep primary data in
   India. *(Partly answers Q-009.)*
 - **P-004:** Six AI roles in v1. Engagement and Analytics are deferred.
-- **P-005:** The pilot starts in weeks 10–11, on Meta app roles (Option A) or the publish kit
-  (Option B).
-- **P-006:** Add one frontend engineer and a contractor, and make DevOps 1 FTE.
+- **P-005:** Build the pilot slice first. The pilot starts around week 12–14, on Meta app roles or
+  on the publish kit.
+- **P-006:** Staffing option B: add one backend/AI engineer and one frontend engineer from week 3,
+  keep the frontend contractor for weeks 5–12, and make DevOps 1 FTE. That is about 10 FTE, with
+  Governed v1 at about week 22–24. *This replaces the earlier proposal of one extra frontend
+  engineer only.*
+- **P-007:** Pause takes effect within 5 seconds. v1 uses polling, and server-sent events come
+  after the pilot.
 
 ## Open questions
 

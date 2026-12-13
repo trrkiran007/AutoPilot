@@ -22,12 +22,23 @@ document and this review disagree, this review wins** until the seat document is
 | X-06 | **Trend intelligence.** AI proposes a curated calendar in v1. Product says defer to v2 and use manual notes. | AI vs Product | **v1 = a curated India and Hyderabad festival and event calendar** feeding the Strategy role. It is cheap and legal. Market it as "calendar suggestions", **not** "trend monitoring". | Resolved |
 | X-07 | **The word "Autopilot".** UX recommends removing it from customer screens. Business's working name is "AutoPilot". | UX vs business brief | Product independently recommends retiring "AutoPilot". The team proposes **BrandPilot AI** (if cleared), with the modes "Draft only / Approve each post / Auto within rules". **Business decides (B-02).** | Escalated to business |
 | X-08 | **Pause and audit timing.** The blueprint puts them at weeks 14–16 (with hardening). UX, QA and Frontend want them with the first publishing feature. | All vs blueprint | **Adopted.** Pause, audit trail and a minimal approval gate ship in phase 3 (weeks 5–8), before the Meta connector. A product that publishes can't exist without them. | Resolved |
-| X-09 | **When the pilot starts.** The blueprint has "pilot readiness" in week 16. QA notes that a 30-day pilot then falls outside the plan. | QA vs blueprint | **The pilot starts in weeks 10–11** on Option A (app roles) or Option B (the publish kit), so results land by week 16. | Resolved |
+| X-09 | **When the pilot starts.** The blueprint has "pilot readiness" in week 16. QA notes that a 30-day pilot then falls outside the plan. | QA vs blueprint | **The pilot slice is built first and the pilot starts before the connector is finished**: weeks 10–11 at full staffing, about weeks 12–14 with the recommended team (see X-21). | Resolved |
 | X-10 | **The first milestone.** Blueprint §20 shows an AI brand profile in week 2. §10 shows it in weeks 3–4. | Frontend found the inconsistency | Use the revised plan: brand profile in **weeks 3–5**. The week-2 milestone is a running multi-tenant shell with auth and a brand record. | Resolved |
 | X-11 | **Workflow engine.** Product proposed Celery plus a Postgres state machine. DevOps proposed an outbox plus a worker queue. | Product vs DevOps | These are compatible: one design described two ways. ADR-002 will specify it. No Temporal in v1. | Resolved |
 | X-12 | **Object storage.** The blueprint chose Cloudflare R2. DevOps warns R2 cannot guarantee an India location. | DevOps vs blueprint | Personal data and customer uploads go in S3 in Mumbai. R2 is allowed only for regenerable public assets. | Resolved |
 | X-13 | **Number of agents.** The blueprint has 10. AI proposes 6 roles. | AI vs blueprint | **6 roles adopted** for v1. Engagement and Analytics follow their features into v1.x and v2. | Resolved |
-| X-14 | **Backend effort was never sized.** No seat sized the backend. | Gap found in review | The build pack's backlog gives a first-pass backend sizing. The engineering lead must confirm it in week 1 (G-R1). | Open Gap |
+| X-15 | **Agency tenancy is described three ways**: in the data model, in architecture §6.2 and in frontend §2. DECISIONS D-008 reads as if the mechanism were settled. | Found while writing ADRs | D-008 settles the *offering* ("agency client workspaces"). It does not settle the *mechanism*. ADR-0009 (Deferred) owns that. Until it's decided, all three seat descriptions count as options, not designs. | Resolved |
+| X-16 | **The connector doc includes inbox and reply methods. Architecture leaves them out of v1.** | Integrations vs Architect | Follow ADR-0005: the v1 adapter interface has publish, status, metrics and token methods only. Inbox methods are reserved for v2. | Resolved |
+| X-17 | **Model routing differs** between architecture §5.2 and the AI cost model. | Architect vs AI | **ADR-0004 is authoritative**: Haiku for checks and classification, Sonnet for drafting, Opus only for brand synthesis at onboarding. Model IDs: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`. | Resolved |
+| X-18 | **The policy doc describes a v1 workflow for unlocking Controlled Autopilot.** The report puts that mode in v1.1. | AI vs report | **The report wins.** v1 ships the policy engine with the modes stored as data, but "Auto within rules" is switched off and can't be unlocked. The unlock workflow and its thresholds ship in v1.1. | Resolved |
+| X-19 | **Exchange rate.** The pricing doc uses ₹88 to the dollar and the AI cost model uses ₹93. | Product vs AI | Use **₹93** (the more conservative rate) for all cost planning. At ₹88, AI costs come out about 5% lower, so the margins in the report are a slight under-estimate. That direction is safe. | Resolved |
+| X-20 | **The report stated App Runner's closure as fact.** The infrastructure plan marks it unverified. | Report vs DevOps | The report now says "reported closed, verify". This changes nothing, because ECS Fargate is the recommendation either way. | Resolved |
+| X-14 | **Backend effort was never sized.** No seat sized the backend. | Gap found in review | Sized in `03-build-pack/BACKLOG.md`: **256 days**. See X-21. The engineering lead confirms it in week 1 (G-R1). | Sized (first pass) |
+| X-21 | **The capacity assumption fails for the whole team, not just frontend.** The backlog sizes Governed v1 at 680 days (≈ 10.6 FTE for 16 weeks). Backend/AI/integrations need 256 days against 128. Frontend needs 272 against 128, or 216 even with the B-04 addition first proposed. | Backlog vs report §1 and §9 | The report's first verdict ("feasible in ~16 weeks with one extra frontend engineer") was **wrong**, and it has been withdrawn. The report now offers three options (§9). Recommended is **B: about 10 FTE, Governed v1 at about week 22–24, the pilot at about week 12–14 on the publish kit**, with the pilot slice built first. **Lesson for this team:** we gave a schedule verdict before the backend was sized, and that should not happen again. | Resolved → report §1, §9, B-04 |
+| X-22 | **Gate G4 was missing** from report §5. | Backlog vs report | G4 (pilot readiness) is defined in `DEFINITION-OF-DONE.md`. | Resolved |
+| X-23 | **Audit export.** Gate G2 needs it by week 8, but the frontend plan deferred it. | Backlog vs Frontend | Pulled forward into phase 3. Audit export is part of the governed claim. | Resolved |
+| X-24 | **Pause latency.** QA acceptance says 5 seconds; the policy design says 60. | QA vs AI | **5 seconds.** A pause that takes a minute isn't an emergency control. | Resolved |
+| X-25 | **Live updates.** Report §8 proposed server-sent events, but the API contracts leave them out of v1. | Report vs Integrations | **Polling in v1.** Server-sent events wait until after the pilot (one of the backlog's cuts). | Resolved |
 
 ---
 
@@ -58,13 +69,15 @@ document and this review disagree, this review wins** until the seat document is
 | Product / Architect | ✅ Conditional | B-01, B-02, B-03 |
 | Backend / AI #1 | ✅ Conditional | The ZenStudios golden set uses real client material (B-10) |
 | Backend / AI #2 (Integrations) | ✅ Conditional | Meta applications start in week 0 (B-03) |
-| Frontend ×2 | ⚠️ Conditional | **B-04 (capacity) is approved.** Otherwise the pilot moves to about week 20. |
+| Frontend ×2 | ⚠️ Conditional | B-04 option B or A is approved. |
+| Backend / AI ×2 (capacity) | ⚠️ Conditional | B-04 option B or A is approved, and the top 30 stories are re-sized in week 1 |
 | UI/UX | ✅ Conditional | Interviews are funded (B-09) |
 | QA | ✅ Conditional | A QA contractor in weeks 9–16 or a second QA at v1.1 |
 | DevOps | ✅ Conditional | 1 FTE from week 1 (B-05) |
 
-**Team verdict: Conditional GO for Governed v1.** It is **not** a GO for the full blueprint in
-16 weeks.
+**Team verdict: Conditional GO for Governed v1 with option B: about 10 FTE, about 22–24 weeks,
+and the pilot at about week 12–14.** It is **not** a GO for the full blueprint, and **not** a GO
+for 16 weeks with the planned team.
 
 ## 5. Seat documents to update after this review
 

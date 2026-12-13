@@ -1,0 +1,4480 @@
+openapi: 3.1.0
+info:
+  title: BrandPilot AI API (Governed v1)
+  version: 1.0.0-v1
+  summary: AI social media operations for Indian SMEs. Governed v1 scope only.
+  description: |
+    Contract for Governed v1 (DISCOVERY-REPORT section 4). One brand per workspace, Instagram and
+    Facebook Page publishing, AI drafts with human approval, emergency pause, audit trail, usage caps.
+
+    **Status:** Proposed. Developers generate code from this file. Items marked `Gap` in the text
+    are open decisions with an owner in `docs/01-discovery/`.
+
+    **Conventions**
+    - Base path `/api/v1`. Additive changes only within v1. Breaking change means `/api/v2`.
+    - Tenant comes from the authenticated session, never from a body field. Workspace-scoped
+      resources carry the workspace id in the path. Other resources are reached by their own id,
+      and the server checks that the id belongs to the caller's tenant. Cross-tenant ids return
+      `404 not_found` (never `403`), so existence is not revealed.
+    - The browser client uses a cookie session. Server-to-server clients use a bearer token
+      (`Gap` G-FE-03: session model and MFA scope, ADR week 1).
+    - Unsafe methods (POST, PUT, PATCH, DELETE) on cookie sessions require header
+      `X-CSRF-Token`, which the server returns at sign-in (synchroniser token).
+    - Writes that create jobs, posts or money-like records require `Idempotency-Key`. Reusing a key with a different body returns `409 idempotency_conflict`. Reusing it with the same body replays the original response with header `Idempotent-Replayed: true`.
+    - Versioned resources use `ETag` on read and `If-Match` on write. A stale `If-Match` returns `409 version_changed`.
+    - Long-running operations return `202 Accepted` with a `Location` header pointing to `/api/v1/jobs/{id}`.
+    - Lists use cursor pagination: `limit` (default 25, max 100) and `cursor`. Responses include `page.next_cursor`.
+    - Every response carries `X-Correlation-Id` (echoed from the request, or generated).
+    - Rate-limit headers `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` are sent on every response. `Gap` A3: draft IETF fields versus our own scheme.
+    - Event stream: `GET /events` (Server-Sent Events). See `events.md`.
+    - Platform webhooks: `/webhooks/{provider}`. Signature-verified, no user auth.
+  contact:
+    name: BrandPilot Backend (integrations and data)
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api/v1
+    description: Relative to the deployed origin. Environment origins are set by DevOps.
+security:
+  - cookieSession: []
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Me
+  - name: Tenant
+  - name: Workspaces
+  - name: Members
+  - name: Brands
+  - name: Knowledge
+  - name: Social
+  - name: Policy
+  - name: Pauses
+  - name: Content
+  - name: Assets
+  - name: Approvals
+  - name: ExternalApproval
+  - name: Publishing
+  - name: Calendar
+  - name: Analytics
+  - name: AssistedTasks
+  - name: Audit
+  - name: DataRequests
+  - name: Usage
+  - name: Jobs
+  - name: Events
+  - name: Webhooks
+
+paths:
+  # ---------------------------------------------------------------- Auth
+  "/auth/otp/start":
+    post:
+      tags: [Auth]
+      operationId: startOtp
+      summary: Send a one-time code to an email address
+      description: |
+        Always returns 202 whether or not the address has an account (no account enumeration).
+        Rate-limited per address and per IP. The code is never returned in the response.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpStartRequest"
+      responses:
+        "202":
+          description: Accepted. A code is sent if the address is eligible.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/auth/otp/verify":
+    post:
+      tags: [Auth]
+      operationId: verifyOtp
+      summary: Exchange a one-time code for a session
+      description: |
+        Sets the `bp_session` cookie (HttpOnly, Secure, SameSite=Lax). Returns the CSRF token in
+        the body; the browser sends it in `X-CSRF-Token` on unsafe methods. Codes expire after
+        10 minutes and lock after 5 failed attempts (Proposed).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerifyRequest"
+      responses:
+        "200":
+          description: Session created.
+          headers:
+            Set-Cookie:
+              description: "bp_session=...; HttpOnly; Secure; SameSite=Lax; Path=/api"
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionCreated"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/auth/session":
+    get:
+      tags: [Auth]
+      operationId: getSession
+      summary: Current session
+      responses:
+        "200":
+          description: The active session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Auth]
+      operationId: signOut
+      summary: Sign out this session
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Session revoked; cookie cleared. All open event streams for the session close.
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/auth/sessions":
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: Active sessions for the signed-in user
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/auth/sessions/{sessionId}":
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Sign out another session of the same user
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Me, tenant, entitlements
+  "/me":
+    get:
+      tags: [Me]
+      operationId: getMe
+      summary: Signed-in user and their memberships
+      description: Loaded once per app start. The client resolves workspace slugs from this response (screen inventory R1).
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/me/memberships":
+    get:
+      tags: [Me]
+      operationId: listMemberships
+      summary: Workspaces and roles the user holds
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Memberships.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Membership" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/tenant":
+    get:
+      tags: [Tenant]
+      operationId: getTenant
+      summary: The caller's organisation
+      responses:
+        "200":
+          description: The tenant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Tenant]
+      operationId: updateTenant
+      summary: Update organisation name, legal name and GSTIN
+      description: Owner only. GSTIN is validated for format and checksum. Changing GSTIN is audited.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantUpdate"
+      responses:
+        "200":
+          description: Updated.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/tenant/entitlements":
+    get:
+      tags: [Tenant]
+      operationId: getEntitlements
+      summary: Plan entitlements and current consumption
+      description: |
+        Drives the entitlement gauges in settings and the upgrade prompts. Enforcement happens on the
+        server regardless of what the client shows. Caps are never bypassed by a retry.
+      responses:
+        "200":
+          description: Entitlements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntitlementSet"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/usage":
+    get:
+      tags: [Usage]
+      operationId: getUsage
+      summary: Usage meters against caps for the current period
+      parameters:
+        - { name: workspace_id, in: query, required: false, schema: { type: string, format: uuid }, description: "Filter to one workspace." }
+        - { name: period, in: query, required: false, schema: { type: string, pattern: "^\\d{4}-\\d{2}$" }, description: "Calendar month, IST. Default: current." }
+      responses:
+        "200":
+          description: Meters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period, meters]
+                properties:
+                  period: { type: string, example: "2026-12" }
+                  meters:
+                    type: array
+                    items: { $ref: "#/components/schemas/UsageMeter" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/usage/ledger":
+    get:
+      tags: [Usage]
+      operationId: listUsageLedger
+      summary: Usage ledger entries (model calls, images, publishes)
+      parameters:
+        - { name: meter, in: query, required: false, schema: { $ref: "#/components/schemas/Meter" } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/UsageLedgerEntry" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Workspaces, members, invitations
+  "/workspaces":
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: Workspaces in the tenant that the caller can see
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Workspaces.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Workspace" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: |
+        Owner only. Governed v1 allows one workspace per tenant. A second one returns
+        `409 plan_limit_reached` (entitlement `workspaces.max` = 1).
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspace
+      summary: Get a workspace
+      responses:
+        "200":
+          description: The workspace.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Workspaces]
+      operationId: updateWorkspace
+      summary: Update name, timezone or quiet hours
+      description: Workspace admin or owner. Changing quiet hours creates a new autonomy-settings version (see Policy) and is audited.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceUpdate"
+      responses:
+        "200":
+          description: Updated.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/members":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Members]
+      operationId: listMembers
+      summary: Members of a workspace
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Members.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Membership" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/members/{membershipId}":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Members]
+      operationId: changeMemberRole
+      summary: Change a member's role
+      description: |
+        Workspace admin or owner. Cannot remove or demote the last tenant owner (`409 conflict`).
+        Revoking the role ends that user's open event streams for the workspace.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: { $ref: "#/components/schemas/Role" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Membership"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Members]
+      operationId: removeMember
+      summary: Remove a member from the workspace
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Removed (membership revoked, not deleted).
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/invitations":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Members]
+      operationId: listInvitations
+      summary: Pending and past invitations
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending, accepted, revoked, expired] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Invitations. The raw token is never returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Invitation" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Members]
+      operationId: createInvitation
+      summary: Invite a person to the workspace
+      description: |
+        Email contains a single-use link valid for 7 days (Proposed). Roles offered: approver, editor,
+        viewer (plus workspace_admin for owners). Sends an email, so this is a side effect; the
+        Idempotency-Key prevents duplicate emails.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationCreate"
+      responses:
+        "201":
+          description: Invitation created and email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/invitations/{invitationId}":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Members]
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Revoked. The link no longer works.
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/invitations:accept":
+    post:
+      tags: [Members]
+      operationId: acceptInvitation
+      summary: Accept an invitation with a signed-in account
+      description: Token is in the body, never in the query string. Tokens are single-use and compared as hashes. The email must match the invitation.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 32, maxLength: 128 }
+      responses:
+        "200":
+          description: Accepted. Returns the workspace the user now belongs to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Membership"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Brands, profile versions, rules, knowledge
+  "/workspaces/{workspaceId}/brands":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Brands]
+      operationId: listBrands
+      summary: Brands in a workspace (one in Governed v1)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Brands.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Brand" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Brands]
+      operationId: createBrand
+      summary: Create a brand
+      description: Governed v1 returns `409 plan_limit_reached` if the workspace already has a brand (`brands.max` = 1).
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Brand"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+    get:
+      tags: [Brands]
+      operationId: getBrand
+      summary: Get a brand
+      responses:
+        "200":
+          description: The brand.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Brand"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Brands]
+      operationId: updateBrand
+      summary: Update brand name, industry or geography
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandUpdate"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Brand"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/profile":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+    get:
+      tags: [Brands]
+      operationId: getCurrentBrandProfile
+      summary: Current brand profile version
+      description: Every field carries provenance (source, extracted or human-edited) so the review screen can show where it came from.
+      responses:
+        "200":
+          description: Current version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandProfileVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/profile/versions":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+    get:
+      tags: [Brands]
+      operationId: listBrandProfileVersions
+      summary: Version history of the brand profile
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrandProfileVersion" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Brands]
+      operationId: createBrandProfileVersion
+      summary: Save an edited brand profile as a new version
+      description: |
+        Versions are immutable. `If-Match` must be the current version's ETag, otherwise
+        `409 version_changed` (another editor saved first). Approved content keeps pointing at the
+        brand version it was checked against.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandProfileVersionCreate"
+      responses:
+        "201":
+          description: New version created and set as current.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandProfileVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/profile/versions/{version}":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+      - $ref: "#/components/parameters/VersionNumber"
+    get:
+      tags: [Brands]
+      operationId: getBrandProfileVersion
+      summary: Get one brand profile version
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandProfileVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/profile/versions/{version}:restore":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+      - $ref: "#/components/parameters/VersionNumber"
+    post:
+      tags: [Brands]
+      operationId: restoreBrandProfileVersion
+      summary: Restore an old version as a new current version
+      description: Creates a new version whose content copies the chosen one. History is never rewritten.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "201":
+          description: Restored as a new version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandProfileVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/rules":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+    get:
+      tags: [Brands]
+      operationId: listBrandRules
+      summary: Current brand rules (do, don't, prohibited claims, example copy)
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/BrandRuleKind" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Current rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrandRule" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/rules/{ruleKey}":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+      - $ref: "#/components/parameters/RuleKey"
+    put:
+      tags: [Brands]
+      operationId: putBrandRule
+      summary: Create or change a rule (writes a new version)
+      description: "Rules feed the content policy engine (stage 7). Deactivating a rule is a new version with `active: false`."
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandRuleWrite"
+      responses:
+        "200":
+          description: The new current version of the rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandRule"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/rules/{ruleKey}/versions":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+      - $ref: "#/components/parameters/RuleKey"
+    get:
+      tags: [Brands]
+      operationId: listBrandRuleVersions
+      summary: Version history of one rule
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrandRule" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/brands/{brandId}/knowledge-sources":
+    parameters:
+      - $ref: "#/components/parameters/BrandId"
+    get:
+      tags: [Knowledge]
+      operationId: listKnowledgeSources
+      summary: Knowledge sources for a brand (public URLs and uploaded files)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/KnowledgeSource" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Knowledge]
+      operationId: createKnowledgeSource
+      summary: Add a URL or an uploaded file as a knowledge source
+      description: |
+        URLs pass the SSRF guard before any fetch (public http or https only, resolved address must
+        be public, redirects re-checked). Ingestion is asynchronous. Content is treated as data,
+        never as instructions (prompt-injection isolation). Social profile crawling is not offered
+        in v1.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeSourceCreate"
+      responses:
+        "202":
+          description: Ingestion started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/knowledge-sources/{sourceId}":
+    parameters:
+      - { name: sourceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Knowledge]
+      operationId: getKnowledgeSource
+      summary: Get a knowledge source with ingestion status
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeSource"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Knowledge]
+      operationId: deleteKnowledgeSource
+      summary: Delete a source and its chunks
+      description: Permanent deletion. The client must send `?confirm=true`. Derived chunks and embeddings are removed in the same job.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - { name: confirm, in: query, required: true, schema: { type: boolean, const: true } }
+      responses:
+        "202":
+          description: Deletion started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/knowledge-sources/{sourceId}:reingest":
+    parameters:
+      - { name: sourceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Knowledge]
+      operationId: reingestKnowledgeSource
+      summary: Fetch and index the source again
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Social connections and accounts
+  "/workspaces/{workspaceId}/social/connections":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Social]
+      operationId: listSocialConnections
+      summary: Social connections (one per platform login)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ConnectionStatus" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Connections. Tokens are never returned; the vault reference is internal.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SocialConnection" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/social/connections:oauth-start":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      tags: [Social]
+      operationId: startOAuthConnection
+      summary: Start connecting an account (returns the platform authorise URL)
+      description: |
+        `requested_scopes` must be a subset of the platform's approved scopes in the capability
+        matrix. Otherwise `422 scope_not_approved`. The `state` value is single-use and expires in
+        10 minutes; the callback rejects a missing or reused state.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthStartRequest"
+      responses:
+        "200":
+          description: Redirect the browser to `authorize_url`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/oauth/callback":
+    get:
+      tags: [Social]
+      operationId: oauthCallback
+      summary: Platform redirect target (state-bound, no user session required)
+      description: |
+        Exchanges the code server-side, stores tokens in the vault, records permissions granted,
+        runs a capability probe, and redirects to the app with `result=connected|denied|error` and
+        a correlation id. Never echoes the code or token. Unknown or reused state returns 400.
+      security: []
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the workspace channels page.
+          headers:
+            Location:
+              description: "/w/{workspaceSlug}/channels?result=...&correlation_id=..."
+              schema: { type: string, format: uri-reference }
+        "400":
+          description: Missing, expired or reused state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  "/social/connections/{connectionId}":
+    parameters:
+      - $ref: "#/components/parameters/ConnectionId"
+    get:
+      tags: [Social]
+      operationId: getSocialConnection
+      summary: Get a connection with health and token expiry
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialConnection"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/connections/{connectionId}:reauthorize":
+    parameters:
+      - $ref: "#/components/parameters/ConnectionId"
+    post:
+      tags: [Social]
+      operationId: reauthorizeConnection
+      summary: Start a new grant for a connection that needs reauthorisation
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Redirect to `authorize_url`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthStartResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/connections/{connectionId}:disconnect":
+    parameters:
+      - $ref: "#/components/parameters/ConnectionId"
+    post:
+      tags: [Social]
+      operationId: disconnectConnection
+      summary: Disconnect an account and destroy its tokens
+      description: |
+        Pauses all queued jobs for the connection's accounts. Destroys vault secrets (not just
+        unlinks them) and records an audit event. Publishes already live are not touched. Posts
+        in `sending` or `reconciling` are finished before tokens are destroyed.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Disconnect started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/connections/{connectionId}/webhook-subscriptions":
+    parameters:
+      - $ref: "#/components/parameters/ConnectionId"
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookSubscriptions
+      summary: Webhook subscriptions and their health
+      responses:
+        "200":
+          description: Subscriptions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookSubscription" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/connections/{connectionId}/webhook-subscriptions:resubscribe":
+    parameters:
+      - $ref: "#/components/parameters/ConnectionId"
+    post:
+      tags: [Webhooks]
+      operationId: resubscribeWebhooks
+      summary: Re-subscribe after a failure
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/social/accounts":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Social]
+      operationId: listConnectedAccounts
+      summary: Accounts reachable through the workspace's connections
+      parameters:
+        - { name: platform, in: query, required: false, schema: { $ref: "#/components/schemas/Platform" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Accounts, each with a summary of its latest capability snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConnectedAccount" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/accounts/{accountId}":
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [Social]
+      operationId: getConnectedAccount
+      summary: Account detail
+      responses:
+        "200":
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectedAccount"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/accounts/{accountId}/capabilities":
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [Social]
+      operationId: listCapabilitySnapshots
+      summary: Capability snapshots for an account (latest or history)
+      description: |
+        The policy engine allows an automated action only when the latest snapshot marks it
+        `available`. `unknown` and missing capabilities are treated as unavailable (fail closed).
+      parameters:
+        - { name: latest, in: query, required: false, schema: { type: boolean, default: true }, description: "If true, return only the latest snapshot in `data`." }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Snapshots, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CapabilitySnapshot" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/social/accounts/{accountId}/capabilities:probe":
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    post:
+      tags: [Social]
+      operationId: probeCapabilities
+      summary: Probe the platform now and store a new snapshot
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Probe started. The result is a new snapshot; the job's `result` holds its id.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Policy, autonomy, pauses
+  "/workspaces/{workspaceId}/policies":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Policy]
+      operationId: listPolicyRules
+      summary: Current policy rules (approval, quiet hours, frequency, quotas, claims checks)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Current rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PolicyRule" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Policy]
+      operationId: createPolicyRuleVersion
+      summary: Create a new version of a policy rule
+      description: Workspace admin or owner. Changing a rule never edits history. The change is a decision and is audited.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PolicyRuleWrite"
+      responses:
+        "201":
+          description: New version in force from `effective_from`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyRule"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/autonomy":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Policy]
+      operationId: getAutonomySettings
+      summary: Current autonomy mode and per-scope overrides
+      responses:
+        "200":
+          description: Current settings version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomySettings"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/autonomy/versions":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Policy]
+      operationId: listAutonomySettingsVersions
+      summary: Autonomy history
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AutonomySettings" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Policy]
+      operationId: createAutonomySettingsVersion
+      summary: Change autonomy mode, overrides, quiet hours or frequency
+      description: |
+        Workspace admin or owner. `If-Match` must be the current version's ETag. Governed v1 rules:
+        `controlled` is refused for replies (`422 validation_failed`); `controlled` for publishing
+        requires an unlock record for each class (`409 policy_blocked`, reason `unlock_missing`).
+        Changing mode never bypasses approval for items already in review.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomySettingsWrite"
+      responses:
+        "201":
+          description: New version in force.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomySettings"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/pauses":
+    get:
+      tags: [Pauses]
+      operationId: listPauses
+      summary: Pauses, active by default
+      parameters:
+        - { name: workspace_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: active, in: query, required: false, schema: { type: boolean, default: true } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Pauses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Pause" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Pauses]
+      operationId: createPause
+      summary: Pause publishing at a scope
+      description: |
+        Scopes: `tenant` (tenant owner, platform on-call for abuse or security only, with notice to
+        the owner), `workspace` (admin or owner), `channel` (admin, connected account), `campaign`
+        (campaign owner or approver). The pause is checked at dequeue and again immediately before
+        the platform call (stage 10). In-flight `sending` jobs are allowed to finish and reconcile.
+        Target effect under 60 seconds (SLO, Proposed). Scheduled items become `paused`; nothing is deleted.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PauseCreate"
+      responses:
+        "201":
+          description: Pause in force.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pause"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/pauses/{pauseId}:resume":
+    parameters:
+      - { name: pauseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Pauses]
+      operationId: resumePause
+      summary: Lift a pause
+      description: Paused items return to `queued` (re-checked by policy first). Requires a reason. Resuming a tenant pause needs the tenant owner.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        "200":
+          description: Pause lifted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pause"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Content
+  "/workspaces/{workspaceId}/campaigns":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Content]
+      operationId: listCampaigns
+      summary: Campaigns
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [draft, active, completed, archived] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Campaigns.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Campaign" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Content]
+      operationId: createCampaign
+      summary: Create a campaign brief
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/campaigns/{campaignId}":
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      tags: [Content]
+      operationId: getCampaign
+      summary: Get a campaign
+      responses:
+        "200":
+          description: The campaign.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Content]
+      operationId: updateCampaign
+      summary: Update a campaign brief
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignUpdate"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/content-pillars":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Content]
+      operationId: listContentPillars
+      summary: Content pillars (themes that the calendar rotates through)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Pillars.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ContentPillar" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Content]
+      operationId: createContentPillar
+      summary: Create a content pillar
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentPillarWrite"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPillar"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/content-pillars/{pillarId}":
+    parameters:
+      - { name: pillarId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Content]
+      operationId: updateContentPillar
+      summary: Update or archive a pillar
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentPillarWrite"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentPillar"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/content-items":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Content]
+      operationId: listContentItems
+      summary: Content items (drafts, in review, approved, scheduled, published)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ContentStatus" } }
+        - { name: campaign_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [updated_at, -updated_at, scheduled_for, -scheduled_for] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ContentItem" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Content]
+      operationId: createContentItem
+      summary: Create a content item (draft)
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentItemCreate"
+      responses:
+        "201":
+          description: Created with an empty draft version 1 when `draft` is supplied.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentItem"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/content-items/{itemId}":
+    parameters:
+      - $ref: "#/components/parameters/ContentItemId"
+    get:
+      tags: [Content]
+      operationId: getContentItem
+      summary: Get a content item and its current version id
+      responses:
+        "200":
+          description: The item.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentItem"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Content]
+      operationId: updateContentItem
+      summary: Update item metadata (pillar, schedule slot, content type)
+      description: |
+        Does not change text or media. Those are new versions (see below). A patch to an item that is
+        `in_review` or `approved` returns `409 version_changed` if it would change what was approved.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentItemUpdate"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentItem"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/content-items/{itemId}/versions":
+    parameters:
+      - $ref: "#/components/parameters/ContentItemId"
+    get:
+      tags: [Content]
+      operationId: listContentVersions
+      summary: Version history of a content item
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ContentVersion" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Content]
+      operationId: createContentVersion
+      summary: Save a new version of the text and media
+      description: |
+        Versions are immutable. An approval request and a publish request always name one version.
+        Editing an approved version means a new version and a new approval. `If-Match` is the item ETag;
+        a stale value returns `409 version_changed`. Each media reference records its provenance tag
+        at the time of saving (`real_photo`, `render` or `ai_generated`). Interior renders are never
+        presented as finished projects; the policy engine blocks that combination.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentVersionCreate"
+      responses:
+        "201":
+          description: New immutable version. Quality checks run synchronously and their verdicts are in the body.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/content-items/{itemId}/versions/{versionId}":
+    parameters:
+      - $ref: "#/components/parameters/ContentItemId"
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Content]
+      operationId: getContentVersion
+      summary: Get one version (text, media refs, quality verdicts, content hash)
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVersion"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Assets
+  "/workspaces/{workspaceId}/assets":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Assets]
+      operationId: listAssets
+      summary: Media library
+      parameters:
+        - { name: provenance, in: query, required: false, schema: { $ref: "#/components/schemas/Provenance" } }
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/AssetStatus" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Assets. Read URLs are not included; fetch the asset for a signed URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Asset" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/assets:upload":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      tags: [Assets]
+      operationId: createAssetUpload
+      summary: Reserve an asset and get a signed upload URL
+      description: |
+        The client uploads directly to object storage (S3 Mumbai) with the returned signed PUT URL
+        (valid 10 minutes). The file must match the declared `sha256` and `size_bytes`, and its
+        sniffed MIME type must be in the allow list. Then the client calls `:complete`. Provenance
+        is required at declaration time.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssetUploadCreate"
+      responses:
+        "201":
+          description: Reserved. Upload pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetUploadGrant"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/assets/{assetId}:complete":
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    post:
+      tags: [Assets]
+      operationId: completeAssetUpload
+      summary: Verify the uploaded object and mark the asset ready
+      description: "Checks size, sha256, MIME (magic bytes), image dimensions and strips metadata (EXIF location). A failed check sets `status: rejected` with a user-safe reason."
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Asset is ready or rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/assets/{assetId}":
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      tags: [Assets]
+      operationId: getAsset
+      summary: Get an asset with a short-lived signed read URL
+      description: Signed read URLs expire in 10 minutes and are scoped to the caller's workspace. They are never cached across workspaces.
+      responses:
+        "200":
+          description: The asset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Assets]
+      operationId: updateAsset
+      summary: Change caption, alt text or rights flag
+      description: Provenance cannot change once the asset is referenced by a content version.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssetUpdate"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Assets]
+      operationId: deleteAsset
+      summary: Permanently delete an asset
+      description: Requires `?confirm=true`. Refused while referenced by any content version (`409 asset_in_use`). Object removal is queued; published posts keep their own copy as the platform holds it.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - { name: confirm, in: query, required: true, schema: { type: boolean, const: true } }
+      responses:
+        "202":
+          description: Deletion queued.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Approvals
+  "/workspaces/{workspaceId}/approvals":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Approvals]
+      operationId: listApprovalRequests
+      summary: Approval queue (role-filtered)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/ApprovalStatus" } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [requested_at, -requested_at] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Approval requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ApprovalRequest" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Approvals]
+      operationId: createApprovalRequest
+      summary: Submit one content version for approval
+      description: |
+        Only one pending request per version (`409 conflict`). Approval is required by default in v1
+        (`approval_required` from the policy engine). The request names reviewers; a reviewer must
+        hold the approver or owner role.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalRequestCreate"
+      responses:
+        "201":
+          description: Submitted.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approvals/{approvalId}":
+    parameters:
+      - $ref: "#/components/parameters/ApprovalId"
+    get:
+      tags: [Approvals]
+      operationId: getApprovalRequest
+      summary: One approval, with the version, quality verdicts and policy decision
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approvals/{approvalId}:approve":
+    parameters:
+      - $ref: "#/components/parameters/ApprovalId"
+    post:
+      tags: [Approvals]
+      operationId: approveRequest
+      summary: Approve the exact version shown
+      description: |
+        `version_seen` must equal the request's `content_version_id`. Otherwise `409 version_changed`.
+        Approving a request whose version was superseded is refused. A decision is final; a changed
+        mind is a new request.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalDecision"
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approvals/{approvalId}:reject":
+    parameters:
+      - $ref: "#/components/parameters/ApprovalId"
+    post:
+      tags: [Approvals]
+      operationId: rejectRequest
+      summary: Reject the version
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalDecision"
+      responses:
+        "200":
+          description: Rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approvals/{approvalId}:request-changes":
+    parameters:
+      - $ref: "#/components/parameters/ApprovalId"
+    post:
+      tags: [Approvals]
+      operationId: requestChanges
+      summary: Ask the editor for changes (a note is required)
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalDecision"
+      responses:
+        "200":
+          description: Changes requested.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approval-events":
+    get:
+      tags: [Approvals]
+      operationId: listApprovalEvents
+      summary: Approval audit events (append-only)
+      parameters:
+        - { name: approval_request_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: workspace_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ApprovalEvent" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/approvals/{approvalId}/external-links":
+    parameters:
+      - $ref: "#/components/parameters/ApprovalId"
+    get:
+      tags: [ExternalApproval]
+      operationId: listExternalApprovalLinks
+      summary: External approval links issued for a request (no token values)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ExternalApprovalLink" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [ExternalApproval]
+      operationId: createExternalApprovalLink
+      summary: Issue a no-login approval link for one request
+      description: |
+        Returns the URL once. Stores only a hash. Expires (default 72 hours, max 7 days), single use
+        for a decision, and rate-limited per link. Every use is an approval event. Needed for the agency
+        rollout; the pilot can use account-holding approvers (screen inventory EXT-01, `Gap` G-FE-13).
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalApprovalLinkCreate"
+      responses:
+        "201":
+          description: Link created. The URL is shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalApprovalLinkIssued"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/external-links/{linkId}:revoke":
+    parameters:
+      - { name: linkId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [ExternalApproval]
+      operationId: revokeExternalApprovalLink
+      summary: Revoke an external link immediately
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalApprovalLink"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/external-approvals/{token}":
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, minLength: 32, maxLength: 128 }, description: "Opaque. Never logged." }
+    get:
+      tags: [ExternalApproval]
+      operationId: getExternalApproval
+      summary: The approval page for an external approver (no account)
+      description: |
+        Returns only the one version being reviewed, its brand name and the approve or ask-for-changes
+        choices. No other workspace data. Unknown token: 404. Expired, used or revoked: 410 with
+        a plain reason. Rate-limited per token and per IP. Responses are `Cache-Control: no-store`.
+      security: []
+      responses:
+        "200":
+          description: The review page data.
+          headers:
+            Cache-Control: { schema: { type: string, const: "no-store" } }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalApproval"
+        "404":
+          description: Unknown token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "410":
+          description: Expired, already used or revoked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  "/external-approvals/{token}:decide":
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, minLength: 32, maxLength: 128 } }
+    post:
+      tags: [ExternalApproval]
+      operationId: decideExternalApproval
+      summary: Approve, reject or ask for changes (one decision per link)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalDecision"
+      responses:
+        "200":
+          description: Recorded. A confirmation only; no workspace data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalDecisionResult"
+        "410":
+          description: Link expired, used or revoked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The version changed after this link was issued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---------------------------------------------------------------- Publishing
+  "/workspaces/{workspaceId}/publish-jobs":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Publishing]
+      operationId: listPublishJobs
+      summary: Publish queue (one row per account target)
+      parameters:
+        - { name: "filter[state]", in: query, required: false, schema: { $ref: "#/components/schemas/PublishJobState" } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [scheduled_for, -scheduled_for, updated_at, -updated_at] } }
+        - { name: connected_account_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Publish jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublishJob" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Publishing]
+      operationId: createPublishRequest
+      summary: Schedule an approved version to one or more accounts
+      description: |
+        Validation, in order, before anything is queued:
+        1. The content version must have an approved `approval_request` (`409 approval_required`).
+        2. Policy evaluation (`409 policy_blocked` with reason codes; `409 paused` if a pause applies).
+        3. For each target with `delivery: api` (the default), the format must be `available` in the latest
+           capability snapshot. Otherwise the whole request is refused with `409 capability_unavailable`
+           and `details.fallback: "assisted"`; nothing is queued. The client can resubmit that target with
+           `delivery: assisted`, which creates an assisted task (publish kit) and sets the job to `assisted_pending`.
+        4. `publish_at` must fall in a posting window outside quiet hours (`422 outside_posting_window`).
+        The server derives a stable job key per target: hash of (tenant, content item, version, account, slot). Duplicate keys
+        return the existing job. The Idempotency-Key is the client's key for the whole request. The
+        response is `202` with a job; the job's `result` holds the publish job ids once accepted.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishRequestCreate"
+      responses:
+        "202":
+          description: Accepted and queued.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishRequestAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/publish-jobs/{jobId}":
+    parameters:
+      - $ref: "#/components/parameters/PublishJobId"
+    get:
+      tags: [Publishing]
+      operationId: getPublishJob
+      summary: One publish job (one account target), with state and history summary
+      description: Poll with backoff, or listen on `/events` (`publish_job.state_changed`). The timeline page polls every 2 s and backs off to 30 s.
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishJob"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/publish-jobs/{jobId}/attempts":
+    parameters:
+      - $ref: "#/components/parameters/PublishJobId"
+    get:
+      tags: [Publishing]
+      operationId: listPublishAttempts
+      summary: Attempts for a job (intent recorded before each platform call)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Attempts, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublishAttempt" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/publish-jobs/{jobId}:cancel":
+    parameters:
+      - $ref: "#/components/parameters/PublishJobId"
+    post:
+      tags: [Publishing]
+      operationId: cancelPublishJob
+      summary: Cancel a job that has not been sent
+      description: Allowed only in `queued`, `paused`, `rate_limited` or `needs_reauth`. Once `sending` or `reconciling`, returns `409 not_cancellable`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishJob"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/publish-jobs/{jobId}:retry":
+    parameters:
+      - $ref: "#/components/parameters/PublishJobId"
+    post:
+      tags: [Publishing]
+      operationId: retryPublishJob
+      summary: Retry a job in `failed_retryable` or after a human resolved an unknown outcome
+      description: |
+        Server reconciles first: it looks for the post on the platform (caption hash, media hash,
+        time window, platform list endpoint). If found, the job becomes `published` and no retry
+        happens. If not found, the job returns to `queued`. Never a blind resend. Attempts are capped
+        (3 by default); the cap then moves the job to `failed_terminal` and raises an escalation.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Reconcile and retry started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        "409":
+          description: Not retryable in the current state (`conflict`) or the approval no longer matches the version (`approval_required`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/publish-jobs/{jobId}:resolve-unknown":
+    parameters:
+      - $ref: "#/components/parameters/PublishJobId"
+    post:
+      tags: [Publishing]
+      operationId: resolveUnknownOutcome
+      summary: A person decides what happened to an `unknown_needs_review` publish
+      description: |
+        `published` requires the platform post reference or a URL (validated against the account's
+        domain and handle). `not_published` returns the job to `queued` after a second policy check.
+        The decision and the reviewer are audited.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnknownOutcomeResolution"
+      responses:
+        "200":
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishJob"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/calendar":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Calendar]
+      operationId: getCalendar
+      summary: Planned and published items in a date range
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: campaign_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: connected_account_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Calendar entries. Range is at most 92 days.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CalendarEntry" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/published-posts":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Publishing]
+      operationId: listPublishedPosts
+      summary: Posts that are live (automated or assisted)
+      parameters:
+        - { name: source, in: query, required: false, schema: { type: string, enum: [automated, assisted] } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [published_at, -published_at] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Published posts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PlatformPost" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/published-posts/{postId}":
+    parameters:
+      - { name: postId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Publishing]
+      operationId: getPublishedPost
+      summary: One published post with its lifecycle events
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformPost"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/analytics/posts":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [Analytics]
+      operationId: listPostMetrics
+      summary: Post metrics, only for metrics the account's grants allow
+      description: |
+        A metric the grant does not allow is returned as `{"state": "unavailable_permission"}`, never as
+        zero. A failed fetch is `{"state": "unavailable_error"}`. Metrics are snapshots (`as_of`).
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: connected_account_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Metrics per post.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PostMetricsRow" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/workspaces/{workspaceId}/assisted-tasks":
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      tags: [AssistedTasks]
+      operationId: listAssistedTasks
+      summary: Manual publish tasks (publish kit)
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/AssistedTaskState" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Tasks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AssistedTask" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/assisted-tasks/{taskId}":
+    parameters:
+      - $ref: "#/components/parameters/AssistedTaskId"
+    get:
+      tags: [AssistedTasks]
+      operationId: getAssistedTask
+      summary: One manual publish task
+      responses:
+        "200":
+          description: The task.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistedTask"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/assisted-tasks/{taskId}/publish-kit":
+    parameters:
+      - $ref: "#/components/parameters/AssistedTaskId"
+    get:
+      tags: [AssistedTasks]
+      operationId: getPublishKit
+      summary: Copy, media links and the platform deep link for a manual post
+      description: |
+        Contains the approved text (this version only), signed media download URLs (10 minutes) and
+        the account's own deep link. The deep link is built from the stored account id and checked
+        against the platform domain allow list. No tokens or credentials appear in the kit.
+      responses:
+        "200":
+          description: The kit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishKit"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/assisted-tasks/{taskId}:complete":
+    parameters:
+      - $ref: "#/components/parameters/AssistedTaskId"
+    post:
+      tags: [AssistedTasks]
+      operationId: completeAssistedTask
+      summary: Record that a person posted it manually
+      description: |
+        Validates the URL host against the platform allow list and the handle against the account.
+        Creates a `platform_posts` row with `source: assisted`. Analytics do not include assisted posts
+        unless a later metric grant exists.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistedTaskComplete"
+      responses:
+        "200":
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformPost"
+        "422":
+          description: URL host or handle does not match the account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Audit
+  "/audit-events":
+    get:
+      tags: [Audit]
+      operationId: listAuditEvents
+      summary: Audit trail (read only; no write endpoint exists)
+      description: Owner, admin and approver roles can read. Filters are logged (who searched for what). Events never contain tokens or message content.
+      parameters:
+        - { name: workspace_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: entity_type, in: query, required: false, schema: { type: string } }
+        - { name: entity_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: actor_ref, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: event_type, in: query, required: false, schema: { type: string } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Events, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEvent" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/audit-events/{eventId}":
+    parameters:
+      - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Audit]
+      operationId: getAuditEvent
+      summary: One audit event with linked policy decision and approval
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/audit-events:export":
+    post:
+      tags: [Audit]
+      operationId: exportAuditEvents
+      summary: Export a date range as CSV (job; download link on the job result)
+      description: Export is itself an audit event. The download link expires in 15 minutes.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              additionalProperties: false
+              properties:
+                workspace_id: { type: string, format: uuid }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+                format: { type: string, enum: [csv] , default: csv }
+      responses:
+        "202":
+          description: Export started.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- DPDP data requests
+  "/data-requests":
+    get:
+      tags: [DataRequests]
+      operationId: listDataRequests
+      summary: Data-principal and tenant data requests
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DataRequest" }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [DataRequests]
+      operationId: createDataRequest
+      summary: Open an access, correction, erasure or export request
+      description: |
+        Erasure needs `confirm_erasure: true` and returns the consequences (what is deleted, what must be
+        kept for audit). Deadlines are not set until counsel confirms the DPDP Rules timelines (`Gap` D3);
+        `due_at` is null until then. Inbox data is out of v1. Personal data in the request is held hashed and encrypted.
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataRequestCreate"
+      responses:
+        "201":
+          description: Opened.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/data-requests/{requestId}":
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [DataRequests]
+      operationId: getDataRequest
+      summary: Status of one data request
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataRequest"
+        default:
+          $ref: "#/components/responses/Error"
+
+  # ---------------------------------------------------------------- Jobs and events
+  "/jobs/{jobId}":
+    parameters:
+      - { name: jobId, in: path, required: true, schema: { type: string, pattern: "^job_[0-9A-Za-z]+$" } }
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Status of an asynchronous job
+      description: |
+        Visible to the job's creator and to viewers in the same workspace. Send `Prefer: wait=10` for a
+        long poll of up to 10 seconds that returns early on a state change. Jobs are kept for 30 days.
+      parameters:
+        - { name: Prefer, in: header, required: false, schema: { type: string, pattern: "^wait=([0-9]|10)$" } }
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          $ref: "#/components/responses/Error"
+
+  "/events":
+    get:
+      tags: [Events]
+      operationId: streamEvents
+      summary: Server-Sent Events stream for one workspace
+      description: |
+        Content-Type `text/event-stream`. One stream per workspace per browser (the client shares it across
+        tabs). Each event has an `id` (a monotonic outbox sequence). On reconnect, send `Last-Event-ID`;
+        the server replays events from the last 5 minutes. Older gaps are signalled with a
+        `resync_required` event. The server filters every event to the caller's tenant and workspace.
+        Event names and payloads: `events.md`.
+      parameters:
+        - { name: workspace_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames. See events.md for the envelope.
+        "400":
+          description: Missing or malformed workspace id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Caller has no membership in the workspace. Returned as 404 `not_found` (see conventions).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  # ---------------------------------------------------------------- Platform webhooks
+  "/webhooks/{provider}":
+    parameters:
+      - $ref: "#/components/parameters/Provider"
+    get:
+      tags: [Webhooks]
+      operationId: verifyWebhookSubscription
+      summary: Platform subscription handshake (verification challenge)
+      description: |
+        Meta sends `hub.mode`, `hub.verify_token` and `hub.challenge`. The server returns the challenge
+        as plain text only when the verify token matches the provider's configured token (constant-time
+        compare). Otherwise 403. `Gap`: confirm the exact parameters per platform (connector design G2).
+      security: []
+      parameters:
+        - { name: hub.mode, in: query, required: false, schema: { type: string } }
+        - { name: hub.verify_token, in: query, required: false, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Challenge echoed as text/plain.
+          content:
+            text/plain:
+              schema: { type: string }
+        "403":
+          description: Verify token mismatch.
+        "404":
+          description: Unknown provider.
+
+    post:
+      tags: [Webhooks]
+      operationId: receiveWebhook
+      summary: Receive a platform event
+      description: |
+        Order of operations: (1) read the raw body with no JSON parsing, (2) verify the signature on the raw
+        body (HMAC of the app secret, header per provider), (3) check the timestamp is within 5 minutes
+        when the provider sends one, (4) store the event with a dedupe key, unique per tenant, platform and key
+        (duplicates return 200), (5) return 200. Processing happens in a worker. The endpoint never calls the
+        platform and never logs the body. A bad signature returns 401 with no body content.
+        Tenant is resolved from the connected account's external id via a restricted lookup.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Provider payload. Not validated here beyond JSON syntax after verification; the worker validates it.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Accepted, or a duplicate. Empty body.
+        "400":
+          description: Malformed body after verification.
+        "401":
+          description: Signature missing, invalid, or timestamp outside tolerance. Empty body.
+        "404":
+          description: Unknown provider or unknown account. Empty body.
+        "429":
+          description: Too many requests. The platform retries.
+          headers:
+            Retry-After: { schema: { type: integer } }
+
+components:
+  securitySchemes:
+    cookieSession:
+      type: apiKey
+      in: cookie
+      name: bp_session
+      description: |
+        HttpOnly, Secure, SameSite=Lax session cookie set by `/auth/otp/verify`. Unsafe methods also need
+        `X-CSRF-Token`. (`Gap` G-FE-03: session lifetime and MFA scope.)
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Server-to-server clients only. Opaque access token. Not used for `/events` (EventSource cannot set headers).
+
+  headers:
+    CorrelationId:
+      description: Echoes the request `X-Correlation-Id`, or a generated id. Quote it in support requests.
+      schema: { type: string, format: uuid }
+    ETag:
+      description: Version tag for the resource. Send it back in `If-Match`.
+      schema: { type: string }
+    Location:
+      description: URL of the created resource or the async job (`/api/v1/jobs/{id}` for 202).
+      schema: { type: string, format: uri-reference }
+
+  parameters:
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      description: Workspace the caller is a member of. Non-members get 404.
+      schema: { type: string, format: uuid }
+    BrandId:
+      name: brandId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CampaignId:
+      name: campaignId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ContentItemId:
+      name: itemId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AssetId:
+      name: assetId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ApprovalId:
+      name: approvalId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublishJobId:
+      name: jobId
+      in: path
+      required: true
+      description: Publish job (one account target). Distinct from the async `/jobs/{id}` resource.
+      schema: { type: string, format: uuid }
+    AssistedTaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    VersionNumber:
+      name: version
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    RuleKey:
+      name: ruleKey
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z][a-z0-9_.-]{1,63}$" }
+    Provider:
+      name: provider
+      in: path
+      required: true
+      description: Allow list. Governed v1 has `meta` only.
+      schema: { type: string, enum: [meta] }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated unique key (UUID recommended), valid for 24 hours. Same key and same body replays the
+        original response (`Idempotent-Replayed: true`). Same key with a different body: `409 idempotency_conflict`.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag of the version the client edited. Stale value returns `409 version_changed`.
+      schema: { type: string }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Required for cookie-session unsafe requests (synchroniser token from sign-in). Not sent with bearer tokens.
+      schema: { type: string, minLength: 16 }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque, signed cursor tied to the sort key. Changing filter or sort with an old cursor returns `422 invalid_cursor`.
+      schema: { type: string, maxLength: 512 }
+
+  responses:
+    Error:
+      description: Error envelope. Used by every operation for unexpected failures and for the codes listed in the operation.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        RateLimit-Limit: { schema: { type: integer } }
+        RateLimit-Remaining: { schema: { type: integer } }
+        RateLimit-Reset: { schema: { type: integer } }
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, category, retryable, correlation_id]
+          additionalProperties: false
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message:
+              type: string
+              description: User-safe text. Never contains tokens, personal data or raw platform payloads.
+            category:
+              type: string
+              enum: [validation, auth, forbidden, not_found, conflict, policy, rate_limited, platform, internal]
+            retryable: { type: boolean }
+            retry_after_seconds: { type: [integer, "null"], minimum: 0 }
+            correlation_id: { type: string }
+            details:
+              type: object
+              description: Typed per `code`. Platform raw codes appear only as `platform_code`.
+              additionalProperties: true
+            docs_url: { type: [string, "null"] }
+      examples:
+        - error:
+            code: capability_unavailable
+            message: This account cannot post reels yet. Post it manually or wait for approval.
+            category: conflict
+            retryable: false
+            retry_after_seconds: null
+            correlation_id: c3d1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+            details: { connected_account_id: "a1b2c3d4-0000-4000-8000-000000000001", capability: publish.reel, fallback: assisted }
+            docs_url: null
+
+    ErrorCode:
+      type: string
+      description: Stable, documented snake_case codes. Each code is exercised once by the contract tests.
+      enum:
+        - validation_failed
+        - invalid_cursor
+        - payload_too_large
+        - unsupported_media_type
+        - unauthenticated
+        - csrf_failed
+        - token_expired
+        - forbidden
+        - not_found
+        - conflict
+        - version_changed
+        - idempotency_conflict
+        - plan_limit_reached
+        - quota_exceeded
+        - budget_exhausted
+        - approval_required
+        - policy_blocked
+        - paused
+        - scope_not_approved
+        - capability_unavailable
+        - outside_posting_window
+        - not_cancellable
+        - asset_in_use
+        - connection_needs_reauth
+        - platform_rate_limited
+        - platform_rejected
+        - unknown_outcome_open
+        - link_expired
+        - link_used
+        - link_revoked
+        - rate_limited
+        - internal_error
+        - unavailable
+
+    PageInfo:
+      type: object
+      required: [limit, has_more]
+      properties:
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        next_cursor: { type: [string, "null"] }
+        has_more: { type: boolean }
+
+    Job:
+      type: object
+      required: [id, kind, state, created_at, updated_at, links]
+      properties:
+        id: { type: string, pattern: "^job_[0-9A-Za-z]+$" }
+        kind:
+          type: string
+          enum: [capability_probe, publish_request, publish_retry, publish_cancel, knowledge_ingest, knowledge_delete, asset_delete, asset_scan, connection_disconnect, webhook_resubscribe, audit_export, data_request_export, data_request_erasure]
+        state:
+          type: string
+          enum: [queued, running, succeeded, failed, cancelled, partially_succeeded]
+        progress:
+          type: [object, "null"]
+          properties:
+            done: { type: integer, minimum: 0 }
+            total: { type: integer, minimum: 0 }
+        result:
+          type: [object, "null"]
+          description: Set on succeeded and partially_succeeded. Shape depends on kind.
+          additionalProperties: true
+        error:
+          type: [object, "null"]
+          description: Set on failed. Same envelope as Error.error.
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        links:
+          type: object
+          properties:
+            self: { type: string }
+            resource: { type: [string, "null"] }
+
+    JobAccepted:
+      type: object
+      required: [job]
+      properties:
+        job: { $ref: "#/components/schemas/Job" }
+
+    Role:
+      type: string
+      description: |
+        `tenant_owner` (everything including billing), `workspace_admin` (connections, policy, autonomy,
+        pauses), `approver` (decide approvals), `editor` (create content, request approval, schedule after approval),
+        `viewer` (read). Inbox roles are out of v1. Matrix `Gap` G-FE-05.
+      enum: [tenant_owner, workspace_admin, approver, editor, viewer]
+
+    Platform:
+      type: string
+      description: v1 publishes to Instagram and Facebook Pages only. Other platforms are rejected with `422 validation_failed`.
+      enum: [instagram, facebook_page]
+
+    Me:
+      type: object
+      required: [user, tenant_id, memberships]
+      properties:
+        user:
+          type: object
+          required: [id, display_name]
+          properties:
+            id: { type: string, format: uuid }
+            display_name: { type: string }
+        tenant_id: { type: string, format: uuid }
+        memberships:
+          type: array
+          items: { $ref: "#/components/schemas/Membership" }
+
+    Session:
+      type: object
+      required: [id, created_at, expires_at, current]
+      properties:
+        id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: string, format: date-time }
+        user_agent_summary: { type: [string, "null"], description: "Browser family and OS only. No full user agent." }
+        current: { type: boolean }
+
+    OtpStartRequest:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+
+    OtpVerifyRequest:
+      type: object
+      required: [email, code]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{6}$" }
+
+    SessionCreated:
+      type: object
+      required: [session, csrf_token, memberships]
+      properties:
+        session: { $ref: "#/components/schemas/Session" }
+        csrf_token: { type: string }
+        memberships:
+          type: array
+          items: { $ref: "#/components/schemas/Membership" }
+
+    Tenant:
+      type: object
+      required: [id, name, status, plan_code, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        legal_name: { type: [string, "null"] }
+        gstin: { type: [string, "null"], pattern: "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$" }
+        status: { type: string, enum: [active, suspended, closed] }
+        plan_code: { type: string, example: "governed_v1_pilot" }
+        created_at: { type: string, format: date-time }
+
+    TenantUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        legal_name: { type: string, maxLength: 200 }
+        gstin: { type: string }
+
+    Entitlement:
+      type: object
+      required: [key, limit, used, source]
+      properties:
+        key:
+          type: string
+          enum: [connected_accounts.max, seats.max, workspaces.max, brands.max, ai_credits.monthly, images.monthly, publishes.monthly]
+        limit: { type: integer, minimum: 0 }
+        used: { type: integer, minimum: 0 }
+        period: { type: [string, "null"], description: "YYYY-MM for monthly meters." }
+        source: { type: string, enum: [plan, manual_override] }
+        effective_from: { type: string, format: date-time }
+
+    EntitlementSet:
+      type: object
+      required: [tenant_id, entitlements]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        plan_code: { type: string }
+        entitlements:
+          type: array
+          items: { $ref: "#/components/schemas/Entitlement" }
+
+    Meter:
+      type: string
+      enum: [ai_credit, image_generated, image_uploaded_bytes, publish_attempt, model_call]
+
+    UsageMeter:
+      type: object
+      required: [meter, used, cap, unit]
+      properties:
+        meter: { $ref: "#/components/schemas/Meter" }
+        used: { type: number, minimum: 0 }
+        cap: { type: [number, "null"], minimum: 0 }
+        unit: { type: string, example: "INR_paise" }
+        state: { type: string, enum: [ok, warning_80, exhausted] }
+
+    UsageLedgerEntry:
+      type: object
+      required: [id, meter, quantity, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: [string, "null"], format: uuid }
+        meter: { $ref: "#/components/schemas/Meter" }
+        quantity: { type: number }
+        cost_paise: { type: [integer, "null"], description: "Model or image cost in paise (1/100 INR). Internal; not shown to customers except on overage." }
+        model: { type: [string, "null"], example: "sonnet-5.5" }
+        prompt_version: { type: [string, "null"] }
+        occurred_at: { type: string, format: date-time }
+
+    Workspace:
+      type: object
+      required: [id, name, slug, timezone, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string, pattern: "^[a-z0-9-]{3,48}$" }
+        timezone: { type: string, default: Asia/Kolkata, example: Asia/Kolkata }
+        created_at: { type: string, format: date-time }
+
+    WorkspaceCreate:
+      type: object
+      required: [name, slug]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        slug: { type: string, pattern: "^[a-z0-9-]{3,48}$" }
+        timezone: { type: string, default: Asia/Kolkata }
+
+    WorkspaceUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        timezone: { type: string }
+
+    Membership:
+      type: object
+      required: [id, user_id, role, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        workspace_id: { type: [string, "null"], format: uuid, description: "Null for tenant-level membership (tenant_owner)." }
+        workspace_slug: { type: [string, "null"] }
+        role: { $ref: "#/components/schemas/Role" }
+        display_name: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+
+    Invitation:
+      type: object
+      required: [id, workspace_id, role, status, expires_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        email_masked: { type: string, example: "a***@example.com" }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { type: string, enum: [pending, accepted, revoked, expired] }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    InvitationCreate:
+      type: object
+      required: [email, role]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        role:
+          type: string
+          description: Tenant owners are not invited; they are created at signup or promoted by an owner.
+          enum: [workspace_admin, approver, editor, viewer]
+
+    Brand:
+      type: object
+      required: [id, workspace_id, name, current_profile_version, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        industry: { type: [string, "null"] }
+        geography: { type: [string, "null"], example: "Hyderabad, Telangana" }
+        current_profile_version: { type: [integer, "null"], minimum: 1 }
+        completeness_percent: { type: integer, minimum: 0, maximum: 100 }
+        created_at: { type: string, format: date-time }
+
+    BrandCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        industry: { type: string, maxLength: 80 }
+        geography: { type: string, maxLength: 120 }
+
+    BrandUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        industry: { type: string, maxLength: 80 }
+        geography: { type: string, maxLength: 120 }
+
+    FieldProvenance:
+      type: object
+      required: [source, edited_by_human]
+      properties:
+        source: { type: string, enum: [user_typed, extracted_from_url, extracted_from_file, ai_suggested, default] }
+        source_ref: { type: [string, "null"], description: "Knowledge source id or URL host. Never a full URL with query string." }
+        edited_by_human: { type: boolean }
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+
+    BrandProfileVersion:
+      type: object
+      required: [brand_id, version, content, field_provenance, created_at, content_hash]
+      properties:
+        brand_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        content:
+          type: object
+          description: "Structured profile: name, story, audience, products, tone, languages, prohibited topics."
+          additionalProperties: true
+        field_provenance:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/FieldProvenance" }
+        content_hash: { type: string, description: "sha256 of canonical JSON of content." }
+        created_by_kind: { type: string, enum: [user, system] }
+        created_by_ref: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    BrandProfileVersionCreate:
+      type: object
+      required: [content]
+      additionalProperties: false
+      properties:
+        content: { type: object, additionalProperties: true }
+        field_provenance:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/FieldProvenance" }
+
+    BrandRuleKind:
+      type: string
+      enum: [do, dont, prohibited_claim, example_copy]
+
+    BrandRule:
+      type: object
+      required: [brand_id, rule_key, version, kind, body, active, created_at]
+      properties:
+        brand_id: { type: string, format: uuid }
+        rule_key: { type: string }
+        version: { type: integer, minimum: 1 }
+        kind: { $ref: "#/components/schemas/BrandRuleKind" }
+        body: { type: object, additionalProperties: true, description: "Examples: word list, claim pattern, example caption." }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    BrandRuleWrite:
+      type: object
+      required: [kind, body, active]
+      additionalProperties: false
+      properties:
+        kind: { $ref: "#/components/schemas/BrandRuleKind" }
+        body: { type: object, additionalProperties: true }
+        active: { type: boolean }
+
+    KnowledgeSource:
+      type: object
+      required: [id, brand_id, kind, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        brand_id: { type: string, format: uuid }
+        kind: { type: string, enum: [url, file] }
+        display_name: { type: string }
+        url_host: { type: [string, "null"] }
+        asset_id: { type: [string, "null"], format: uuid }
+        status: { type: string, enum: [pending, fetching, indexed, failed, blocked_ssrf, deleting] }
+        failure_reason: { type: [string, "null"] }
+        chunk_count: { type: integer, minimum: 0 }
+        last_ingested_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    KnowledgeSourceCreate:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [url, file] }
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Required when kind is url. https only in production.
+        asset_id:
+          type: string
+          format: uuid
+          description: Required when kind is file. The asset must be a document type and ready.
+
+    ConnectionStatus:
+      type: string
+      enum: [active, needs_reauth, paused, revoked]
+
+    SocialConnection:
+      type: object
+      required: [id, workspace_id, platform, status, granted_scopes, connected_at, version]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        status: { $ref: "#/components/schemas/ConnectionStatus" }
+        granted_scopes:
+          type: array
+          items: { type: string, example: instagram_business_content_publish }
+        token_expires_at: { type: [string, "null"], format: date-time }
+        connected_at: { type: string, format: date-time }
+        last_health_check_at: { type: [string, "null"], format: date-time }
+        status_reason: { type: [string, "null"], description: "User-safe reason, for example 'Permission removed on Meta'." }
+        version: { type: integer, minimum: 1 }
+
+    OAuthStartRequest:
+      type: object
+      required: [platform, login_path, requested_scopes]
+      additionalProperties: false
+      properties:
+        platform: { $ref: "#/components/schemas/Platform" }
+        login_path:
+          type: string
+          enum: [instagram_login, facebook_login_for_business, facebook_page]
+        requested_scopes:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string }
+        return_to: { type: [string, "null"], description: "Relative app path only. Absolute URLs are refused." }
+
+    OAuthStartResponse:
+      type: object
+      required: [authorize_url, state_expires_at]
+      properties:
+        authorize_url: { type: string, format: uri }
+        state_expires_at: { type: string, format: date-time }
+
+    ConnectedAccount:
+      type: object
+      required: [id, connection_id, workspace_id, platform, external_account_id, account_type, display_name, status]
+      properties:
+        id: { type: string, format: uuid }
+        connection_id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        external_account_id: { type: string, description: "Platform account id. Shown to admins only." }
+        account_type: { type: string, enum: [business, creator, page] }
+        display_name: { type: string }
+        handle: { type: [string, "null"] }
+        status: { type: string, enum: [active, paused, needs_reauth, revoked] }
+        capability_summary:
+          type: object
+          description: Short form of the latest snapshot. Each key is a capability, value is its status.
+          additionalProperties: { $ref: "#/components/schemas/CapabilityStatus" }
+        latest_snapshot_at: { type: [string, "null"], format: date-time }
+
+    CapabilityStatus:
+      type: string
+      enum: [available, unavailable_permission, unavailable_account_type, unavailable_platform, pending_review, rate_limited, unknown]
+
+    Capability:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/CapabilityStatus" }
+        required_scope: { type: [string, "null"] }
+        limit:
+          type: [object, "null"]
+          properties:
+            items_max: { type: integer }
+            daily_publish_limit: { type: integer, description: "Read at runtime. Platform docs disagree (100 vs 50). Gap G5." }
+          additionalProperties: true
+
+    CapabilitySnapshot:
+      type: object
+      required: [id, account_id, platform, source, captured_at, expires_at, granted_permissions, capabilities]
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        source: { type: string, enum: [platform_probe, permission_grant, manual_admin, static_matrix] }
+        adapter_version: { type: string }
+        platform_api_version: { type: string }
+        captured_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        granted_permissions: { type: array, items: { type: string } }
+        account_type: { type: string, enum: [business, creator, page] }
+        capabilities:
+          type: object
+          description: "Keys: publish.image, publish.carousel, publish.reel, publish.story, publish.text, comments.read, comments.reply, dm.read, insights.read."
+          additionalProperties: { $ref: "#/components/schemas/Capability" }
+        unknown_reason: { type: [string, "null"] }
+
+    WebhookSubscription:
+      type: object
+      required: [id, connection_id, platform, status, subscribed_at]
+      properties:
+        id: { type: string, format: uuid }
+        connection_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        status: { type: string, enum: [active, failing, unsubscribed] }
+        subscribed_at: { type: string, format: date-time }
+        last_delivery_at: { type: [string, "null"], format: date-time }
+        last_error_class: { type: [string, "null"] }
+
+    PolicyRule:
+      type: object
+      required: [id, rule_key, version, rule_type, scope, definition, effective_from]
+      properties:
+        id: { type: string, format: uuid }
+        rule_key: { type: string }
+        version: { type: integer, minimum: 1 }
+        rule_type:
+          type: string
+          enum: [approval, quiet_hours, frequency, budget, quota, brand, safety, legal_claim, pii, platform_policy, escalation]
+        scope:
+          type: object
+          required: [level]
+          properties:
+            level: { type: string, enum: [tenant, workspace, channel, campaign] }
+            scope_id: { type: [string, "null"], format: uuid }
+        definition: { type: object, additionalProperties: true }
+        effective_from: { type: string, format: date-time }
+        supersedes_id: { type: [string, "null"], format: uuid }
+
+    PolicyRuleWrite:
+      type: object
+      required: [rule_key, rule_type, scope, definition]
+      additionalProperties: false
+      properties:
+        rule_key: { type: string, pattern: "^[a-z][a-z0-9_.-]{1,63}$" }
+        rule_type:
+          type: string
+          enum: [approval, quiet_hours, frequency, budget, quota, brand, safety, legal_claim, pii, platform_policy, escalation]
+        scope:
+          type: object
+          required: [level]
+          additionalProperties: false
+          properties:
+            level: { type: string, enum: [tenant, workspace, channel, campaign] }
+            scope_id: { type: string, format: uuid }
+        definition: { type: object, additionalProperties: true }
+        effective_from: { type: string, format: date-time }
+
+    AutonomyMode:
+      type: string
+      description: |
+        Plain-language labels in the UI (screen inventory R5). `copilot` = Draft for me. `assisted` = Ask before posting.
+        `controlled` = Post on its own within limits (publish only, unlocked per class; never for replies in v1).
+      enum: [copilot, assisted, controlled]
+
+    AutonomySettings:
+      type: object
+      required: [id, workspace_id, version, mode, overrides, quiet_hours, frequency, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        mode: { $ref: "#/components/schemas/AutonomyMode" }
+        overrides:
+          type: array
+          items:
+            type: object
+            required: [scope_type, scope_value, action, mode]
+            properties:
+              scope_type: { type: string, enum: [channel, content_type, action] }
+              scope_value: { type: string }
+              action: { type: string, enum: [publish, generate, regenerate_image] }
+              mode: { $ref: "#/components/schemas/AutonomyMode" }
+        quiet_hours:
+          type: object
+          required: [tz, start, end]
+          properties:
+            tz: { type: string, example: Asia/Kolkata }
+            start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+            end: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        frequency:
+          type: object
+          properties:
+            max_posts_per_channel_per_day: { type: integer, minimum: 1, maximum: 10 }
+            min_gap_minutes: { type: integer, minimum: 0 }
+        created_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        supersedes_version: { type: [integer, "null"] }
+
+    AutonomySettingsWrite:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode: { $ref: "#/components/schemas/AutonomyMode" }
+        overrides: { type: array, items: { type: object, additionalProperties: true } }
+        quiet_hours: { type: object, additionalProperties: true }
+        frequency: { type: object, additionalProperties: true }
+
+    Pause:
+      type: object
+      required: [id, scope, state, reason, starts_at, set_by_kind]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: [string, "null"], format: uuid }
+        scope:
+          type: object
+          required: [level]
+          properties:
+            level: { type: string, enum: [tenant, workspace, channel, campaign] }
+            scope_id: { type: [string, "null"], format: uuid }
+        state: { type: string, enum: [active, lifted, expired] }
+        reason: { type: string }
+        starts_at: { type: string, format: date-time }
+        until: { type: [string, "null"], format: date-time }
+        set_by_kind: { type: string, enum: [user, platform_oncall] }
+        set_by_ref: { type: [string, "null"], format: uuid }
+        lifted_at: { type: [string, "null"], format: date-time }
+        affected_jobs: { type: integer, minimum: 0, description: "Jobs moved to `paused` by this pause." }
+
+    PauseCreate:
+      type: object
+      required: [scope, reason]
+      additionalProperties: false
+      properties:
+        scope:
+          type: object
+          required: [level]
+          additionalProperties: false
+          properties:
+            level: { type: string, enum: [tenant, workspace, channel, campaign] }
+            scope_id: { type: string, format: uuid, description: "Required for channel and campaign." }
+        workspace_id: { type: string, format: uuid, description: "Required for workspace and channel scope." }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        until: { type: [string, "null"], format: date-time }
+
+    Campaign:
+      type: object
+      required: [id, workspace_id, name, status, version, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        goal: { type: [string, "null"] }
+        status: { type: string, enum: [draft, active, completed, archived] }
+        starts_on: { type: [string, "null"], format: date }
+        ends_on: { type: [string, "null"], format: date }
+        audience: { type: [string, "null"] }
+        offers_text: { type: [string, "null"], description: "Any offer must be on the approved claims list or it is blocked." }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+
+    CampaignCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        goal: { type: string, maxLength: 500 }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        audience: { type: string, maxLength: 500 }
+        offers_text: { type: string, maxLength: 1000 }
+
+    CampaignUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        goal: { type: string, maxLength: 500 }
+        status: { type: string, enum: [draft, active, completed, archived] }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        audience: { type: string, maxLength: 500 }
+        offers_text: { type: string, maxLength: 1000 }
+
+    ContentPillar:
+      type: object
+      required: [id, workspace_id, name, weight, archived]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        campaign_id: { type: [string, "null"], format: uuid }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        weight: { type: integer, minimum: 1, maximum: 10 }
+        archived: { type: boolean }
+
+    ContentPillarWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        weight: { type: integer, minimum: 1, maximum: 10 }
+        campaign_id: { type: string, format: uuid }
+        archived: { type: boolean }
+
+    ContentStatus:
+      type: string
+      enum: [draft, in_review, approved, scheduled, paused, published, archived]
+
+    ContentType:
+      type: string
+      enum: [post, carousel, reel, story, text]
+
+    ContentItem:
+      type: object
+      required: [id, workspace_id, content_type, status, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        campaign_id: { type: [string, "null"], format: uuid }
+        pillar_id: { type: [string, "null"], format: uuid }
+        content_type: { $ref: "#/components/schemas/ContentType" }
+        status: { $ref: "#/components/schemas/ContentStatus" }
+        current_version_id: { type: [string, "null"], format: uuid }
+        approved_version_id: { type: [string, "null"], format: uuid }
+        scheduled_for: { type: [string, "null"], format: date-time }
+        version: { type: integer, minimum: 1, description: "Item-level optimistic lock. ETag is derived from this." }
+        created_by_kind: { type: string, enum: [user, agent] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ContentItemCreate:
+      type: object
+      required: [content_type]
+      additionalProperties: false
+      properties:
+        content_type: { $ref: "#/components/schemas/ContentType" }
+        campaign_id: { type: string, format: uuid }
+        pillar_id: { type: string, format: uuid }
+        scheduled_for: { type: string, format: date-time }
+        draft:
+          $ref: "#/components/schemas/ContentVersionCreate"
+
+    ContentItemUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        content_type: { $ref: "#/components/schemas/ContentType" }
+        campaign_id: { type: [string, "null"], format: uuid }
+        pillar_id: { type: [string, "null"], format: uuid }
+        scheduled_for: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [draft, archived] }
+
+    MediaRef:
+      type: object
+      required: [asset_id, position, provenance]
+      additionalProperties: false
+      properties:
+        asset_id: { type: string, format: uuid }
+        position: { type: integer, minimum: 0, maximum: 19 }
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        alt_text: { type: string, maxLength: 300 }
+
+    ContentVersionCreate:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body:
+          type: object
+          required: [variants]
+          additionalProperties: false
+          properties:
+            variants:
+              type: array
+              minItems: 1
+              maxItems: 2
+              description: One variant per platform (instagram, facebook_page). Two text variants per platform for A/B drafting.
+              items:
+                type: object
+                required: [platform, caption]
+                additionalProperties: false
+                properties:
+                  platform: { $ref: "#/components/schemas/Platform" }
+                  variant_label: { type: string, maxLength: 20 }
+                  caption: { type: string, minLength: 1, maxLength: 2200 }
+                  hashtags: { type: array, maxItems: 30, items: { type: string, maxLength: 60 } }
+                  link_url: { type: string, format: uri, maxLength: 2048 }
+        media:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/MediaRef" }
+        generated_by: { type: string, enum: [user, agent], default: user }
+
+    ContentVersion:
+      type: object
+      required: [id, content_item_id, version, body, content_hash, media, quality_verdicts, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        content_item_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        body: { type: object, additionalProperties: true }
+        media:
+          type: array
+          items: { $ref: "#/components/schemas/MediaRef" }
+        content_hash: { type: string, description: "sha256 over canonical body and media ids. Approval binds to this." }
+        brand_profile_version: { type: [integer, "null"] }
+        quality_verdicts:
+          type: array
+          items:
+            type: object
+            required: [check, verdict]
+            properties:
+              check: { type: string, enum: [claims_allow_list, prohibited_terms, pii, brand_rules, length, provenance, link_safety] }
+              verdict: { type: string, enum: [pass, warn, block, escalate] }
+              reason_codes: { type: array, items: { type: string } }
+        created_by_kind: { type: string, enum: [user, agent] }
+        created_by_ref: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    Provenance:
+      type: string
+      description: Every image is tagged at upload. Renders must never be presented as finished projects.
+      enum: [real_photo, render, ai_generated]
+
+    AssetStatus:
+      type: string
+      enum: [pending, ready, rejected, deleting, deleted]
+
+    Asset:
+      type: object
+      required: [id, workspace_id, mime_type, size_bytes, provenance, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        mime_type: { type: string, enum: [image/jpeg, image/png, image/webp, application/pdf, text/plain] }
+        size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        width: { type: [integer, "null"] }
+        height: { type: [integer, "null"] }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        alt_text: { type: [string, "null"], maxLength: 300 }
+        rights_confirmed: { type: boolean, description: "Uploader confirms they hold rights, or that the people shown consented (persona P1 client photos)." }
+        status: { $ref: "#/components/schemas/AssetStatus" }
+        rejection_reason: { type: [string, "null"] }
+        read_url: { type: [string, "null"], format: uri, description: "Signed, 10 minutes, present on get only." }
+        read_url_expires_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+
+    AssetUploadCreate:
+      type: object
+      required: [file_name, mime_type, size_bytes, sha256, provenance, rights_confirmed]
+      additionalProperties: false
+      properties:
+        file_name: { type: string, maxLength: 200, description: "Stored as metadata only. Storage key is generated." }
+        mime_type: { type: string, enum: [image/jpeg, image/png, image/webp, application/pdf, text/plain] }
+        size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        rights_confirmed: { type: boolean, const: true }
+
+    AssetUploadGrant:
+      type: object
+      required: [asset, upload]
+      properties:
+        asset: { $ref: "#/components/schemas/Asset" }
+        upload:
+          type: object
+          required: [method, url, expires_at, headers]
+          properties:
+            method: { type: string, const: PUT }
+            url: { type: string, format: uri }
+            expires_at: { type: string, format: date-time }
+            headers:
+              type: object
+              description: Required headers for the signed request (Content-Type, Content-Length, x-amz-checksum-sha256).
+              additionalProperties: { type: string }
+
+    AssetUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        alt_text: { type: string, maxLength: 300 }
+        rights_confirmed: { type: boolean }
+
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected, changes_requested, superseded, withdrawn, expired]
+
+    ApprovalRequest:
+      type: object
+      required: [id, workspace_id, content_version_id, content_hash, status, requested_at, version]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        content_item_id: { type: string, format: uuid }
+        content_version_id: { type: string, format: uuid }
+        content_hash: { type: string }
+        status: { $ref: "#/components/schemas/ApprovalStatus" }
+        reviewers: { type: array, items: { type: string, format: uuid } }
+        requested_by: { type: [string, "null"], format: uuid }
+        requested_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+        decided_by: { type: [string, "null"], format: uuid }
+        policy_decision_id: { type: [string, "null"], format: uuid }
+        quality_verdicts: { type: array, items: { type: object, additionalProperties: true } }
+        version: { type: integer, minimum: 1 }
+
+    ApprovalRequestCreate:
+      type: object
+      required: [content_version_id, reviewers]
+      additionalProperties: false
+      properties:
+        content_version_id: { type: string, format: uuid }
+        reviewers:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, format: uuid }
+
+    ApprovalDecision:
+      type: object
+      required: [version_seen]
+      additionalProperties: false
+      properties:
+        version_seen:
+          type: string
+          format: uuid
+          description: Must equal the request's content_version_id. Also carries the content hash in the response (Gap A5 resolved as version id plus hash).
+        version_seen_hash:
+          type: string
+          description: Optional. If sent, must equal the request's content_hash.
+        note:
+          type: string
+          maxLength: 1000
+          description: Required for reject and request-changes.
+
+    ApprovalEvent:
+      type: object
+      required: [id, approval_request_id, action, actor_kind, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        approval_request_id: { type: string, format: uuid }
+        action:
+          type: string
+          enum: [requested, approved, rejected, changes_requested, commented, external_link_issued, external_link_used, external_link_revoked, superseded, expired, withdrawn]
+        actor_kind: { type: string, enum: [user, external, system] }
+        actor_ref: { type: [string, "null"], format: uuid }
+        external_link_id: { type: [string, "null"], format: uuid }
+        content_version_id: { type: [string, "null"], format: uuid }
+        note: { type: [string, "null"] }
+        occurred_at: { type: string, format: date-time }
+
+    ExternalApprovalLinkCreate:
+      type: object
+      required: [recipient_label]
+      additionalProperties: false
+      properties:
+        recipient_label: { type: string, minLength: 1, maxLength: 80, description: "Shown to the approver, for example 'Asha, client'." }
+        expires_in_hours: { type: integer, minimum: 1, maximum: 168, default: 72 }
+
+    ExternalApprovalLink:
+      type: object
+      required: [id, approval_request_id, recipient_label, state, expires_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        approval_request_id: { type: string, format: uuid }
+        recipient_label: { type: string }
+        state: { type: string, enum: [active, used, expired, revoked] }
+        expires_at: { type: string, format: date-time }
+        used_at: { type: [string, "null"], format: date-time }
+        created_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    ExternalApprovalLinkIssued:
+      type: object
+      required: [link, url]
+      properties:
+        link: { $ref: "#/components/schemas/ExternalApprovalLink" }
+        url:
+          type: string
+          format: uri
+          description: "Shown once. Contains the opaque token in the path, never in the query string."
+
+    ExternalApproval:
+      type: object
+      required: [brand_name, content, expires_at, choices]
+      properties:
+        brand_name: { type: string }
+        recipient_label: { type: string }
+        content:
+          type: object
+          required: [caption_by_platform, media]
+          properties:
+            caption_by_platform: { type: object, additionalProperties: { type: string } }
+            media:
+              type: array
+              items:
+                type: object
+                required: [url, provenance]
+                properties:
+                  url: { type: string, format: uri, description: "Signed, 10 minutes." }
+                  provenance: { $ref: "#/components/schemas/Provenance" }
+        expires_at: { type: string, format: date-time }
+        choices:
+          type: array
+          items: { type: string, enum: [approve, request_changes, reject] }
+
+    ExternalDecision:
+      type: object
+      required: [decision, version_seen]
+      additionalProperties: false
+      properties:
+        decision: { type: string, enum: [approve, request_changes, reject] }
+        version_seen: { type: string, format: uuid }
+        note: { type: string, maxLength: 1000 }
+
+    ExternalDecisionResult:
+      type: object
+      required: [recorded_at, decision]
+      properties:
+        recorded_at: { type: string, format: date-time }
+        decision: { type: string, enum: [approve, request_changes, reject] }
+        message: { type: string, example: "Thank you. Your decision has been recorded." }
+
+    PublishFormat:
+      type: string
+      enum: [image, carousel, reel, story, video, text]
+
+    PublishTargetRequest:
+      type: object
+      required: [connected_account_id, format]
+      additionalProperties: false
+      properties:
+        connected_account_id: { type: string, format: uuid }
+        format: { $ref: "#/components/schemas/PublishFormat" }
+        delivery:
+          type: string
+          enum: [api, assisted]
+          default: api
+          description: "`api` publishes through the platform (requires an available capability). `assisted` creates a manual publish task instead."
+        platform_options:
+          type: object
+          additionalProperties: false
+          properties:
+            alt_text: { type: string, maxLength: 300 }
+            ai_disclosure: { type: boolean, default: false }
+
+    PublishRequestCreate:
+      type: object
+      required: [content_version_id, approval_request_id, targets]
+      additionalProperties: false
+      properties:
+        content_version_id: { type: string, format: uuid }
+        approval_request_id: { type: string, format: uuid }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: "#/components/schemas/PublishTargetRequest" }
+        publish_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null means the next free posting window. Must be in the future.
+
+    PublishRequestAccepted:
+      type: object
+      required: [job, publish_request]
+      properties:
+        job: { $ref: "#/components/schemas/Job" }
+        publish_request:
+          type: object
+          required: [id, targets]
+          properties:
+            id: { type: string, format: uuid }
+            targets:
+              type: array
+              items:
+                type: object
+                required: [publish_job_id, connected_account_id, state]
+                properties:
+                  publish_job_id: { type: string, format: uuid }
+                  connected_account_id: { type: string, format: uuid }
+                  state: { $ref: "#/components/schemas/PublishJobState" }
+
+    PublishJobState:
+      type: string
+      description: |
+        Per-target state. Transitions are defined in connector-interface.md (section 5). `unknown_needs_review` is
+        only left by a human decision (`:resolve-unknown`) or by a reconcile that finds the post.
+      enum:
+        - queued
+        - paused
+        - held
+        - rate_limited
+        - needs_reauth
+        - sending
+        - reconciling
+        - published
+        - failed_retryable
+        - failed_terminal
+        - unknown_needs_review
+        - assisted_pending
+        - cancelled
+
+    PublishJob:
+      type: object
+      required: [id, workspace_id, publish_request_id, content_version_id, connected_account_id, format, state, attempt_count, max_attempts, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        publish_request_id: { type: string, format: uuid }
+        content_version_id: { type: string, format: uuid }
+        approval_request_id: { type: string, format: uuid }
+        connected_account_id: { type: string, format: uuid }
+        format: { $ref: "#/components/schemas/PublishFormat" }
+        state: { $ref: "#/components/schemas/PublishJobState" }
+        scheduled_for: { type: [string, "null"], format: date-time }
+        next_attempt_at: { type: [string, "null"], format: date-time }
+        attempt_count: { type: integer, minimum: 0 }
+        max_attempts: { type: integer, minimum: 1, maximum: 5, default: 3 }
+        idempotency_key:
+          type: string
+          description: Server-derived stable key. Shown to admins on the job detail page (PUB-02).
+        last_error:
+          type: [object, "null"]
+          description: Error envelope fields without correlation. `platform_code` only, never a raw body.
+          additionalProperties: true
+        policy_decision_id: { type: [string, "null"], format: uuid }
+        platform_post_id: { type: [string, "null"], format: uuid }
+        assisted_task_id: { type: [string, "null"], format: uuid }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        links:
+          type: object
+          properties:
+            attempts: { type: string }
+            request: { type: string }
+
+    PublishAttempt:
+      type: object
+      required: [id, publish_job_id, attempt_no, status, started_at]
+      properties:
+        id: { type: string, format: uuid }
+        publish_job_id: { type: string, format: uuid }
+        attempt_no: { type: integer, minimum: 1 }
+        status: { type: string, enum: [sending, accepted, published, failed, unknown] }
+        error_class: { type: [string, "null"], enum: [retryable, rate_limited, terminal, needs_reauth, unknown, permission, policy, null] }
+        platform_code: { type: [string, "null"] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+
+    UnknownOutcomeResolution:
+      type: object
+      required: [outcome, note]
+      additionalProperties: false
+      properties:
+        outcome: { type: string, enum: [published, not_published] }
+        platform_post_url: { type: string, format: uri, maxLength: 2048, description: "Required for published. Host and handle are checked." }
+        note: { type: string, minLength: 3, maxLength: 1000 }
+
+    PlatformPost:
+      type: object
+      required: [id, workspace_id, connected_account_id, source, state, published_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        connected_account_id: { type: string, format: uuid }
+        publish_job_id: { type: [string, "null"], format: uuid }
+        source: { type: string, enum: [automated, assisted] }
+        state: { type: string, enum: [live, deleted_on_platform, edited_on_platform, failed] }
+        platform_post_ref: { type: [string, "null"] }
+        platform_url: { type: [string, "null"], format: uri }
+        content_version_id: { type: [string, "null"], format: uuid }
+        published_at: { type: string, format: date-time }
+        last_reconciled_at: { type: [string, "null"], format: date-time }
+
+    PostMetricsRow:
+      type: object
+      required: [platform_post_id, as_of, metrics]
+      properties:
+        platform_post_id: { type: string, format: uuid }
+        as_of: { type: string, format: date-time }
+        metrics:
+          type: object
+          description: Each metric is either a number or a capability state.
+          additionalProperties:
+            oneOf:
+              - type: number
+              - type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [unavailable_permission, unavailable_error, pending] }
+
+    AssistedTaskState:
+      type: string
+      enum: [open, completed, expired, cancelled]
+
+    AssistedTask:
+      type: object
+      required: [id, workspace_id, platform, action, state, due_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        publish_job_id: { type: [string, "null"], format: uuid }
+        connected_account_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        action: { type: string, enum: [publish_post] }
+        state: { $ref: "#/components/schemas/AssistedTaskState" }
+        due_at: { type: string, format: date-time }
+        assignee_id: { type: [string, "null"], format: uuid }
+        reason_code: { type: string, description: "Why the API path was not used, for example capability_unavailable." }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+
+    PublishKit:
+      type: object
+      required: [task_id, platform, caption, media, deep_link, approved_version_id, content_hash]
+      properties:
+        task_id: { type: string, format: uuid }
+        platform: { $ref: "#/components/schemas/Platform" }
+        caption: { type: string }
+        hashtags: { type: array, items: { type: string } }
+        media:
+          type: array
+          items:
+            type: object
+            required: [url, provenance, file_name]
+            properties:
+              url: { type: string, format: uri, description: "Signed, 10 minutes." }
+              provenance: { $ref: "#/components/schemas/Provenance" }
+              file_name: { type: string }
+        deep_link: { type: string, format: uri, description: "Platform's own domain only. No tokens or query secrets." }
+        approved_version_id: { type: string, format: uuid }
+        content_hash: { type: string }
+        checklist:
+          type: array
+          items: { type: string }
+          description: Steps for the person posting, including the disclosure reminder for AI-made media.
+
+    AssistedTaskComplete:
+      type: object
+      required: [platform_post_url]
+      additionalProperties: false
+      properties:
+        platform_post_url: { type: string, format: uri, maxLength: 2048 }
+        completed_at: { type: string, format: date-time }
+
+    CalendarEntry:
+      type: object
+      required: [id, kind, at, state, connected_account_id]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [scheduled, published, assisted_due, paused] }
+        at: { type: string, format: date-time }
+        state: { $ref: "#/components/schemas/PublishJobState" }
+        connected_account_id: { type: string, format: uuid }
+        content_item_id: { type: [string, "null"], format: uuid }
+        campaign_id: { type: [string, "null"], format: uuid }
+        will_not_publish_reason: { type: [string, "null"], description: "Set when the account is disconnected or paused." }
+
+    AuditEvent:
+      type: object
+      required: [id, event_type, actor_kind, entity_type, occurred_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: [string, "null"], format: uuid }
+        event_type: { type: string, example: "publish_job.state_changed" }
+        actor_kind: { type: string, enum: [user, agent, system, external] }
+        actor_ref: { type: [string, "null"], format: uuid }
+        entity_type: { type: string }
+        entity_id: { type: [string, "null"], format: uuid }
+        summary: { type: string, description: "Human-readable, no personal data." }
+        policy_decision_id: { type: [string, "null"], format: uuid }
+        correlation_id: { type: [string, "null"] }
+        occurred_at: { type: string, format: date-time }
+
+    AuditEventDetail:
+      allOf:
+        - $ref: "#/components/schemas/AuditEvent"
+        - type: object
+          properties:
+            before: { type: [object, "null"], additionalProperties: true }
+            after: { type: [object, "null"], additionalProperties: true }
+            policy_decision:
+              type: [object, "null"]
+              description: Reasons, rule ids, result, policy set version. No input snapshot.
+              additionalProperties: true
+            approval_request_id: { type: [string, "null"], format: uuid }
+
+    DataRequestCreate:
+      type: object
+      required: [kind, subject]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [access, correction, erasure, export] }
+        subject:
+          type: object
+          required: [relation]
+          additionalProperties: false
+          properties:
+            relation: { type: string, enum: [account_holder, tenant_owner, third_party_represented] }
+            identifier_hint:
+              type: string
+              maxLength: 200
+              description: "Email or phone used to find the record. Stored hashed. Never logged."
+        description: { type: string, maxLength: 1000 }
+        confirm_erasure:
+          type: boolean
+          description: Must be true for erasure. Server returns the consequences in the response.
+
+    DataRequest:
+      type: object
+      required: [id, kind, state, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [access, correction, erasure, export] }
+        state: { type: string, enum: [received, verifying, in_progress, completed, rejected] }
+        due_at: { type: [string, "null"], format: date-time, description: "Null until counsel confirms DPDP timelines (Gap D3)." }
+        consequences:
+          type: [object, "null"]
+          description: For erasure, what is deleted now, and what is kept for audit and why.
+          additionalProperties: true
+        result_job_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }

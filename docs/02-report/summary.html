@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrandPilot AI discovery</title>
+<meta name="claude:search" content="Discovery summary and go/no-go brief for a proposed AI social media operations product for Indian SMEs and agencies. It opens with the team's recommendation, a revised timeline drawn as bars, staffing options, and the decisions business must make, then covers scope, platform limits, economics, team capacity and risks. A product discovery report, executive brief or investment memo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#ece8e2);--mut:light-dark(#5a5650,#a39d94);--pan:light-dark(#fff,#221f1c);--rule:light-dark(#111,#ece8e2);--line:light-dark(#d3cec6,#38332e);--brick:#c8371e;--ext:light-dark(#8a857d,#7d776f);--ok:light-dark(#2f6b3a,#7fbf8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:700;max-width:22ch}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 16px;font-weight:700;border-top:4px solid var(--rule);padding-top:14px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;max-width:62ch}
+.meta{color:var(--mut);font-size:14px;margin-bottom:20px}
+.scroll{overflow-x:auto;display:flex;gap:18px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;white-space:nowrap}
+.scroll a{color:var(--ink);text-decoration:none;flex:none}.scroll a:hover{color:var(--brick)}
+a{color:var(--brick)}
+.verdict{background:var(--brick);color:#fff;padding:18px 20px;margin:18px 0 26px;max-width:860px}
+.verdict b{font-size:20px;display:block;margin-bottom:4px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:22px 0}
+.figs div{background:var(--pan);padding:16px}
+.figs strong{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1;margin-bottom:6px}
+.figs span{color:var(--mut);font-size:14px}
+.gantt{background:var(--pan);border:1px solid var(--line);padding:16px}
+.gh,.gr{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;align-items:center}
+.gr{padding:5px 0;border-top:1px solid var(--line)}
+.gr .lab{font-size:14px}
+.track{position:relative;height:22px}
+.bar{position:absolute;top:3px;height:16px;background:var(--ink)}
+.bar.ext{background:repeating-linear-gradient(45deg,var(--ext) 0 6px,transparent 6px 10px);border:1px solid var(--ext)}
+.bar.hot{background:var(--brick)}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--mut)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mut);margin-top:10px}
+.key i{display:inline-block;width:18px;height:10px;margin-right:6px;vertical-align:middle;background:var(--ink)}
+.key i.ext{background:repeating-linear-gradient(45deg,var(--ext) 0 4px,transparent 4px 7px);border:1px solid var(--ext)}
+.key i.hot{background:var(--brick)}
+table{width:100%;border-collapse:collapse;background:var(--pan);font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{border-bottom:2px solid var(--rule);font-weight:700}
+.tw{overflow-x:auto;margin:8px 0 18px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--brick);font-weight:700}.part{color:var(--mut);font-weight:700}
+.cap{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) minmax(0,92px);gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.cbar{height:16px;background:var(--line);position:relative}
+.cbar b{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.cbar b.over{background:var(--brick)}
+.cbar em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ok)}
+ol.dec{padding-left:22px;margin:0}ol.dec li{margin-bottom:8px}
+.note{font-size:14px;color:var(--mut)}
+footer{font-size:14px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.gh,.gr{grid-template-columns:minmax(0,110px) minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<p class="meta">BlueMount Software · Product discovery · 13 December 2026 · Internal, for the business go/no-go</p>
+<h1>Build a governed first release with about 10 people in about 23 weeks, not the full blueprint in 16</h1>
+<p class="lede">A seven-seat team reviewed the BrandPilot AI blueprint (working name "AutoPilot"). The product is viable in a narrower form. The narrow form is still about twice what the planned 8 people can build in 16 weeks. AI costs stay healthy only while usage is capped. The best plan builds the pilot first, so evidence comes in before the Meta connector is finished.</p>
+<div class="verdict"><b>Team verdict: conditional GO for "Governed v1", staffing option B</b>Instagram and Facebook only. AI drafts, a person approves, and every step is recorded. With about 10 FTE (+1 backend/AI, +1 frontend, a frontend contractor, full-time DevOps), the pilot starts around week 12–14 and v1 completes around week 22–24. Go also needs a name decision, Meta applications filed this week, and the engineering lead re-sizing the top 30 stories in week 1.</div>
+<nav class="scroll" aria-label="Sections"><a href="#plan">Timeline</a><a href="#decide">Decisions</a><a href="#claim">What we can claim</a><a href="#scope">Scope</a><a href="#platforms">Platforms</a><a href="#money">Economics</a><a href="#team">Team</a><a href="#risks">Risks</a><a href="#pack">Build pack</a></nav>
+
+<div class="figs">
+<div><strong>24–30 wk</strong><span>to build the full blueprint scope (team estimate)</span></div>
+<div><strong>680 d</strong><span>of work in Governed v1 (≈ 10.6 FTE for 16 weeks, ±30%)</span></div>
+<div><strong>wk 9–13</strong><span>Meta Advanced Access, if we apply in week 0</span></div>
+<div><strong>≈ 2×</strong><span>backend and frontend work vs the planned team's capacity</span></div>
+<div><strong>26–35%</strong><span>AI cost as a share of plan price, with caps</span></div>
+<div><strong>95–160</strong><span>tenants to cover fixed costs (rough)</span></div>
+</div>
+</div></section>
+
+<section class="band" id="plan"><div class="wrap">
+<h2>With option B, the pilot runs on the publish kit while the Meta connector is still being built</h2>
+<div class="gantt" id="gantt" role="img" aria-label="Timeline of eight workstreams across weeks 0 to 24, option B"></div>
+<div class="key"><span><i></i>Internal build</span><span><i class="ext"></i>Meta's review (outside our control; estimated)</span><span><i class="hot"></i>Pilot</span></div>
+<p class="note" style="margin-top:10px">Weeks are approximate for option B (about 10 FTE). Changes from the blueprint: approvals, pause and audit come before the Meta connector. Caps are in force before the pilot. The pilot slice is built first. The pilot uses Meta app roles (Standard Access) if Meta allows it. If not, it uses a "publish kit": we prepare the post and the customer taps publish. Meta's review should finish before the connector needs it. With 12–13 FTE (option A), the same order fits 16 weeks. With the blueprint team (option C), v1 finishes around week 30–32.</p>
+</div></section>
+
+<section class="band" id="decide"><div class="wrap">
+<h2>Business needs to make twelve decisions; four of them before week 0</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>#</th><th>Decision</th><th>Team proposal</th><th>By</th></tr></thead>
+<tbody id="dec"></tbody>
+</table></div>
+</div></section>
+
+<section class="band" id="claim"><div class="wrap">
+<h2>At launch we can honestly claim "AI drafts, you approve, every step recorded"</h2>
+<p>The pitch sells an autonomous marketing department. The blueprint sells a governed platform where autonomy is earned. Both can be true, but not on the same day. Here is what each pitch claim means at each release:</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Pitch claim</th><th>Governed v1 (≈ wk 23)</th><th>v1.1 (≈ 10 wk later)</th><th>v2</th></tr></thead>
+<tbody id="claims"></tbody>
+</table></div>
+<p class="note">Name: the brief says "AutoPilot" and the blueprint says "BrandPilot AI". Product and UX each recommend dropping "AutoPilot" on their own. Neither name has been cleared by a trademark or domain search. Settle the name before filing Meta verification, because changing it later restarts the verification.</p>
+</div></section>
+
+<section class="band" id="scope"><div class="wrap">
+<h2>The scope line: anything the ZenStudios pilot doesn't need waits</h2>
+<div class="cols">
+<div><h3>In Governed v1</h3><ul id="inv1"></ul></div>
+<div><h3>Later</h3><ul id="later"></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="platforms"><div class="wrap">
+<h2>Only Instagram and Facebook publishing is ready for v1; inbox and trend feeds are not</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Platform</th><th>Release</th><th>What limits it (checked 13 Dec 2026)</th></tr></thead>
+<tbody id="plat"></tbody>
+</table></div>
+</div></section>
+
+<section class="band" id="money"><div class="wrap">
+<h2>The economics work only with hard caps on AI and images</h2>
+<div class="cols">
+<div>
+<h3>AI cost per action (₹93 = $1)</h3>
+<div class="tw"><table><thead><tr><th>Action</th><th>Cost</th></tr></thead><tbody id="unit"></tbody></table></div>
+<p class="note">Models: Haiku 5.5 for checks, Sonnet 5.5 for drafting, Opus 5.5 for rare tasks that combine a lot of input. Prices were checked on Anthropic's pricing page on 13 Dec 2026.</p>
+</div>
+<div>
+<h3>Pricing hypotheses vs findings</h3>
+<div class="tw"><table><thead><tr><th>Plan</th><th>₹/month</th><th>Finding</th></tr></thead><tbody id="price"></tbody></table></div>
+<p class="note">Gross margin runs 20–68% depending on image volume and retries. Uncapped Agency usage takes AI cost to about 63% of price. For v1, invoice GST manually, because UPI mandates complicate plan changes.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="team"><div class="wrap">
+<h2>Backend and frontend each need about twice the capacity the blueprint team has</h2>
+<p>Days needed for Governed v1, against the days the planned team has in 16 weeks (4 working days a week). The green mark is current capacity.</p>
+<div id="capacity"></div>
+<p class="note" id="capnote">From the build-pack backlog: 206 stories, first pass, ±30%. Architect time is not included. Even at −30%, backend (179 days) and frontend (190 days) exceed 128. An earlier draft of this brief proposed a single extra frontend engineer. That was before the backend had been sized, and the proposal has been withdrawn.</p>
+</div></section>
+
+<section class="band" id="risks"><div class="wrap">
+<h2>Meta access is the largest risk; a cross-tenant data leak would be the worst</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Risk</th><th>Likelihood / impact</th><th>Mitigation</th></tr></thead>
+<tbody id="risk"></tbody>
+</table></div>
+<p><b>Stop at any time</b> if data crosses tenants, a duplicate or wrong-account post goes out, Meta rejects the core use case, or blended margin stays under 35% for two periods in a row.</p>
+</div></section>
+
+<section class="band" id="pack"><div class="wrap">
+<h2>Developers can start from the build pack the day business says Go</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Artifact</th><th>What it gives the team</th></tr></thead>
+<tbody id="packrows"></tbody>
+</table></div>
+<footer><p>Everything is in the AutoPilot repository: the discovery report, the cross-functional review (25 conflicts resolved), the decision log and 35 seat documents. Each item is marked Decided, Proposed or Gap. Platform and price facts were checked on 13 Dec 2026 and change often, so check them again before you rely on them.</p></footer>
+</div></section>
+
+<script>
+{
+const W=24;
+const rows=[
+["Meta verification + review",0,13,"ext"],
+["Foundation, tenancy, RLS",1,4,""],
+["Brand + AI core",3,7,""],
+["Plan, drafts, approvals, pause, audit",6,11,""],
+["Caps and metering",9,12,""],
+["ZenStudios pilot (publish kit or app roles)",12,17,"hot"],
+["Meta connector + publishing",10,19,""],
+["Hardening, pen test, go/no-go",19,24,""]];
+const pct=w=>(w/W*100).toFixed(2);
+let h='<div class="gh"><div></div><div class="ticks">'+[0,4,8,12,16,20,24].map(w=>`<span style="left:${pct(w)}%">${w}</span>`).join('')+'</div></div>';
+h+=rows.map(r=>`<div class="gr"><div class="lab">${r[0]}</div><div class="track"><div class="bar ${r[3]}" style="left:${pct(r[1])}%;width:${pct(r[2]-r[1])}%"></div></div></div>`).join('');
+document.getElementById('gantt').innerHTML=h;
+
+const dec=[
+["B-01","Approve Governed v1 instead of the full blueprint","Go","Week 0"],
+["B-02","Product name; commission trademark and domain search","BrandPilot AI if cleared; drop AutoPilot","Before Meta filing"],
+["B-03","File Meta business verification and app; LinkedIn and Google apps; privacy, terms and deletion pages","Start this week","Week 0"],
+["B-04","Staffing and timeline: A = 16 wk with ≈ 12–13 FTE; B = ≈ 22–24 wk with ≈ 10 FTE; C = ≈ 30–32 wk with the blueprint team","Option B, confirmed after the week-1 re-size","Week 0"],
+["B-05","DevOps at 1 FTE from week 1 (blueprint: 0.5–1)","Approve","Week 0"],
+["B-06","Launch claim and the customer-facing autonomy labels","As in this brief","Week 2"],
+["B-07","SMEs first, agencies in v1.1","Approve, subject to interviews","Week 2"],
+["B-08","Budget for counsel (DPDP, terms, trademark), CA (GST), pen test","Approve and cost it","Week 2"],
+["B-09","6 SME + 3 agency design-partner interviews, with incentives","Approve","Weeks 0–4"],
+["B-10","ZenStudios provides real brand material and a pilot baseline","Yes","Week 3"],
+["B-11","Pricing tests: Professional at ₹9,999; annual plans; GST inclusive?","Test with design partners","Week 6"],
+["B-12","Backend language: FastAPI (blueprint) or NestJS (BlueMount stack)","Decide on team skills check","Week 1"]];
+document.getElementById('dec').innerHTML=dec.map(d=>`<tr><td><b>${d[0]}</b></td><td>${d[1]}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('');
+
+const Y='<span class="yes">Yes</span> ',P='<span class="part">Partly</span> ',N='<span class="no">No</span> ';
+const claims=[
+["Creates content",Y+"plans, drafts, variants for IG/FB with brand checks","+ LinkedIn or YouTube","+ video, Indic languages"],
+["Publishes posts",Y+"after human approval; via API once Meta grants access, publish kit until then","Auto-publish for narrow content classes, once earned","More channels"],
+["Monitors trends",P+"curated India/Hyderabad festival and event calendar","+ 1–2 licensed feeds","Permitted trend sources"],
+["Manages audience interactions",N+"needs separate Meta permissions","—","Inbox, reply drafts, escalation"],
+["Minimal human intervention",P+"fewer hours per post; a person approves every post","Earned autonomy (40 items, 30 days, <5% edited)","Wider autonomy"]];
+document.getElementById('claims').innerHTML=claims.map(c=>`<tr><td><b>${c[0]}</b></td><td>${c[1]}</td><td>${c[2]}</td><td>${c[3]}</td></tr>`).join('');
+
+const inv1=["One organisation, one workspace, fixed roles (owner, approver, creator)","Versioned brand profile from user-supplied URLs and typed input","30-day plan, drafts and variants for Instagram and Facebook","Images from uploads and one AI provider, each tagged real, render or AI","Approvals with audit trail; no-login approval link for the SME's approvers","Emergency pause at every level; approval required by default","Meta connector with duplicate-post protection, plus the manual publish kit","Hard caps on AI credits, images, channels and seats; manual GST invoices","Tenant isolation suite, secrets vault, restore drill, external pen test"];
+const later=["v1.1: earned “auto within rules” posting","v1.1: agency client workspaces","v1.1: self-serve billing (UPI AutoPay)","v1.1: LinkedIn or YouTube","v2: social inbox and replies","v2: trend feeds and analytics learning","v2: white-label, WhatsApp, video, Indic languages"];
+document.getElementById('inv1').innerHTML=inv1.map(x=>`<li>${x}</li>`).join('');
+document.getElementById('later').innerHTML=later.map(x=>`<li>${x}</li>`).join('');
+
+const plat=[
+["Instagram + Facebook Pages","v1, publish only","Customers' own accounts need Advanced Access (App Review + Business Verification). Comments and DMs need separate reviews."],
+["LinkedIn org pages","v1.1","Development tier allows 500 calls a day and can't serve customers; Standard tier needs a verified org and domain."],
+["YouTube","v1.1, maybe","10,000 quota units a day by default; a CASA security assessment may apply. Decide by week 2."],
+["Google Business Profile","v1.1 candidate","Cheap; API access is granted per project."],
+["WhatsApp Business","Separate product","Messaging with approved templates and opt-in. Not a posting channel."],
+["X","Not planned","Pay-per-use API is costly at SME volumes."],
+["TikTok","No","Banned in India."]];
+document.getElementById('plat').innerHTML=plat.map(p=>`<tr><td><b>${p[0]}</b></td><td>${p[1]}</td><td>${p[2]}</td></tr>`).join('');
+
+const unit=[["Brand onboarding","≈ ₹38 once"],["30-day content plan","≈ ₹26"],["Draft with 3 variants","≈ ₹2.5"],["Quality check","≈ ₹0.4"],["One AI image","₹6–9"]];
+document.getElementById('unit').innerHTML=unit.map(u=>`<tr><td>${u[0]}</td><td>${u[1]}</td></tr>`).join('');
+const price=[["Starter","1,499","Entry tier, not a profit tier. Competes with Predis.ai at about ₹1,700"],["Growth","3,999","Blended revenue needs to reach this level"],["Professional","7,999","May be under-priced; test ₹9,999"],["Agency","14,999+","Just under the ₹15,000 UPI autopay limit; needs per-brand caps"]];
+document.getElementById('price').innerHTML=price.map(p=>`<tr><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td></tr>`).join('');
+
+const cap=[["Backend, AI, integrations",256,128],["Frontend",272,128],["UX",50,64],["QA",56,64],["DevOps",46,64]];
+const max=Math.max(...cap.map(c=>+c[1]||0),...cap.map(c=>c[2]));
+document.getElementById('capacity').innerHTML=cap.filter(c=>+c[1]).map(c=>{const r=+c[1],a=c[2];return `<div class="cap"><div>${c[0]}</div><div class="cbar"><b class="${r>a?'over':''}" style="width:${(r/max*100).toFixed(1)}%"></b><em style="left:${(a/max*100).toFixed(1)}%"></em></div><div>${r} / ${a} d</div></div>`}).join('');
+
+const risk=[
+["Meta verification or App Review delayed or rejected","High / High","Apply in week 0; pilot on app roles or the publish kit; gate B5 at week 18"],
+["Engineering capacity: backend and frontend each ≈ 2× over","High / High","Decision B-04; re-size in week 1; cut lists; pilot slice first"],
+["Image and retry costs eat the margin","Medium / High","Hard caps; no uncapped AI path; stop if margin is under 35%"],
+["Duplicate or wrong-account post","Medium / High","Job keys, reconcile before retry, kill-point test matrix"],
+["Data leaks between tenants","Low / Critical","Forced RLS, 10-layer isolation suite in CI"],
+["Fabricated claims, or an AI render shown as a real project","Medium / High","Claims allow-list, provenance tags, approval by default"],
+["Prompt injection from brand websites, PDFs or comments","Medium / High","Red-team suite, content isolation, SSRF guard"],
+["The internal pilot proves little","High / Medium","External interviews; 3 paid design partners (gate B4)"]];
+document.getElementById('risk').innerHTML=risk.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+
+const pack=[["PRD","116 requirement IDs for Governed v1, each linked to acceptance scenarios"],["Backlog","206 sized stories for every seat, week-by-week load and the capacity verdict"],["18 ADRs","Stack rule, workflow engine, tenancy, model gateway, connectors, idempotency, policy engine, hosting, billing, name, Meta scope"],["API contract","OpenAPI 3.1: 91 paths and 118 operations, validated"],["Database schema","PostgreSQL 16: 49 tables with forced row-level security; isolation tests passed on a scratch database"],["Connector interface","Python and TypeScript adapter interface and the publish state machine (check before retry)"],["Acceptance criteria","22+ Given/When/Then scenarios, including pause within 5 s, no duplicate posts, isolation and quotas"],["Definition of done","Definitions of ready and done for each discipline, and the gate checklists G1–G5"]];
+document.getElementById('packrows').innerHTML=pack.map(p=>`<tr><td><b>${p[0]}</b></td><td>${p[1]}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

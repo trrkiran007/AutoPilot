@@ -1,6 +1,7 @@
 # BrandPilot AI ("AutoPilot") — Discovery Report
 
-**Date:** 2026-12-13 · **Status:** Discovery complete; awaiting a business Go/No-go
+**Date:** 2026-12-13 · **Status:** Discovery complete; awaiting a business Go/No-go. *Revised 2026-12-13 after the
+backlog sizing (§1, §5, §9 and review X-21).*
 **Inputs:** the business brief (an autonomous social media operations platform) and
 `docs/00-inputs/BrandPilot_AI_Product_Blueprint_and_Development_Plan.pdf` ("the blueprint")
 **Team:** Architect (1), Backend/AI (2), Frontend (2), UI/UX (1), QA (1), DevOps (0.5–1)
@@ -20,8 +21,7 @@ external work this week.**
 - **The full blueprint does not fit 16 weeks.** It covers 10 modules, an inbox, agency features,
   billing and four channels. The team's estimate is **24–30 weeks** with the planned 7.5–8 people.
   It is a judgement, not yet built up from a costed list of tasks.
-- **A "Governed v1" is feasible in about 16 weeks** if the team adds front-end capacity (§9).
-  Governed v1 means:
+- **Even the narrow "Governed v1" does not fit 16 weeks with the planned team.** Governed v1 means:
   - one brand per customer
   - Instagram and Facebook only
   - AI drafts, human approval
@@ -29,7 +29,26 @@ external work this week.**
   - an emergency pause and an audit trail from day one
   - hard caps on AI usage
 
-  The ZenStudios Interiors pilot then starts in **week 10–11**, not week 16.
+  The build pack sized it at **680 person-days**, about **10.6 FTE for 16 weeks**. That's a first
+  pass, accurate to about ±30%:
+
+  | Area | Needed | Available today | Shortfall |
+  |---|---|---|---|
+  | Backend, AI and integrations | 256 days | 128 days | about 2× |
+  | Frontend | 272 days | 128 days | about 2× |
+
+  The shortfall holds even at the low end of the estimate (§9).
+- **Recommended (Proposed): about 10 FTE and about 22–24 weeks, with the pilot at week 12–14.**
+  - Add one backend/AI engineer and one frontend engineer from week 3. Keep the frontend
+    contractor for weeks 5–12. Make DevOps full time.
+  - Build the pilot first: brand, plan, drafts, approvals, pause, audit, caps and the publish
+    kit. The ZenStudios pilot can then start around **week 12–14**, before the Meta connector is
+    finished.
+  - The connector lands around **week 18–20**. Meta's Advanced Access (estimated weeks 9–13) is
+    then no longer what holds up the schedule.
+- **Fitting all of Governed v1 into 16 weeks would take about 12–13 FTE.** That means three more
+  backend engineers and two more frontend engineers, all hired by week 3. The team doesn't believe
+  that's realistic. With the planned team unchanged, Governed v1 finishes around **week 30–32**.
 - **The schedule depends on Meta more than on engineering.** Customers connecting their own
   accounts need Meta **Advanced Access**, which needs both App Review and Business Verification.
   Our working estimate is weeks 9–13, if we apply in week 0. The pilot does not have to wait for
@@ -39,9 +58,12 @@ external work this week.**
   from 20% to 68% depending on image volume. Break-even on fixed costs is roughly **95–160
   tenants**.
 
-**Go conditions (Proposed):** business accepts the Governed v1 scope (§4), resolves the name
-question (§2), funds one extra front-end engineer or contractor plus a full-time DevOps owner
-(§9), and approves the week-0 actions (§11).
+**Go conditions (Proposed):**
+- Business accepts the Governed v1 scope (§4) and one of the staffing and timeline options in §9.
+- The name question is resolved (§2).
+- The week-0 actions are approved (§11).
+- The engineering lead re-sizes the 30 largest backend and integration stories in week 1, before
+  anyone is hired (G-R1).
 
 ---
 
@@ -51,7 +73,7 @@ The brief sells "an autonomous marketing department". The blueprint sells "a gov
 where autonomy is earned". **Both can be true, in sequence:** autonomy is where the product is
 going, not what it does on day one.
 
-| Pitch claim | Governed v1 (week 16) | v1.1 (about week 26) | v2 |
+| Pitch claim | Governed v1 (≈ week 22–24, option B) | v1.1 (≈ 10 weeks later) | v2 |
 |---|---|---|---|
 | Creates content | ✅ Plans, drafts and variants for IG/FB, with brand checks | + LinkedIn or YouTube | + video, Indic languages |
 | Publishes posts | ✅ After human approval. Via API once Meta grants access; until then, a manual "publish kit" | ✅ Auto-publish for narrow content classes, once earned | More channels |
@@ -129,7 +151,7 @@ measures (blueprint §13), the feature is out of v1.
 
 **Out of v1:**
 
-| Moved to v1.1 (about weeks 17–26) | Moved to v2 |
+| Moved to v1.1 (the ≈ 10 weeks after v1) | Moved to v2 |
 |---|---|
 | Controlled Autopilot | Social inbox and replies |
 | Agency workspaces | Trend feeds |
@@ -144,6 +166,13 @@ Sources: `product/roadmap-critique.md` §4–6 and `ai/agent-workforce.md`.
 ---
 
 ## 5. Revised plan and gates (Proposed)
+
+> **Read with §9.** The weeks below describe the order of work at full staffing (about 12–13
+> FTE). With the recommended team of about 10, each phase after phase 2 stretches by roughly 40%.
+> The order holds: approvals and pause come before publishing, and the pilot comes before the
+> connector is finished. Gate G4 (pilot readiness) is defined in
+> `docs/03-build-pack/DEFINITION-OF-DONE.md`. **Pause must take effect within 5 seconds** (QA
+> acceptance A-11). That overrides the 60 seconds in the policy design.
 
 | Phase | Weeks | Exit gate |
 |---|---|---|
@@ -161,7 +190,7 @@ Sources: `product/roadmap-critique.md` §4–6 and `ai/agent-workforce.md`.
   for this.
 - Metering moves earlier, because AI spending starts in week 3.
 - Load "soak" tests run in weeks 9 and 13, not only in week 16.
-- The pilot fits inside the 16 weeks.
+- The pilot slice (no connector needed) is built first, so the pilot starts before the connector is finished.
 
 **Business gates (Proposed):**
 
@@ -299,9 +328,9 @@ Sources: `product/architecture.md`, `devops/*` and `frontend/frontend-architectu
 | Backend language | FastAPI, **but only if the backend engineers can ship Python**: a skills check in week 1. Otherwise use NestJS and reuse what BlueMount has (Chintu, GetIt, mate). | Gap (Q-007), decide week 1 |
 | Workflow engine | **No Temporal in v1.** A PostgreSQL state machine with an outbox, plus Celery workers. Revisit when the agreed triggers are hit. This avoids about ₹0.45–1 lakh a month and a lot of operations work. | Proposed (closes Q-006) |
 | Data | PostgreSQL with pgvector. RLS forced on every tenant table. Retrieval (RAG) stays minimal until content needs it. | Proposed |
-| Hosting | AWS Mumbai (ap-south-1): ECS Fargate, RDS, ElastiCache, S3. Hyderabad (ap-south-2) for disaster recovery only. App Runner is closed to new customers, Render and Railway have no India region, and Cloud Run Mumbai is the alternative. | Proposed |
+| Hosting | AWS Mumbai (ap-south-1): ECS Fargate, RDS, ElastiCache, S3. Hyderabad (ap-south-2) for disaster recovery only. App Runner is reported closed to new customers (to verify; the recommendation doesn't depend on it), Render and Railway have no India region, and Cloud Run Mumbai is the alternative. | Proposed |
 | Object storage | S3 in India for anything personal. Cloudflare R2 (blueprint) only for regenerable, non-personal assets, because R2 can't guarantee an India location. | Proposed |
-| Frontend | React, TypeScript, Tailwind and shadcn (Decided). TanStack Query. Server-sent events with polling fallback. Cookie sessions. Workspace in the URL, with the cache reset on every switch. Responsive web for v1, with **approvals designed for the phone first**. WCAG 2.2 AA. | Proposed |
+| Frontend | React, TypeScript, Tailwind and shadcn (Decided). TanStack Query. **Polling in v1.** Server-sent events wait until after the pilot (one of the backlog's cuts, saving 4 days). Cookie sessions. Workspace in the URL, with the cache reset on every switch. Responsive web for v1, with **approvals designed for the phone first**. WCAG 2.2 AA. | Proposed |
 | Approvals without an account | An expiring, audited link that needs no login | Proposed (v1 for SMEs) |
 | Agency tenancy | One tenant per client in v1. An ADR in v1.1 decides between a tenant per client and workspaces inside the agency's tenant. | Gap (ADR) |
 | Observability | OpenTelemetry into Grafana Cloud, plus Sentry. PII is removed before export. | Proposed |
@@ -311,13 +340,30 @@ Sources: `product/architecture.md`, `devops/*` and `frontend/frontend-architectu
 
 ## 9. Team and capacity
 
-| Seat | Blueprint | Finding | Recommendation |
-|---|---|---|---|
-| Frontend | 2 FTE | Two engineers give about 128 working days in 16 weeks. Governed v1 needs **about 264 days**: the review recalculated it from the Frontend backlog against the v1 scope line. Even if the estimate is 30% high, that's about 185 days. | **Add one front-end engineer from week 3, plus a contractor for weeks 5–12.** Otherwise the pilot slips to about week 20. |
-| Backend/AI | 2 FTE | **Not yet sized from a costed backlog** (Gap G-R1) | The engineering lead sizes it in week 1. The build pack includes a first-pass sized backend backlog. |
-| DevOps | 0.5–1 FTE | CI/CD, three environments, secrets, backups and on-call all need an owner from week 1 | **1 FTE from week 1** |
-| QA | 1 FTE | Thin for this team size, given AI evaluation work | A second QA engineer at v1.1, or a QA contractor for weeks 9–16 |
-| Additional for v1.1 | — | Connectors and billing | One more backend engineer from about week 12 if v1.1 must land by week 26 |
+**Source:** `docs/03-build-pack/BACKLOG.md` §5. It has 206 sized stories at S = 2 days, M = 4 and
+L = 8, with 4 productive days per FTE per week. It is a first pass (±30%). Architect and
+engineering-lead time is not included.
+
+| Seat | Blueprint FTE | Needed for Governed v1 | Available in 16 weeks | Verdict |
+|---|---|---|---|---|
+| Backend, AI and integrations | 2 | **256 days** (BE 94, AI 80, INT 82); 244 after cuts | 128 | **About 2× over.** Still over at −30% (179 days). |
+| Frontend | 2 | **272 days**; 240 after cuts | 128 (or 216 with +1 engineer from week 3 and the contractor) | **About 2× over.** Adding one engineer and a contractor is not enough on its own. |
+| UX | 1 | 50 | 64 | Fits. Tight at week 8. |
+| QA | 1 | 56 | 64 | Fits, with almost no slack. A QA contractor from week 9 is the buffer. |
+| DevOps | 0.5–1 | 46 | 64 at 1 FTE | Fits at **1 FTE**. On-call is not included. |
+| **All seats** | **7.5–8** | **680 days ≈ 10.6 FTE** | — | — |
+
+**Options for business (B-04):**
+
+| Option | Team | Governed v1 complete | Pilot starts | Assessment |
+|---|---|---|---|---|
+| **A. Hold 16 weeks** | ≈ 12–13 FTE: +3 backend/AI and +2 frontend from week 3, plus the contractor | Week 16 | Week 10–11 | Five hires in three weeks, onboarding during the build, and the costliest option. **Not recommended.** |
+| **B. Recommended** | **≈ 10 FTE**: +1 backend/AI and +1 frontend from week 3, the frontend contractor for weeks 5–12, DevOps at 1 FTE | **About week 22–24** | **About week 12–14** on the publish kit, with the pilot slice built first | Meta's Advanced Access (about weeks 9–13) lands before the connector is needed. Early pilot evidence survives. |
+| C. Keep the blueprint team | 7.5–8 FTE, with DevOps at 1 | About week 30–32 | About week 16–18 | Lowest cost. Evidence arrives late, and competitors have time to catch up. |
+
+**In every option, the engineering lead re-sizes the top 30 backend and integration stories in
+week 1 before any hiring commitment (G-R1).** An LLM-assisted first pass is a planning input, not a
+quote.
 
 ---
 
@@ -369,10 +415,10 @@ Sources: `product/pricing-and-unit-economics.md`, `ai/ai-cost-model.md`, `devops
 
 | # | Decision | Team proposal | Needed by |
 |---|---|---|---|
-| B-01 | Go/No-go on **Governed v1** instead of the full blueprint in 16 weeks | Go | Week 0 |
+| B-01 | Go/No-go on **Governed v1** instead of the full blueprint | Go | Week 0 |
 | B-02 | Product name (AutoPilot or BrandPilot AI). Commission a trademark and domain search. | BrandPilot AI if cleared. Drop "AutoPilot". | **Before Meta verification is filed** |
 | B-03 | Start Meta Business Verification, the Meta app, LinkedIn and Google Cloud apps, and the privacy, terms and deletion pages **now** | Yes, this week | Week 0 |
-| B-04 | Extra front-end capacity: one engineer plus a contractor | Approve | Week 0 |
+| B-04 | **Staffing and timeline**: option A (16 weeks, about 12–13 FTE), B (22–24 weeks, about 10 FTE) or C (30–32 weeks, the blueprint team). See §9. | **Option B**, after the week-1 re-size | Week 0, confirmed in week 1 |
 | B-05 | DevOps at 1 FTE from week 1 | Approve | Week 0 |
 | B-06 | Launch claim wording and the customer-facing autonomy labels | §2 and §7 | Week 2 |
 | B-07 | SME first, agencies in v1.1 | Approve, subject to interviews | Week 2 |
@@ -389,7 +435,7 @@ Sources: `product/pricing-and-unit-economics.md`, `ai/ai-cost-model.md`, `devops
 | # | Risk | Likelihood / impact | Mitigation |
 |---|---|---|---|
 | R1 | Meta verification or App Review is delayed or rejected | High / High | Apply in week 0. Run the pilot on Option A or B. Gate B5. A plan for a publish-kit-only position. |
-| R2 | Front-end capacity shortfall | High / High | Decision B-04. A cut list applied in order (`frontend/fe-work-breakdown.md` §4). |
+| R2 | Engineering capacity shortfall: backend and frontend each about 2× over | High / High | Decision B-04. Re-size in week 1. Apply cut lists in order (`03-build-pack/BACKLOG.md` §5.3). Build the pilot slice first. |
 | R3 | Image or retry costs erode margin | Medium / High | Hard caps. No uncapped AI path. A stop condition at 35% margin. |
 | R4 | Duplicate or wrong-account post | Medium / High | Job keys, reconcile before any retry, a kill-point test matrix (`qa/critical-risk-tests.md`) |
 | R5 | Data leaks between tenants | Low / Critical | Forced RLS, a 10-layer isolation suite in CI, cache reset on workspace switch |
