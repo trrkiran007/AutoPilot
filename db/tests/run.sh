@@ -8,7 +8,7 @@
 #            sh     concurrency, stderr, notification and migration tests in sh/
 #            drift  only AC-58 (schema.sql against the migrations)
 #          AC-pattern picks tests by file name: "AC-05" or "AC-5" = that AC exactly;
-#          anything else is a shell glob against the start of the file name (e.g. "AC-3*", "SEC-F1").
+#          anything else is a shell glob against the start of the file name (e.g. "AC-3*", "SEC-F1"); several globs may be joined with | (e.g. "AC-6|D5-|D7-").
 #          SEC-* files are the regression tests for the bp-security findings of PR #3 (F-1 to F-4, SEC-CAP).
 #          D5-* and D7-* files are the extra adversarial tests for the owner conditions on D-5 and D-7 (AC-65 to AC-86 are the ACs).
 # Exit:    0 every selected test passed
@@ -242,12 +242,15 @@ run_test() {       # run_test KIND FILE
 }
 
 select_tests() {   # select_tests KIND
-  local kind="$1" f base
+  local kind="$1" f base ok pat PATTERNS
+  IFS='|' read -ra PATTERNS <<< "$PATTERN"
   for f in "$HERE/$kind"/AC-* "$HERE/$kind"/SEC-* "$HERE/$kind"/D5-* "$HERE/$kind"/D7-*; do
     [ -f "$f" ] || continue
     base="$(basename "$f")"
     if [ -n "$PATTERN" ]; then
-      case "$base" in $PATTERN*) ;; *) continue ;; esac
+      ok=0
+      for pat in "${PATTERNS[@]}"; do case "$base" in $pat*) ok=1 ;; esac; done
+      [ "$ok" = 1 ] || continue
     fi
     echo "$f"
   done

@@ -63,6 +63,9 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM record_late_published(bp_test.pa(
                          'AC-76 a job-kind context in tA: a tB attempt is invisible');
 ROLLBACK;
 
+\c - postgres
+SELECT bp_test.assert_eq((SELECT count(*) FROM reconciliation_events), :recon_before::bigint, 'AC-76 no reconciliation event was written (the control was rolled back)');
+
 -- regression: the app, under its own tenant, still resolves
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
@@ -71,5 +74,4 @@ SELECT bp_test.assert_eq((SELECT state FROM resolve_unknown_publish_job(bp_test.
 
 \c - postgres
 SELECT bp_test.assert_unchanged('ac76');
-SELECT bp_test.assert_eq((SELECT count(*) FROM reconciliation_events), :recon_before::bigint, 'AC-76 no reconciliation event was written (the control was rolled back)');
 SELECT bp_test.pass('AC-76');

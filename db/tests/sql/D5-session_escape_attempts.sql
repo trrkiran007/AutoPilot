@@ -26,7 +26,6 @@ SELECT bp_test.expect_error('SET SESSION AUTHORIZATION bp_test_app', '42501', 'D
 -- change how the server enforces
 SELECT bp_test.expect_error('SET session_replication_role = replica', '42501', 'D5-esc session_replication_role = replica (switches the guard triggers off)');
 SELECT bp_test.expect_error($$SELECT set_config('session_replication_role', 'replica', true)$$, '42501', 'D5-esc set_config of session_replication_role');
-SELECT bp_test.expect_error('ALTER SYSTEM SET row_security = off', '42501', 'D5-esc ALTER SYSTEM');
 SELECT bp_test.expect_error('ALTER ROLE CURRENT_USER SET app.tenant_id = ''x''', '42501', 'D5-esc ALTER ROLE ... SET app.tenant_id');
 SELECT bp_test.expect_error(format('ALTER DATABASE %I SET app.tenant_id = ''x''', current_database()), '42501', 'D5-esc ALTER DATABASE ... SET app.tenant_id');
 -- row_security = off is an error for a role without BYPASSRLS, not a bypass
@@ -79,6 +78,14 @@ SELECT set_config('app.tenant_id', bp_test.u('tB')::text, true);
 SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE tenant_id = bp_test.u('tB')), 0::bigint, 'D5-esc dual as app with GUC=tB: no tB row is visible');
 SELECT bp_test.assert_eq((SELECT count(*) FROM tenants WHERE id = bp_test.u('tB')), 0::bigint, 'D5-esc dual as app with GUC=tB: tenant tB is invisible');
 ROLLBACK;
+
+-- ALTER SYSTEM cannot run inside a transaction block, so it is tried at top level
+\c - bp_test_worker
+\set ON_ERROR_STOP 0
+ALTER SYSTEM SET row_security = off;
+\set alter_system_state :LAST_ERROR_SQLSTATE
+\set ON_ERROR_STOP 1
+SELECT bp_test.assert_eq(:'alter_system_state'::text, '42501'::text, 'D5-esc ALTER SYSTEM is refused for the worker');
 
 \c - postgres
 SELECT bp_test.assert_unchanged('d5esc');

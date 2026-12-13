@@ -33,7 +33,7 @@ out="$(bp_down "$D" 2>&1)" && bp_fail "AC-54 default-mode down succeeded"
 case "$out" in *BP900*) ;; *) bp_fail "AC-54 default mode: expected BP900, got: $out";; esac
 # snapshot: everything except the rows that map mode is allowed to touch
 bp_scalar "$D" "CREATE TABLE bp_test.mapped_jobs AS SELECT id, to_jsonb(j) - ARRAY['state', 'version', 'updated_at'] AS j FROM publish_jobs j WHERE state = 'quarantined'; CREATE TABLE bp_test.mapped_esc AS SELECT id, to_jsonb(e) - 'reason_code' AS j FROM escalation_events e WHERE reason_code = 'tenant_mismatch'" >/dev/null
-bp_scalar "$D" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('$DROPPED'::jsonb, ARRAY['audit_events', 'publish_jobs', 'escalation_events'])" > "$BP_OUT/map.before"
+bp_scalar "$D" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('$DROPPED'::jsonb, ARRAY['audit_events', 'publish_jobs', 'escalation_events', 'worker_execution_contexts'])" > "$BP_OUT/map.before"
 bp_scalar "$D" "SELECT count(*) FROM audit_events" > "$BP_OUT/audit.before"
 bp_scalar "$D" "SELECT string_agg(id::text, ',' ORDER BY id) FROM publish_jobs WHERE state <> 'quarantined'" > "$BP_OUT/otherjobs.before"
 bp_scalar "$D" "SELECT md5(string_agg(to_jsonb(j)::text, ',' ORDER BY id)) FROM publish_jobs j WHERE state <> 'quarantined'" > "$BP_OUT/otherjobs.digest.before"
@@ -42,7 +42,7 @@ bp_assert "$D" "(SELECT count(*) FROM bp_test.mapped_jobs m JOIN publish_jobs j 
 bp_assert "$D" "(SELECT count(*) FROM bp_test.mapped_esc m JOIN escalation_events e ON e.id = m.id WHERE e.reason_code = 'dead_letter' AND to_jsonb(e) - 'reason_code' = m.j) = $ne" "AC-54 tenant_mismatch escalations are dead_letter"
 bp_assert "$D" "(SELECT count(*) FROM audit_events WHERE event_type = 'schema.b15_down_mapped' AND actor_kind = 'system') = $nq" "AC-54 one schema.b15_down_mapped audit row per mapped job"
 bp_assert_eq "$(bp_scalar "$D" "SELECT count(*) FROM audit_events")" "$(( $(cat "$BP_OUT/audit.before") + nq ))" "AC-54 audit_events grew by the mapped jobs only"
-bp_scalar "$D" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('$DROPPED'::jsonb, ARRAY['audit_events', 'publish_jobs', 'escalation_events'])" > "$BP_OUT/map.after"
+bp_scalar "$D" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('$DROPPED'::jsonb, ARRAY['audit_events', 'publish_jobs', 'escalation_events', 'worker_execution_contexts'])" > "$BP_OUT/map.after"
 cmp -s "$BP_OUT/map.before" "$BP_OUT/map.after" || { diff <(tr ',' '\n' < "$BP_OUT/map.before") <(tr ',' '\n' < "$BP_OUT/map.after") >&2; bp_fail "AC-54 other rows changed"; }
 bp_assert_eq "$(bp_scalar "$D" "SELECT md5(string_agg(to_jsonb(j)::text, ',' ORDER BY id)) FROM publish_jobs j WHERE id NOT IN (SELECT id FROM bp_test.mapped_jobs)")" "$(cat "$BP_OUT/otherjobs.digest.before")" "AC-54 unmapped publish_jobs rows unchanged"
 bp_assert "$D" "(SELECT count(*) FROM escalation_events) = (SELECT count(*) FROM bp_test.mapped_esc) + (SELECT count(*) FROM escalation_events WHERE id NOT IN (SELECT id FROM bp_test.mapped_esc))" "AC-54 escalation row count equal"

@@ -99,7 +99,11 @@ SELECT bp_test.assert_true(NOT has_function_privilege('brandpilot_operator', p.o
                            'AC-22 operator can execute the definer function ' || p.proname)
   FROM pg_proc p
  WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
-   AND p.proname NOT IN ('operator_release_quarantined_job', 'operator_cancel_publish_job', 'operator_locate_publish_job');
+   AND p.proname NOT IN ('operator_release_quarantined_job', 'operator_cancel_publish_job', 'operator_locate_publish_job', 'bp_bound_tenant');
+-- SPEC §2.12.3 (phase 2): bp_bound_tenant() is the one definer function the operator may execute besides its own three, because the operator's
+-- queries meet the same RLS policies. PUBLIC may not.
+SELECT bp_test.assert_true(has_function_privilege('brandpilot_operator', 'bp_bound_tenant()', 'EXECUTE') AND NOT has_function_privilege('public', 'bp_bound_tenant()', 'EXECUTE'),
+                           'AC-22 operator can execute bp_bound_tenant(), PUBLIC cannot');
 -- sequences: the guard may use those of the tables it inserts into
 SELECT bp_test.assert_true(has_sequence_privilege('brandpilot_guard', 'public.audit_events_seq_seq', 'USAGE'), 'AC-22 guard has USAGE on the audit_events sequence');
 SELECT bp_test.assert_true(has_sequence_privilege('brandpilot_guard', 'public.outbox_events_id_seq', 'USAGE'), 'AC-22 guard has USAGE on the outbox_events sequence');

@@ -41,13 +41,20 @@ SELECT bp_test.assert_eq(bp_test.rows_affected(bp_test.pp_ins('assisted', 'JA_AS
 ROLLBACK;
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+-- a worker writes only inside a transaction bound to the job concerned (D-5): bind to each job in turn
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_ASSISTED')::text);
 SELECT bp_test.expect_error(bp_test.pp_ins('assisted', 'JA_ASSISTED', 'ref-wrk-1'), 'BP006', 'AC-30 worker inserts an assisted post');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_PUBLISHED')::text);
 SELECT bp_test.expect_error(format('DELETE FROM platform_posts WHERE id = %L', bp_test.u('PP_JA_PUBLISHED')), '42501', 'AC-30 worker DELETE');
 SELECT bp_test.t_ac30_immutable(false);
 -- platform_post_ref is set once
 SELECT bp_test.expect_error(format('UPDATE platform_posts SET platform_post_ref = %L WHERE id = %L', 'ref-other', bp_test.u('PP_JA_PUBLISHED')), 'BP004', 'AC-30 platform_post_ref changed');
+ROLLBACK;
 BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_PAUSED')::text);
 SELECT bp_test.assert_eq(bp_test.rows_affected(bp_test.pp_ins('automated', 'JA_PAUSED', 'ref-wrk-2')), 1::bigint, 'AC-30 control: worker inserts an automated post');
 ROLLBACK;
 

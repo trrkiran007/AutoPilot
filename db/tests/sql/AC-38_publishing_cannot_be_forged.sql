@@ -6,14 +6,19 @@ SET client_min_messages = notice;
 
 -- AC-38 Publishing state cannot be forged (SPEC §3.4, E09, E10).
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_SENDING_LIVE')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L', 'published', bp_test.u('JA_SENDING_LIVE')),
                             'BP003', 'AC-38 published with a null platform_post_id');
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, platform_post_id = %L, version = version + 1 WHERE id = %L',
                                    'published', bp_test.u('PP_JA_PUBLISHED'), bp_test.u('JA_SENDING_LIVE')),
                             'BP003', 'AC-38 published with another job''s post');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_DUE')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET platform_post_id = %L WHERE id = %L', bp_test.u('PP_JA_PUBLISHED'), bp_test.u('JA_DUE')),
                             'BP004', 'AC-38 platform_post_id set without a state change');
+ROLLBACK;
 
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');

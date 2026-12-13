@@ -257,6 +257,42 @@ BEGIN
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
 
+-- wb(id): worker bind. Called by a WORKER session inside its transaction; binds the transaction to a publish job (uuid text) or a
+-- running generic job (job_ id), exactly as bind_publish_job / bind_job would. Where the job has no live lease, a fixture lease is put on it
+-- (replica role, superuser-owned) so that the worker has something to bind to. Returns the owner nonce. wb_end(id) removes that fixture
+-- lease again (call it before COMMIT when the test later looks at the lease columns).
+CREATE FUNCTION bp_test.wb(p_id text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE o text; n integer;
+BEGIN
+  IF p_id LIKE 'job\_%' THEN
+    SELECT lease_owner INTO o FROM jobs WHERE id = p_id AND state = 'running' AND lease_until > clock_timestamp();
+    IF o IS NULL THEN RAISE EXCEPTION 'wb: generic job % is not running with a live lease; claim it first', p_id; END IF;
+    SELECT count(*) INTO n FROM bind_job(p_id, o);
+  ELSE
+    SELECT lease_owner INTO o FROM publish_jobs WHERE id = p_id::uuid AND lease_until > clock_timestamp();
+    IF o IS NULL OR o !~ '^[A-Za-z0-9_-]{22,128}$' THEN   -- no live lease, or one whose owner is not a valid nonce (older fixtures): put a fixture lease on
+      PERFORM set_config('session_replication_role', 'replica', true);
+      UPDATE publish_jobs SET lease_owner = 'qa-fixture-bind-lease-nonce', lease_until = greatest(coalesce(lease_until, clock_timestamp()), clock_timestamp() + interval '10 minutes') WHERE id = p_id::uuid;
+      PERFORM set_config('session_replication_role', 'origin', true);
+      o := 'qa-fixture-bind-lease-nonce';
+    END IF;
+    SELECT count(*) INTO n FROM bind_publish_job(p_id::uuid, o);
+  END IF;
+  IF n <> 1 THEN RAISE EXCEPTION 'wb: could not bind to %', p_id; END IF;
+  RETURN o;
+END $$;
+CREATE FUNCTION bp_test.wb_end(p_id uuid) RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE n bigint;
+BEGIN
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE publish_jobs SET lease_owner = NULL, lease_until = NULL WHERE id = p_id AND lease_owner = 'qa-fixture-bind-lease-nonce';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM set_config('session_replication_role', 'origin', true);
+  RETURN n;
+END $$;
+
 CREATE FUNCTION bp_test.pass(p_ac text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN

@@ -15,18 +15,17 @@ SELECT bp_test.assert_true(state = 'failed_retryable' AND next_attempt_at > now(
   FROM publish_jobs WHERE id = bp_test.u('JA_RETRY_DUE');
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_RETRY_DUE')::text);
 SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET next_attempt_at = NULL WHERE id = %L', bp_test.u('JA_RETRY_DUE')), 'BP003',
   'SEC-R2-3 worker clears next_attempt_at', 'transition_guard_failed: next_attempt_at', bp_test.u('JA_RETRY_DUE'));
 SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET next_attempt_at = now() WHERE id = %L', bp_test.u('JA_RETRY_DUE')), 'BP003',
   'SEC-R2-3 worker sets next_attempt_at to now()', 'transition_guard_failed: next_attempt_at', bp_test.u('JA_RETRY_DUE'));
 SELECT bp_test.expect_error_clean(format($q$UPDATE publish_jobs SET next_attempt_at = next_attempt_at - interval '1 second' WHERE id = %L$q$, bp_test.u('JA_RETRY_DUE')), 'BP003',
   'SEC-R2-3 worker moves it one second earlier', 'transition_guard_failed: next_attempt_at', bp_test.u('JA_RETRY_DUE'));
--- the bypass as two statements in one transaction: the first must already fail, so the second never gets a cleared value
-BEGIN;
+-- the bypass as two statements in one transaction: the first must already fail, so the second never gets a cleared value (the whole block is one bound transaction)
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET next_attempt_at = NULL WHERE id = %L', bp_test.u('JA_RETRY_DUE')), 'BP003', 'SEC-R2-3 bypass step 1');
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L', 'queued', bp_test.u('JA_RETRY_DUE')), 'BP003', 'SEC-R2-3 bypass step 2 (E06)', 'transition_guard_failed: E06');
-ROLLBACK;
 -- a state change that clears it at the same time is no way round either
 SELECT bp_test.expect_rejected_clean(format('UPDATE publish_jobs SET state = %L, version = version + 1, next_attempt_at = NULL WHERE id = %L', 'queued', bp_test.u('JA_RETRY_DUE')),
   ARRAY['BP003'], 'SEC-R2-3 E06 clearing next_attempt_at in the same statement', bp_test.u('JA_RETRY_DUE'));
@@ -35,6 +34,7 @@ SELECT bp_test.assert_eq(bp_test.rows_affected(format($q$UPDATE publish_jobs SET
   1::bigint, 'SEC-R2-3 moving next_attempt_at later succeeds');
 SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L', 'queued', bp_test.u('JA_RETRY_DUE')), 'BP003',
   'SEC-R2-3 E06 still waits', 'transition_guard_failed: E06', bp_test.u('JA_RETRY_DUE'));
+ROLLBACK;
 
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');

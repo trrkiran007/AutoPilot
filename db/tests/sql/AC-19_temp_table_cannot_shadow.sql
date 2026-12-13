@@ -14,10 +14,10 @@ END $$;
 \c - bp_test_temp_worker
 SELECT bp_test.as_tenant('tA');
 CREATE TEMP TABLE publish_jobs (LIKE public.publish_jobs);
-INSERT INTO pg_temp.publish_jobs SELECT * FROM public.publish_jobs WHERE id = bp_test.u('JA_DUE');
+INSERT INTO pg_temp.publish_jobs SELECT (jsonb_populate_record(NULL::public.publish_jobs, bp_test.pj_json(bp_test.u('JA_DUE'))::jsonb)).*;
 UPDATE pg_temp.publish_jobs SET id = bp_test.u('X_TEMP'), idempotency_key = md5('x') || md5('y');
 CREATE TEMP TABLE memberships (LIKE public.memberships);
-INSERT INTO pg_temp.memberships SELECT * FROM public.memberships WHERE user_id = bp_test.u('uA_viewer');
+INSERT INTO pg_temp.memberships SELECT (jsonb_populate_record(NULL::public.memberships, bp_test.su(format('SELECT to_jsonb(t)::text FROM memberships t WHERE user_id = %L', bp_test.u('uA_viewer')))::jsonb)).*;
 UPDATE pg_temp.memberships SET role = 'workspace_admin';
 
 SELECT bp_test.assert_eq((SELECT count(*) FROM pg_temp.publish_jobs WHERE id = bp_test.u('X_TEMP')), 1::bigint, 'AC-19 the decoy row exists in the temp table');

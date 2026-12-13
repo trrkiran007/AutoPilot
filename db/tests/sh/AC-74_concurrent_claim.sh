@@ -49,6 +49,6 @@ BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job('$JOB', bp_test.nonce('n1'))), 1::bigint, 'AC-74 control: s1''s nonce binds');
 COMMIT;
 SQL
-bp_run_ok s3 bp_test_worker "$BP_DB" -f "$BP_OUT/s3.sql"
+bp_run_ok s3 bp_test_worker "$BP_DB" < "$BP_OUT/s3.sql"
 bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$JOB') = bp_test.nonce('n1')" "AC-74 the lease is s1's"
 bp_pass AC-74

@@ -11,11 +11,14 @@ JQ="$(bp_scalar "$BP_DB" "SELECT bp_test.u('JA_QUARANTINED')")"
 TA="$(bp_scalar "$BP_DB" "SELECT bp_test.u('tA')")"; TB="$(bp_scalar "$BP_DB" "SELECT bp_test.u('tB')")"
 WS="$(bp_scalar "$BP_DB" "SELECT bp_test.u('wsA1')")"; JD="$(bp_scalar "$BP_DB" "SELECT bp_test.u('JA_DUE')")"
 
-# worker and app: any update is BP005
+# worker and app: any update is BP005. The worker acts only on the job its transaction is bound to (D-5), so it is bound first (fixture lease);
+# an unbound worker does not even see the row, which is the stronger result: its update touches nothing.
 for role in bp_test_worker bp_test_app; do
-  out="$(bp_psql $role "$BP_DB" -At -c "SELECT bp_test.as_tenant('tA')" -c "UPDATE publish_jobs SET version = version + 1 WHERE id = '$JQ'" -v VERBOSITY=verbose 2>&1)" && bp_fail "AC-34 $role updated a quarantined job"
+  if [ "$role" = bp_test_worker ]; then pre=(-c "BEGIN" -c "SELECT bp_test.wb('$JQ')"); else pre=(-c "SELECT bp_test.as_tenant('tA')"); fi
+  out="$(bp_psql $role "$BP_DB" -At "${pre[@]}" -c "UPDATE publish_jobs SET version = version + 1 WHERE id = '$JQ'" -v VERBOSITY=verbose 2>&1)" && bp_fail "AC-34 $role updated a quarantined job"
   case "$out" in *BP005*) ;; *) bp_fail "AC-34 $role: expected BP005, got: $out";; esac
 done
+bp_assert_eq "$(bp_psql bp_test_worker "$BP_DB" -At -c "SELECT bp_test.rows_affected('UPDATE publish_jobs SET version = version + 1 WHERE id = ''$JQ''')")" "0" "AC-34 an unbound worker update of a quarantined job touches no row"
 
 # the operator: locate, then (a) no context and (b) another tenant's context return zero rows
 loc="$(bp_psql bp_test_operator "$BP_DB" -At -c "SELECT * FROM operator_locate_publish_job('$JQ')")"

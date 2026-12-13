@@ -33,10 +33,9 @@ SELECT bp_test.assert_true(a.occurred_at >= att.call_deadline_at + interval '60 
 
 -- the send: claim, E01 with attempt_count 2, attempt 2, COMMIT
 \c - bp_test_worker
-SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_UNKNOWN'), bp_test.nonce('n1'), 60)), 1::bigint, 'AC-41 claim');
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_UNKNOWN')), 1::bigint, 'AC-41 E01');
+SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_UNKNOWN'), 130, bp_test.nonce('n1')), 1::bigint, 'AC-41 claim and E01');
 SELECT bp_test.assert_eq(bp_test.attempt_insert(bp_test.u('JA_UNKNOWN'), 120), 1::bigint, 'AC-41 attempt 2');
 COMMIT;
 \c - postgres

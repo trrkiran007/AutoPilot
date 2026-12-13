@@ -24,7 +24,7 @@ CREATE FUNCTION bp_test.state_job(p_state text) RETURNS uuid LANGUAGE sql IMMUTA
     WHEN 'quarantined' THEN 'JA_QUARANTINED' END)
 $$;
 
-CREATE FUNCTION bp_test.t_ac31_pairs(p_label text) RETURNS integer LANGUAGE plpgsql AS $f$
+CREATE FUNCTION bp_test.t_ac31_pairs(p_label text, p_from text DEFAULT NULL) RETURNS integer LANGUAGE plpgsql AS $f$
 DECLARE
   v_states text[] := ARRAY['queued', 'paused', 'held', 'rate_limited', 'needs_reauth', 'sending', 'reconciling',
                            'published', 'failed_retryable', 'failed_terminal', 'unknown_needs_review',
@@ -36,6 +36,7 @@ BEGIN
   FOREACH s IN ARRAY v_states LOOP
     FOREACH t IN ARRAY v_states LOOP
       CONTINUE WHEN s = t;
+      CONTINUE WHEN p_from IS NOT NULL AND s <> p_from;
       CONTINUE WHEN EXISTS (SELECT 1 FROM bp_test.edges e WHERE e.from_state = s AND e.to_state = t);
       n := n + 1;
       PERFORM bp_test.expect_error(
@@ -77,19 +78,89 @@ BEGIN
 END $f$;
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
-SELECT bp_test.t_ac31_pairs('worker') AS pairs_worker \gset
-\echo AC-31: forbidden pairs covered as worker = :pairs_worker (expected 14*13 - 44 = 138)
-SELECT bp_test.assert_eq(:pairs_worker, 138, 'AC-31 worker: every forbidden pair was covered');
+-- D-5: a worker changes only the job its transaction is bound to, so each from-state is tried in its own transaction, bound to that state's job
 BEGIN;
+SELECT bp_test.wb(bp_test.state_job('queued')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'queued'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'queued'))::integer, 'AC-31 worker: every forbidden pair out of queued was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('paused')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'paused'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'paused'))::integer, 'AC-31 worker: every forbidden pair out of paused was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('held')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'held'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'held'))::integer, 'AC-31 worker: every forbidden pair out of held was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('rate_limited')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'rate_limited'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'rate_limited'))::integer, 'AC-31 worker: every forbidden pair out of rate_limited was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('needs_reauth')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'needs_reauth'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'needs_reauth'))::integer, 'AC-31 worker: every forbidden pair out of needs_reauth was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('sending')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'sending'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'sending'))::integer, 'AC-31 worker: every forbidden pair out of sending was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('reconciling')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'reconciling'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'reconciling'))::integer, 'AC-31 worker: every forbidden pair out of reconciling was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('published')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'published'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'published'))::integer, 'AC-31 worker: every forbidden pair out of published was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('failed_retryable')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'failed_retryable'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'failed_retryable'))::integer, 'AC-31 worker: every forbidden pair out of failed_retryable was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('failed_terminal')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'failed_terminal'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'failed_terminal'))::integer, 'AC-31 worker: every forbidden pair out of failed_terminal was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('unknown_needs_review')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'unknown_needs_review'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'unknown_needs_review'))::integer, 'AC-31 worker: every forbidden pair out of unknown_needs_review was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('assisted_pending')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'assisted_pending'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'assisted_pending'))::integer, 'AC-31 worker: every forbidden pair out of assisted_pending was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('cancelled')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'cancelled'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'cancelled'))::integer, 'AC-31 worker: every forbidden pair out of cancelled was covered');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.state_job('quarantined')::text);
+SELECT bp_test.assert_eq(bp_test.t_ac31_pairs('worker', 'quarantined'), (13 - (SELECT count(*) FROM bp_test.edges WHERE from_state = 'quarantined'))::integer, 'AC-31 worker: every forbidden pair out of quarantined was covered');
+ROLLBACK;
+-- the 14 blocks above cover 14 * 13 - 44 = 138 pairs (the edge table has 44 rows, asserted at the top)
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_DUE')::text);
 SELECT bp_test.t_ac31_inserts('w');
 ROLLBACK;
 -- same-state updates: open states are fine, terminal states are not
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_DUE')::text);
 SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET version = version WHERE id = %L', bp_test.u('JA_DUE'))), 1::bigint, 'AC-31 same-state update of an open job is allowed');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_PUBLISHED')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET version = version WHERE id = %L', bp_test.u('JA_PUBLISHED')), 'BP002', 'AC-31 same-state update of a published job');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_CANCELLED')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET version = version WHERE id = %L', bp_test.u('JA_CANCELLED')), 'BP002', 'AC-31 same-state update of a cancelled job');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_FT_PLAIN')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET version = version WHERE id = %L', bp_test.u('JA_FT_PLAIN')), 'BP002', 'AC-31 same-state update of a failed_terminal job');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_QUARANTINED')::text);
 SELECT bp_test.expect_error(format('UPDATE publish_jobs SET version = version WHERE id = %L', bp_test.u('JA_QUARANTINED')), 'BP005', 'AC-31 same-state update of a quarantined job');
+ROLLBACK;
 
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');

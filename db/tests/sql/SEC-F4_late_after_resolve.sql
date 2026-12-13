@@ -17,13 +17,18 @@ SELECT bp_test.as_tenant('tA');
 SELECT bp_test.assert_eq((SELECT state FROM resolve_unknown_publish_job(bp_test.u('JA_UNKNOWN'), 1, bp_test.u('uA_approver'), 'published', 'https://www.instagram.com/p/SYNTHETICF4/', 'seen on the page')),
                          'published', 'SEC-F4 resolved as published');
 
-\c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+\c - postgres
 SELECT count(*) AS posts_before FROM platform_posts WHERE publish_job_id = bp_test.u('JA_UNKNOWN') \gset
 SELECT bp_test.assert_eq(:posts_before::bigint, 1::bigint, 'SEC-F4 the resolution made one post');
+
+\c - bp_test_worker
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_UNKNOWN')::text);
 SELECT bp_test.assert_eq(
   (SELECT outcome FROM record_late_published(bp_test.pa('JA_UNKNOWN', 1), 'ref-X', 'https://www.instagram.com/p/SYNTHETICF4/')),
   'already_recorded', 'SEC-F4 the late Published for the resolved post is already_recorded');
+SELECT bp_test.wb_end(bp_test.u('JA_UNKNOWN'));
+COMMIT;
 
 \c - postgres
 SELECT bp_test.assert_eq((SELECT count(*) FROM platform_posts WHERE publish_job_id = bp_test.u('JA_UNKNOWN')), 1::bigint, 'SEC-F4 still exactly one post');
@@ -35,9 +40,12 @@ SELECT bp_test.assert_true(state = 'published' AND platform_post_id = (SELECT id
 
 -- The same reference again is still already_recorded; the reference is set once, so a different one is a real duplicate.
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_UNKNOWN')::text);
 SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('JA_UNKNOWN', 1), 'ref-X', NULL)), 'already_recorded', 'SEC-F4 the same ref again');
 SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('JA_UNKNOWN', 1), 'ref-Y', NULL)), 'duplicate_post', 'SEC-F4 a different ref after the ref was set is a duplicate');
+SELECT bp_test.wb_end(bp_test.u('JA_UNKNOWN'));
+COMMIT;
 \c - postgres
 SELECT bp_test.assert_eq((SELECT platform_post_ref FROM platform_posts WHERE publish_job_id = bp_test.u('JA_UNKNOWN')), 'ref-X', 'SEC-F4 the reference was set once and not overwritten');
 SELECT bp_test.assert_eq((SELECT count(*) FROM audit_events WHERE entity_id = bp_test.u('JA_UNKNOWN') AND event_type = 'publish_job.duplicate_post_detected'), :dup_before::bigint + 1, 'SEC-F4 the genuine duplicate is audited');
@@ -51,9 +59,12 @@ SELECT bp_test.assert_true(payload ->> 'publish_job_id' = bp_test.u('JA_UNKNOWN'
 -- AC-62, second guard path: record_late_published (a genuinely new post) writes exactly one platform_post.recorded outbox row,
 -- for the right tenant, workspace and post. (Review round 2: the first version only covered the resolve path.)
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_LATE_QUEUED')::text);
 SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('JA_LATE_QUEUED', 1), 'ref-late-ob', 'https://www.instagram.com/p/SYNTHETICOB/')),
                          'published', 'SEC-F4 late Published on a queued job records a new post');
+SELECT bp_test.wb_end(bp_test.u('JA_LATE_QUEUED'));
+COMMIT;
 \c - postgres
 SELECT bp_test.assert_eq((SELECT count(*) FROM outbox_events WHERE event_type = 'platform_post.recorded'
                            AND aggregate_id = (SELECT id FROM platform_posts WHERE publish_job_id = bp_test.u('JA_LATE_QUEUED'))), 1::bigint,

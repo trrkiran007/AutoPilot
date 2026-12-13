@@ -47,7 +47,7 @@ SELECT bp_test.assert_eq(bp_test.e04(bp_test.u('JA_DUE')), 1::bigint, 'AC-67 v$i
 ROLLBACK TO b;
 ROLLBACK;
 SQL
-  bp_run_ok "v$i" bp_test_worker "$BP_DB" -f "$BP_OUT/v$i.sql"
+  bp_run_ok "v$i" bp_test_worker "$BP_DB" < "$BP_OUT/v$i.sql"
   grep -q "BP_SECURITY_ALERT worker_context_violation" "$BP_OUT/v$i.err" || { cat "$BP_OUT/v$i.err" >&2; bp_fail "AC-67 variant $i: no BP_SECURITY_ALERT worker_context_violation warning on stderr"; }
 done
 # the harmless settings, from the start: the bound tenant and the empty string
@@ -64,6 +64,6 @@ SELECT set_config('app.tenant_id', '', false);
 SELECT bp_test.assert_eq(bp_test.e04(bp_test.u('JA_DUE')), 1::bigint, 'AC-67 harmless: GUC empty');
 ROLLBACK;
 SQL
-bp_run_ok harmless bp_test_worker "$BP_DB" -f "$BP_OUT/harmless.sql"
+bp_run_ok harmless bp_test_worker "$BP_DB" < "$BP_OUT/harmless.sql"
 bp_assert "$BP_DB" "(SELECT state = 'queued' AND lease_owner IS NULL FROM publish_jobs WHERE id = bp_test.u('JA_DUE'))" "AC-67 JA_DUE was never changed (every run rolled back)"
 bp_pass AC-67

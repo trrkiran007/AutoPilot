@@ -21,17 +21,49 @@ SELECT bp_test.as_tenant('tA');
 SELECT bp_test.expect_error(format('SELECT * FROM record_late_published(%L, %L, NULL)', bp_test.pa('JA_UNKNOWN', 1), 'ref-X'), '42501', 'AC-50 app cannot call');
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+-- D-5: record_late_published works on the attempt of the job the transaction is bound to: one transaction per job
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_LATE_QUEUED')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_LATE_QUEUED', 'ref-lq'), 'published', 'AC-50 JA_LATE_QUEUED');
+SELECT bp_test.wb_end(bp_test.u('JA_LATE_QUEUED'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_UNKNOWN')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_UNKNOWN', 'ref-un'), 'published', 'AC-50 JA_UNKNOWN');
+SELECT bp_test.wb_end(bp_test.u('JA_UNKNOWN'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_FT_PLAIN')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_FT_PLAIN', 'ref-ft'), 'published', 'AC-50 JA_FT_PLAIN');
+SELECT bp_test.wb_end(bp_test.u('JA_FT_PLAIN'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_RECONCILING')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_RECONCILING', 'ref-rc'), 'published', 'AC-50 JA_RECONCILING');
+SELECT bp_test.wb_end(bp_test.u('JA_RECONCILING'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_QUARANTINED')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_QUARANTINED', 'ref-qr'), 'recorded_state_kept', 'AC-50 JA_QUARANTINED');
+SELECT bp_test.wb_end(bp_test.u('JA_QUARANTINED'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_FT_MISMATCH')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_FT_MISMATCH', 'ref-fm'), 'recorded_state_kept', 'AC-50 JA_FT_MISMATCH');
+SELECT bp_test.wb_end(bp_test.u('JA_FT_MISMATCH'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_CANCELLED_AFTER_SEND')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_CANCELLED_AFTER_SEND', 'ref-ca'), 'recorded_state_kept', 'AC-50 JA_CANCELLED_AFTER_SEND');
+SELECT bp_test.wb_end(bp_test.u('JA_CANCELLED_AFTER_SEND'));
+COMMIT;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_PUBLISHED')::text);
 SELECT bp_test.assert_eq(bp_test.late('JA_PUBLISHED', 'ref-published-1'), 'already_recorded', 'AC-50 same ref again');
 SELECT bp_test.assert_eq(bp_test.late('JA_PUBLISHED', 'ref-different'), 'duplicate_post', 'AC-50 different ref');
 SELECT bp_test.assert_eq((SELECT count(*) FROM record_late_published(bp_test.pa('JB_UNKNOWN', 1), 'ref-b', NULL)), 0::bigint, 'AC-50 another tenant''s attempt');
+SELECT bp_test.wb_end(bp_test.u('JA_PUBLISHED'));
+COMMIT;
 
 \c - postgres
 SELECT bp_test.assert_true(j.state = 'published' AND j.platform_post_id IS NOT NULL AND a.status = 'published', 'AC-50 ' || n || ' is published with a post and a published attempt')

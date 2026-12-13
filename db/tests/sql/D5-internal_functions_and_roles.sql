@@ -78,8 +78,8 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_D
 SELECT bp_test.assert_eq((SELECT kind || ':' || publish_job_id || ':' || tenant_id || ':' || workspace_id || ':' || owner_nonce FROM bp_worker_context()),
                          'publish_job:' || bp_test.u('JA_DUE') || ':' || bp_test.u('tA') || ':' || bp_test.u('wsA1') || ':' || bp_test.nonce('n1'), 'D5-fn bp_worker_context() describes this transaction');
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 1::bigint, 'D5-fn exactly one row');
-COMMIT;
-SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 0::bigint, 'D5-fn after COMMIT: zero rows again');
+ROLLBACK;
+SELECT bp_test.assert_eq((SELECT count(*) FROM bp_worker_context()), 0::bigint, 'D5-fn after ROLLBACK: zero rows again');
 
 \c - postgres
 SELECT bp_test.assert_unchanged('d5fn');

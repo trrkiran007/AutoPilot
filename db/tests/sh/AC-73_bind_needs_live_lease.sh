@@ -49,6 +49,6 @@ SELECT bp_test.assert_eq(bp_test.pj_json(bp_test.u('JA_DUE')), :'d1', 'AC-73 JA_
 SELECT bp_test.assert_eq(bp_test.pj_json(bp_test.u('JA_FUTURE')), :'d2', 'AC-73 JA_FUTURE unchanged');
 SELECT bp_test.assert_eq(bp_test.pj_json(bp_test.u('JB_DUE')), :'d3', 'AC-73 JB_DUE unchanged');
 SQL
-bp_run_ok s bp_test_worker "$BP_DB" -f "$BP_OUT/s.sql"
+bp_run_ok s bp_test_worker "$BP_DB" < "$BP_OUT/s.sql"
 [ ! -s "$BP_OUT/s.err" ] || { cat "$BP_OUT/s.err" >&2; bp_fail "AC-73 stderr is not empty: a refused bind must send no message"; }
 bp_pass AC-73

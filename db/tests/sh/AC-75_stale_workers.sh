@@ -58,7 +58,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job('$D1', bp_test.
 SELECT bp_test.assert_true(bp_bound_tenant() IS NULL, 'AC-75a stale re-claim: unbound');
 COMMIT;
 SQL
-  bp_run_ok "stale" bp_test_worker "$BP_DB" -f "$BP_OUT/stale.sql"
+  bp_run_ok "stale" bp_test_worker "$BP_DB" < "$BP_OUT/stale.sql"
 done
 bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$D1') = bp_test.nonce('n2')" "AC-75a the job keeps lease_owner = n2"
 bp_su "$BP_DB" -At -c "SELECT bp_test.pj_json('$D1')" > "$BP_OUT/job.after"

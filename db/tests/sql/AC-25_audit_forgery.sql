@@ -62,12 +62,15 @@ SELECT bp_test.t_ac25_reserved('user', bp_test.u('uA_editor'));
 SELECT bp_test.expect_error(bp_test.audit_ins('system', NULL, 'test.synthetic', 'tB'), '42501', 'AC-25 insert for another tenant violates RLS');
 
 \c - bp_test_worker
+BEGIN;
 SELECT bp_test.as_tenant('tA');
+SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n25'), 60)), 1::bigint, 'AC-25 the worker is bound to tA (D-5: a worker writes only inside a claim)');
 SELECT bp_test.expect_error(bp_test.audit_ins('user', bp_test.u('uA_editor'), 'test.synthetic'), 'BP006', 'AC-25 worker writes actor_kind user');
 SELECT bp_test.expect_error(bp_test.audit_ins('external', NULL, 'test.synthetic'), 'BP006', 'AC-25 worker writes actor_kind external');
 SELECT bp_test.t_ac25_reserved('system', NULL);
 SELECT bp_test.assert_eq(bp_test.rows_affected(bp_test.audit_ins('agent', NULL, 'test.synthetic')), 1::bigint, 'AC-25 worker may write agent');
 SELECT bp_test.assert_eq(bp_test.rows_affected(bp_test.audit_ins('system', NULL, 'test.synthetic')), 1::bigint, 'AC-25 worker may write system');
+COMMIT;
 
 \c - brandpilot_migrator
 SELECT bp_test.as_tenant('tA');

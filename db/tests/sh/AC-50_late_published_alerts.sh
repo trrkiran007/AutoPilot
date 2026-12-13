@@ -10,8 +10,10 @@ BP_TEST_NAME="$(basename "$0")"
 run() {  # JOBNAME REF OUTFILE
   local att; att="$(bp_scalar "$BP_DB" "SELECT id FROM publish_attempts WHERE publish_job_id = bp_test.u('$1') ORDER BY attempt_no DESC LIMIT 1")"
   docker exec -i "$BP_CONTAINER" psql -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -U bp_test_worker -d "$BP_DB" > "$3.out" 2> "$3.err" <<SQL || bp_fail "AC-50 call failed for $1: $(cat "$3.err")"
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('$1')::text);
 SELECT outcome FROM record_late_published('$att', '$2', 'https://example.invalid/p/$2');
+COMMIT;
 SQL
 }
 run JA_FT_MISMATCH ref-m1 "$BP_OUT/mismatch"

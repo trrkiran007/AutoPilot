@@ -34,12 +34,12 @@ bp_wait_true "$BP_DB" "$(bp_advisory_granted $HELD) AND $(bp_advisory_waiting $G
 # wait for the lease to expire for real (by the server's clock), while s1 is still bound
 bp_wait_true "$BP_DB" "(SELECT lease_until < clock_timestamp() FROM publish_jobs WHERE id = '$JOB')" "the 30 s lease to expire" 60
 bp_assert "$BP_DB" "$(bp_advisory_waiting $GATE)" "AC-74 s1 is still bound after the lease expired"
-bp_run_ok s2a bp_test_worker "$BP_DB" -At -f "$BP_OUT/s2.sql"
+bp_run_ok s2a bp_test_worker "$BP_DB" -At < "$BP_OUT/s2.sql"
 bp_assert "$BP_DB" "(SELECT rows_returned = 0 AND sqlstate = '00000' AND extract(epoch FROM t_end - t_start) < 1 FROM bp_test.race_results WHERE test_id = 'ac74b' AND session = 's2')" "AC-74 s2 got zero rows within 1 s, without waiting"
 bp_gate_open "$BP_DB" $GATE
 bp_wait_all 30
 # after s1 rolled back, s2's claim returns one row
 sed -i.bak "s/'ac74b', 's2'/'ac74b', 's2again'/" "$BP_OUT/s2.sql"
-bp_run_ok s2b bp_test_worker "$BP_DB" -At -f "$BP_OUT/s2.sql"
+bp_run_ok s2b bp_test_worker "$BP_DB" -At < "$BP_OUT/s2.sql"
 bp_assert "$BP_DB" "(SELECT rows_returned = 1 FROM bp_test.race_results WHERE test_id = 'ac74b' AND session = 's2again')" "AC-74 after s1 rolled back, s2's claim returns one row"
 bp_pass AC-74

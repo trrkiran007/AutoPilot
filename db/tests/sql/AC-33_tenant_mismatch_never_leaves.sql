@@ -20,8 +20,11 @@ BEGIN
 END $f$;
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+-- D-5: the worker acts on the job its transaction is bound to; an unbound worker does not even see the row
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_FT_MISMATCH')::text);
 SELECT bp_test.t_ac33_updates();
+ROLLBACK;
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.t_ac33_updates();
@@ -30,9 +33,12 @@ SELECT bp_test.as_tenant('tA');
 SELECT bp_test.t_ac33_updates();
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_FT_MISMATCH')::text);
 SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('JA_FT_MISMATCH', 1), 'ref-1', 'https://example.invalid/p/1')),
                          'recorded_state_kept', 'AC-33 record_late_published keeps the state');
+SELECT bp_test.wb_end(bp_test.u('JA_FT_MISMATCH'));
+COMMIT;
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.expect_error(format('SELECT * FROM resolve_unknown_publish_job(%L, 1, %L, %L, NULL, %L)', bp_test.u('JA_FT_MISMATCH'), bp_test.u('uA_admin'), 'not_published', 'checked the page'), 'BP409', 'AC-33 resolve not_published');
@@ -40,7 +46,11 @@ SELECT bp_test.expect_error(format('SELECT * FROM resolve_unknown_publish_job(%L
 SELECT bp_test.expect_error(format('SELECT * FROM cancel_unknown_publish_job(%L, 1, %L, %L)', bp_test.u('JA_FT_MISMATCH'), bp_test.u('uA_admin'), 'reason'), 'BP409', 'AC-33 cancel_unknown');
 \c - bp_test_operator
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.expect_error(format('SELECT * FROM operator_release_quarantined_job(%L, %L, %L)', bp_test.u('JA_FT_MISMATCH'), 'oncall-7', 'try'), 'BP409', 'AC-33 operator release');
+-- D-6 (owner, 2026-12-14, edge E23): the operator release IS the one way out of a held failed_terminal job. It is no longer refused; it is
+-- tried here inside a transaction that is rolled back, so that "never leaves" is still shown for every other path. (AC-87 covers E23 itself.)
+BEGIN;
+SELECT bp_test.assert_eq((SELECT count(*) FROM operator_release_quarantined_job(bp_test.u('JA_FT_MISMATCH'), 'oncall-7', 'try')), 1::bigint, 'AC-33 operator release is the exit (E23)');
+ROLLBACK;
 SELECT bp_test.expect_error(format('SELECT * FROM operator_cancel_publish_job(%L, %L, %L)', bp_test.u('JA_FT_MISMATCH'), 'oncall-7', 'try'), 'BP409', 'AC-33 operator cancel');
 
 \c - postgres

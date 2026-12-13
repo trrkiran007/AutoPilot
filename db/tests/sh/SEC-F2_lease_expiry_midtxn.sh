@@ -16,12 +16,10 @@ bp_psql bp_test_worker "$BP_DB" -c "SELECT bp_test.as_tenant('tA')" -c "SELECT c
 
 # control: inside the lease, in one transaction, E01 with its intent row is accepted. (A fresh copy of the database.)
 bp_newdb ctl bp_template; CTL="$BP_LAST_DB"
-bp_psql bp_test_worker "$CTL" -c "SELECT bp_test.as_tenant('tA')" -c "SELECT count(*) FROM claim_publish_job('$JOB', '$N1', 60)" >/dev/null
-bp_su_replica "$CTL" "UPDATE publish_jobs SET lease_until = now() + interval '30 seconds' WHERE id = '$JOB'"
 bp_psql bp_test_worker "$CTL" >/dev/null <<SQL || bp_fail "SEC-F2 control: E01 inside a live lease was refused"
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.assert_eq(bp_test.e01('$JOB'), 1::bigint, 'control E01');
+SELECT bp_test.assert_eq(bp_test.e01('$JOB', 130, '$N1'), 1::bigint, 'control claim and E01');
 SELECT bp_test.attempt_insert('$JOB', 120);
 COMMIT;
 SQL
@@ -31,8 +29,8 @@ bp_assert "$CTL" "(SELECT state = 'sending' FROM publish_jobs WHERE id = '$JOB')
 bp_su_replica "$BP_DB" "UPDATE publish_jobs SET lease_until = now() + interval '5 seconds' WHERE id = '$JOB'"
 out="$(bp_psql bp_test_worker "$BP_DB" -v VERBOSITY=verbose 2>&1 <<SQL
 BEGIN;
-SELECT bp_test.as_tenant('tA');
-SELECT count(*) FROM publish_jobs WHERE id = '$JOB' AND lease_until > now();
+SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job('$JOB', '$N1')), 1::bigint, 'the lease holder binds inside its lease');
+SELECT bp_test.assert_eq((SELECT count(*) FROM publish_jobs WHERE id = '$JOB' AND lease_until > now()), 1::bigint, 'the lease is live at the start of the transaction');
 SELECT pg_sleep(6.5);
 SELECT bp_test.assert_true((SELECT lease_until < clock_timestamp() FROM publish_jobs WHERE id = '$JOB'), 'the lease has expired by the clock');
 SELECT bp_test.assert_true((SELECT lease_until > now() FROM publish_jobs WHERE id = '$JOB'), 'but not by the transaction start time now()');
@@ -45,10 +43,11 @@ bp_assert "$BP_DB" "(SELECT state = 'queued' AND attempt_count = 0 AND lease_own
 bp_assert "$BP_DB" "(SELECT count(*) FROM publish_attempts WHERE publish_job_id = '$JOB') = 0" "SEC-F2 no attempt row was written"
 
 # and without the helper's catch: a plain UPDATE then a commit must fail at the UPDATE, so the job never reaches sending
+bp_su_replica "$BP_DB" "UPDATE publish_jobs SET lease_until = now() + interval '5 seconds' WHERE id = '$JOB'"
 if bp_psql bp_test_worker "$BP_DB" -v VERBOSITY=verbose >"$BP_OUT/plain.out" 2>&1 <<SQL
 BEGIN;
-SELECT bp_test.as_tenant('tA');
-SELECT pg_sleep(0.1);
+SELECT * FROM bind_publish_job('$JOB', '$N1');
+SELECT pg_sleep(6.5);
 UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JOB';
 SELECT bp_test.attempt_insert('$JOB', 120);
 COMMIT;

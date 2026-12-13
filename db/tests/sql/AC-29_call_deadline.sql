@@ -28,10 +28,9 @@ SELECT bp_test.assert_eq((SELECT a.attnum = max_n FROM pg_attribute a, (SELECT m
 
 -- first send: JA_DUE, with every bad and good deadline
 \c - bp_test_worker
-SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60);
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE')), 1::bigint, 'AC-29 E01 on JA_DUE');
+SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE'), 130, bp_test.nonce('n1')), 1::bigint, 'AC-29 claim and E01 on JA_DUE');
 SELECT bp_test.expect_error(format('SELECT bp_test.attempt_insert(%L, 901)', bp_test.u('JA_DUE')), '23514', 'AC-29 deadline = started_at + 901 s');
 SELECT bp_test.expect_error(format('SELECT bp_test.attempt_insert(%L, 0)', bp_test.u('JA_DUE')), '23514', 'AC-29 deadline = started_at');
 SELECT bp_test.expect_error(format('SELECT bp_test.attempt_insert(%L, -5)', bp_test.u('JA_DUE')), '23514', 'AC-29 deadline before started_at');
@@ -41,10 +40,9 @@ COMMIT;
 
 -- a second job, the other accepted value
 \c - bp_test_worker
-SELECT count(*) FROM claim_publish_job(bp_test.u('JA_EXPIRED_LEASE'), bp_test.nonce('n2'), 60);
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_EXPIRED_LEASE')), 1::bigint, 'AC-29 E01 on JA_EXPIRED_LEASE');
+SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_EXPIRED_LEASE'), 130, bp_test.nonce('n2')), 1::bigint, 'AC-29 claim and E01 on JA_EXPIRED_LEASE');
 SELECT bp_test.assert_eq(bp_test.attempt_insert(bp_test.u('JA_EXPIRED_LEASE'), 120), 1::bigint, 'AC-29 deadline = started_at + 120 s is accepted');
 COMMIT;
 

@@ -22,14 +22,19 @@ SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET state = '
   ARRAY['BP006'], 'SEC-F1 app, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_DUE')::text);
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
   ARRAY['BP006'], 'SEC-F1 worker, same-state update setting tenant_mismatch', bp_test.u('JA_DUE'));
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET state = 'rate_limited', version = version + 1, last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
   ARRAY['BP006'], 'SEC-F1 worker, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
+ROLLBACK;
 -- the worker's own quarantine edge still works (E03 is the one legitimate writer of the mark)
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_SOON')::text);
 SELECT bp_test.assert_eq(bp_test.rows_affected(format($q$UPDATE publish_jobs SET state = 'quarantined', version = version + 1, last_error = %L::jsonb WHERE id = %L$q$,
   '{"code":"tenant_mismatch","category":"integrity"}', bp_test.u('JA_SOON'))), 1::bigint, 'SEC-F1 control: worker E03 quarantines a job');
+ROLLBACK;
 
 -- ---- Part 2: a marked due row does not stop the sweep
 \c - postgres

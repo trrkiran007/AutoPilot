@@ -36,18 +36,28 @@ SELECT bp_test.expect_error(format('UPDATE publish_attempts SET status = %L WHER
 SELECT bp_test.expect_error(format('DELETE FROM publish_attempts WHERE id = %L', bp_test.pa('JA_UNKNOWN', 1)), '42501', 'AC-28 app DELETE');
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+-- a worker sees and changes only the attempts of the job its transaction is bound to (D-5): bind to each job in turn
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_UNKNOWN')::text);
 SELECT bp_test.t_ac28_immutable(false);
 -- the status only moves forward
-SELECT bp_test.expect_error(format('UPDATE publish_attempts SET status = %L WHERE id = %L', 'failed', bp_test.pa('JA_PUBLISHED', 1)), 'BP001', 'AC-28 published -> failed');
 SELECT bp_test.expect_error(format('UPDATE publish_attempts SET status = %L WHERE id = %L', 'sending', bp_test.pa('JA_UNKNOWN', 1)), 'BP001', 'AC-28 unknown -> sending');
 SELECT bp_test.expect_error(format('UPDATE publish_attempts SET status = %L WHERE id = %L', 'accepted', bp_test.pa('JA_UNKNOWN', 1)), 'BP001', 'AC-28 unknown -> accepted');
--- finished_at is set once; request_fingerprint is set once
+-- finished_at is set once
 SELECT bp_test.expect_error(format('UPDATE publish_attempts SET finished_at = now() WHERE id = %L', bp_test.pa('JA_UNKNOWN', 1)), 'BP004', 'AC-28 finished_at set twice');
+SELECT bp_test.expect_error(format('DELETE FROM publish_attempts WHERE id = %L', bp_test.pa('JA_UNKNOWN', 1)), '42501', 'AC-28 worker DELETE');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_PUBLISHED')::text);
+SELECT bp_test.expect_error(format('UPDATE publish_attempts SET status = %L WHERE id = %L', 'failed', bp_test.pa('JA_PUBLISHED', 1)), 'BP001', 'AC-28 published -> failed');
+ROLLBACK;
+BEGIN;
+SELECT bp_test.wb(bp_test.u('JA_RECONCILING')::text);
+-- request_fingerprint is set once
 SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_attempts SET request_fingerprint = %L WHERE id = %L', '\x0101', bp_test.pa('JA_RECONCILING', 1))), 1::bigint,
                          'AC-28 request_fingerprint is set once');
 SELECT bp_test.expect_error(format('UPDATE publish_attempts SET request_fingerprint = %L WHERE id = %L', '\x0202', bp_test.pa('JA_RECONCILING', 1)), 'BP004', 'AC-28 request_fingerprint changed');
-SELECT bp_test.expect_error(format('DELETE FROM publish_attempts WHERE id = %L', bp_test.pa('JA_UNKNOWN', 1)), '42501', 'AC-28 worker DELETE');
+ROLLBACK;
 
 \c - brandpilot_migrator
 SELECT bp_test.as_tenant('tA');
@@ -61,10 +71,9 @@ SELECT bp_test.assert_unchanged('ac28');
 
 -- An insert during a valid E01 is stored with started_at = now(), whatever the writer supplied.
 \c - bp_test_worker
-SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60);
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE')), 1::bigint, 'AC-28 E01 on the claimed job');
+SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE'), 130, bp_test.nonce('n1')), 1::bigint, 'AC-28 claim and E01 on the job');
 SELECT bp_test.assert_eq(bp_test.attempt_insert(bp_test.u('JA_DUE'), 120, timestamptz '2000-01-01 00:00:00+00'), 1::bigint, 'AC-28 attempt insert with a forged started_at');
 SELECT bp_test.assert_true(started_at = now(), 'AC-28 started_at was set to now(), not 2000-01-01')
   FROM publish_attempts WHERE publish_job_id = bp_test.u('JA_DUE') AND attempt_no = 1;

@@ -19,38 +19,42 @@ JU="$(bp_scalar "$BP_DB" "SELECT bp_test.u('JA_UNKNOWN')")"; APR="$(bp_scalar "$
 # trigger and this part fails; see README "AC-42(a) mutation proof".
 bp_newdb a bp_template; A="$BP_LAST_DB"
 bp_psql bp_test_app "$A" -c "SELECT bp_test.as_tenant('tA')" -c "SELECT * FROM resolve_unknown_publish_job('$JU', 1, '$APR', 'not_published', NULL, 'checked the page')" >/dev/null
-bp_psql bp_test_worker "$A" -c "SELECT bp_test.as_tenant('tA')" -c "SELECT * FROM claim_publish_job('$JU', '$N1', 60)" >/dev/null
+# D-5: the claim, the send and the two moves that follow are one transaction, bound to the job by the claim
 bp_psql bp_test_worker "$A" >/dev/null <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.e01('$JU');
+SELECT bp_test.e01('$JU', 130, '$N1');
 SELECT bp_test.attempt_insert('$JU', 120);
-COMMIT;
 UPDATE publish_jobs SET state = 'reconciling', version = version + 1 WHERE id = '$JU';
+COMMIT;
+-- a state change by the worker releases the lease (the next move needs its own binding): bind again by fixture lease
+BEGIN;
+SELECT bp_test.wb('$JU');
 UPDATE publish_jobs SET state = 'unknown_needs_review', version = version + 1 WHERE id = '$JU';
+COMMIT;
 SQL
 # the job is back in queue with a live lease (fixture surgery); attempt 2 is the latest attempt, its call deadline long past
 bp_su_replica "$A" "UPDATE publish_jobs SET state = 'queued', lease_owner = '$NA', lease_until = now() + interval '1 hour' WHERE id = '$JU'; UPDATE publish_attempts SET status = 'unknown', started_at = now() - interval '65 minutes', call_deadline_at = now() - interval '60 minutes' WHERE publish_job_id = '$JU' AND attempt_no = 2"
 bp_assert "$A" "(SELECT attempt_count = 2 AND max_attempts >= 3 AND state = 'queued' AND lease_until > now() AND scheduled_for IS NULL FROM publish_jobs WHERE id = '$JU')" "AC-42a precondition: queued, attempt 2, live lease, room for a third attempt"
 bp_assert "$A" "(SELECT count(*) FROM audit_events WHERE entity_id = '$JU' AND event_type = 'publish_job.unknown_resolved' AND detail->>'publish_attempt_id' = (SELECT id::text FROM publish_attempts WHERE publish_job_id = '$JU' AND attempt_no = 1)) = 1" "AC-42a precondition: the one authorisation names attempt 1"
-before="$(bp_psql bp_test_worker "$A" -At -c "SELECT bp_test.as_tenant('tA')" -c "SELECT bp_test.footprint('$JU')" | tail -1)"
+before="$(bp_scalar "$A" "SELECT bp_test.footprint('$JU')")"
 # Everything in ONE transaction: valid E01 UPDATE, then the intent row for attempt 3, then COMMIT. Nothing but the
 # stale-authorisation guard may refuse the UPDATE; the attempt insert and the commit-time check would both pass.
 out="$(bp_psql bp_test_worker "$A" -v VERBOSITY=verbose 2>&1 <<SQL
 BEGIN;
-SELECT bp_test.as_tenant('tA');
+SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job('$JU', '$NA')), 1::bigint, 'AC-42a the lease holder binds');
 SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JU'\$q\$,
   'BP003', 'AC-42a stale authorisation', 'transition_guard_failed: no human re-send authorisation');
 ROLLBACK;
 SQL
 )" || bp_fail "AC-42a the stale authorisation was not rejected by the authorisation guard: $out"
-after="$(bp_psql bp_test_worker "$A" -At -c "SELECT bp_test.as_tenant('tA')" -c "SELECT bp_test.footprint('$JU')" | tail -1)"
+after="$(bp_scalar "$A" "SELECT bp_test.footprint('$JU')")"
 bp_assert_eq "$after" "$before" "AC-42a the rejected send left a trace"
 # the same statements as a real transaction, to show nothing else would have stopped them: with the guard in
 # place the UPDATE fails and the commit never happens
 if bp_psql bp_test_worker "$A" -v VERBOSITY=verbose >"$BP_OUT/a_plain.out" 2>&1 <<SQL
 BEGIN;
-SELECT bp_test.as_tenant('tA');
+SELECT * FROM bind_publish_job('$JU', '$NA');
 UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JU';
 SELECT bp_test.attempt_insert('$JU', 120);
 COMMIT;
@@ -61,7 +65,7 @@ grep -q "no human re-send authorisation" "$BP_OUT/a_plain.out" || bp_fail "AC-42
 bp_su_replica "$A" "SELECT bp_test.fx_audit(j.tenant_id, j.workspace_id, 'publish_job.unknown_resolved', 'user', '$APR'::uuid, 'publish_job', j.id, jsonb_build_object('outcome', 'not_published', 'publish_attempt_id', pa.id::text, 'attempt_no', 2, 'note', 'SYNTHETIC fresh authorisation'), now() + interval '1 hour') FROM publish_jobs j JOIN publish_attempts pa ON pa.publish_job_id = j.id AND pa.attempt_no = 2 WHERE j.id = '$JU'"
 bp_psql bp_test_worker "$A" >"$BP_OUT/a_ctl.out" 2>&1 <<SQL || bp_fail "AC-42a control: a fresh authorisation for attempt 2 did not allow the send: $(cat "$BP_OUT/a_ctl.out")"
 BEGIN;
-SELECT bp_test.as_tenant('tA');
+SELECT * FROM bind_publish_job('$JU', '$NA');
 SELECT bp_test.assert_eq(bp_test.e01('$JU'), 1::bigint, 'control E01');
 SELECT bp_test.attempt_insert('$JU', 120);
 COMMIT;

@@ -9,10 +9,17 @@ SET client_min_messages = notice;
 SELECT bp_test.snap_take('ac12', 'jobs', ARRAY[bp_test.jid('GA_QUEUED')]);
 
 \c - bp_test_worker
-SELECT bp_test.as_tenant('tA');
+-- an unbound worker does not even see a queued job (D-5): its update touches nothing
+SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE jobs SET state = %L, version = version + 1 WHERE id = %L', 'running', bp_test.jid('GA_QUEUED'))), 0::bigint,
+                         'AC-12 an unbound worker cannot move a queued job');
+-- a worker that IS bound to the job (claimed, then put back to queued by fixture surgery inside its own transaction) is refused by the edge rule
+BEGIN;
+SELECT bp_test.assert_eq((SELECT count(*) FROM claim_job(bp_test.jid('GA_QUEUED'), bp_test.nonce('n1'), 120)), 1::bigint, 'AC-12 claim GA_QUEUED (binds this transaction)');
+SELECT bp_test.su_exec(format('UPDATE jobs SET state = %L, lease_owner = NULL, lease_until = NULL, started_at = NULL WHERE id = %L', 'queued', bp_test.jid('GA_QUEUED')));
 SELECT bp_test.expect_error(
   format('UPDATE jobs SET state = %L, version = version + 1 WHERE id = %L', 'running', bp_test.jid('GA_QUEUED')),
   'BP002', 'AC-12 worker queued -> running on jobs');
+ROLLBACK;
 -- the app has no business with J1 either
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
