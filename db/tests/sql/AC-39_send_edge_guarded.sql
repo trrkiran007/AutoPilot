@@ -17,20 +17,22 @@ SELECT bp_test.as_tenant('tA');
 SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n1'), 60);
 -- (a)
 BEGIN;
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39a attempt_count unchanged');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39a attempt_count unchanged', 'transition_guard_failed: E01 raises attempt_count by exactly one', bp_test.u('JA_DUE'));
 -- (b)
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 2, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39b attempt_count + 2');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 2, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39b attempt_count + 2', 'transition_guard_failed: E01 raises attempt_count by exactly one', bp_test.u('JA_DUE'));
 -- (c)
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_AT_MAX')), 'BP003', 'AC-39c job at max_attempts');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_AT_MAX')), 'BP003', 'AC-39c job at max_attempts', 'transition_guard_failed: E01 raises attempt_count by exactly one', bp_test.u('JA_AT_MAX'));
 -- (d)
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_EXPIRED_LEASE')), 'BP003', 'AC-39d expired lease');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_EXPIRED_LEASE')), 'BP003', 'AC-39d expired lease', 'transition_guard_failed: E01 needs a live claim lease', bp_test.u('JA_EXPIRED_LEASE'));
 -- (e) a post for the job exists earlier in the transaction
 SELECT bp_test.assert_eq(bp_test.rows_affected(format($q$INSERT INTO platform_posts (tenant_id, workspace_id, connected_account_id, publish_job_id, content_version_id, source, platform_post_ref, published_at)
         VALUES (%L, %L, %L, %L, %L, 'automated', 'ref-39e', now())$q$, bp_test.u('tA'), bp_test.u('wsA1'), bp_test.u('CA_A1'), bp_test.u('JA_DUE'), bp_test.u('CV_A'))), 1::bigint, 'AC-39e post inserted');
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39e a post exists');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_DUE')), 'BP003', 'AC-39e a post exists', 'transition_guard_failed: a post is already recorded', bp_test.u('JA_DUE'));
 ROLLBACK;
 
--- (f) valid update, COMMIT without an attempt insert -> BP003 at commit
+-- (f) valid update, COMMIT without an attempt insert -> BP003 at commit, with the intent-row message, and nothing kept
+SELECT bp_test.as_tenant('tA');
+SELECT bp_test.footprint(bp_test.u('JA_DUE')) AS fp_f \gset
 BEGIN;
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE')), 1::bigint, 'AC-39f valid E01');
@@ -38,7 +40,9 @@ SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE')), 1::bigint, 'AC-39f va
 COMMIT;
 \set ON_ERROR_STOP 1
 SELECT bp_test.assert_eq(:'LAST_ERROR_SQLSTATE'::text, 'BP003'::text, 'AC-39f commit without an attempt fails with BP003');
+SELECT bp_test.assert_true(:'LAST_ERROR_MESSAGE' LIKE 'transition_guard_failed: job % entered sending without its intent row%', 'AC-39f the commit-time message names the missing intent row: ' || :'LAST_ERROR_MESSAGE');
 SELECT bp_test.assert_eq(state, 'queued', 'AC-39f the job is still queued') FROM publish_jobs WHERE id = bp_test.u('JA_DUE');
+SELECT bp_test.assert_eq(bp_test.footprint(bp_test.u('JA_DUE')), :'fp_f', 'AC-39f the failed commit left nothing behind (job row, attempts, audit, posts, reconciliation, escalations)');
 
 -- (g) valid update plus the attempt
 BEGIN;
@@ -52,7 +56,7 @@ SELECT bp_test.assert_eq(state, 'sending', 'AC-39g the job is sending') FROM pub
 \c - bp_test_worker
 SELECT bp_test.as_tenant('tA');
 BEGIN;
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_FUTURE_CLAIMED')), 'BP003', 'AC-39h scheduled_for in the future');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_FUTURE_CLAIMED')), 'BP003', 'AC-39h scheduled_for in the future', 'transition_guard_failed: E01 before the scheduled slot', bp_test.u('JA_FUTURE_CLAIMED'));
 ROLLBACK;
 
 -- (i) an authorisation after the deadline but before J = deadline + propagation delay
@@ -70,8 +74,8 @@ RESET session_replication_role;
 \c - bp_test_worker
 SELECT bp_test.as_tenant('tA');
 BEGIN;
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_LATE_QUEUED')),
-                            'BP003', 'AC-39i authorisation before J does not authorise');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_LATE_QUEUED')),
+                            'BP003', 'AC-39i authorisation before J does not authorise', 'transition_guard_failed: no human re-send authorisation', bp_test.u('JA_LATE_QUEUED'));
 ROLLBACK;
 \c - postgres
 SELECT bp_test.pass('AC-39');

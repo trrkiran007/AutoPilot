@@ -111,6 +111,70 @@ BEGIN
   RETURN NULL;
 END $$;
 
+-- 'rows=N' for the rows p_sql returns, or 'error=SQLSTATE:message' if it raises. Side effects of a statement
+-- that succeeds stay; one that fails leaves none (sub-transaction).
+CREATE FUNCTION bp_test.outcome(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  n       bigint;
+  v_state text;
+  v_msg   text;
+BEGIN
+  BEGIN
+    EXECUTE 'SELECT count(*) FROM (' || p_sql || ') q' INTO n;
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    RETURN 'error=' || v_state || ':' || v_msg;
+  END;
+  RETURN 'rows=' || n;
+END $$;
+
+-- Everything a rejected statement must leave alone for one publish job: the job row itself (state, attempt
+-- count, version, lease, error, post) and the number of rows it owns in the tables a guard path could write
+-- (attempts, audit, posts, reconciliation, escalations). Read as the caller, so the tenant context must be set.
+CREATE FUNCTION bp_test.footprint(p_job uuid) RETURNS text
+LANGUAGE sql STABLE AS $$
+  SELECT concat_ws('|', j.state, j.attempt_count::text, j.version::text, coalesce(j.lease_owner, '-'),
+                   coalesce(j.lease_until::text, '-'), coalesce(j.last_error::text, '-'),
+                   coalesce(j.platform_post_id::text, '-'), coalesce(j.next_attempt_at::text, '-'),
+                   'attempts=' || (SELECT count(*) FROM publish_attempts x WHERE x.publish_job_id = j.id),
+                   'audit=' || (SELECT count(*) FROM audit_events x WHERE x.entity_id = j.id),
+                   'posts=' || (SELECT count(*) FROM platform_posts x WHERE x.publish_job_id = j.id),
+                   'recon=' || (SELECT count(*) FROM reconciliation_events x WHERE x.publish_job_id = j.id),
+                   'escalations=' || (SELECT count(*) FROM escalation_events x WHERE x.subject_id = j.id))
+    FROM publish_jobs j WHERE j.id = p_job
+$$;
+
+-- expect_error (SQLSTATE and message prefix), and afterwards the job's footprint is exactly what it was:
+-- no row state change and no side-effect row in any table.
+CREATE FUNCTION bp_test.expect_error_clean(p_sql text, p_sqlstate text, p_label text, p_msg_prefix text, p_job uuid)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE v_before text := bp_test.footprint(p_job);
+BEGIN
+  IF v_before IS NULL THEN
+    RAISE EXCEPTION 'FAIL %: job % is not visible to this session (tenant context?)', p_label, p_job;
+  END IF;
+  PERFORM bp_test.expect_error(p_sql, p_sqlstate, p_label, p_msg_prefix);
+  IF bp_test.footprint(p_job) IS DISTINCT FROM v_before THEN
+    RAISE EXCEPTION 'FAIL %: the rejected statement left a trace. before <%> after <%>', p_label, v_before, bp_test.footprint(p_job);
+  END IF;
+END $$;
+
+-- As expect_error_clean, but several SQLSTATEs are accepted (a fix may stop the write at the column grant, 42501,
+-- or in a trigger, BP002 to BP005; the property is that it is rejected and leaves nothing behind).
+CREATE FUNCTION bp_test.expect_rejected_clean(p_sql text, p_sqlstates text[], p_label text, p_job uuid)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE v_before text := bp_test.footprint(p_job);
+BEGIN
+  IF v_before IS NULL THEN
+    RAISE EXCEPTION 'FAIL %: job % is not visible to this session (tenant context?)', p_label, p_job;
+  END IF;
+  PERFORM bp_test.expect_error_any(p_sql, p_sqlstates, p_label);
+  IF bp_test.footprint(p_job) IS DISTINCT FROM v_before THEN
+    RAISE EXCEPTION 'FAIL %: the rejected statement left a trace. before <%> after <%>', p_label, v_before, bp_test.footprint(p_job);
+  END IF;
+END $$;
+
 -- Rows touched by a DML statement, or returned by a SELECT.
 CREATE FUNCTION bp_test.rows_affected(p_sql text) RETURNS bigint
 LANGUAGE plpgsql AS $$

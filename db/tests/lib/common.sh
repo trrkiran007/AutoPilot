@@ -151,6 +151,46 @@ bp_barrier_release() {
   wait "$BP_BARRIER_PID" 2>/dev/null
 }
 
+# ---------------------------------------------------------------------------
+# Gates and signals: forced overlap without sleeps.
+#   A gate is an advisory lock that the coordinator (a background session) holds until bp_gate_open. A session
+#   that must stay open mid-transaction takes a "held" lock (pg_advisory_xact_lock(HELD), so the shell can see
+#   it got that far) and then waits on the gate (pg_advisory_xact_lock_shared(GATE)), keeping its transaction
+#   and its row locks open until the shell has finished what it wanted to do in the overlap.
+#   Use keys other than 4242 (the barrier). One gate at a time.
+# ---------------------------------------------------------------------------
+# bp_wait_true DB 'boolean SQL' label [SECONDS]  -> polls (every 0.1 s) until the expression is true; fails after SECONDS (default 30)
+bp_wait_true() {
+  local db="$1" expr="$2" label="$3" limit="${4:-30}" i=0 out
+  while [ "$i" -lt $((limit * 10)) ]; do
+    out="$(bp_scalar "$db" "SELECT (${expr})" 2>/dev/null)"
+    [ "$out" = "t" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  bp_fail "timed out after ${limit}s waiting for: $label"
+}
+
+# bp_gate_start DB GATE_KEY  -> returns once the coordinator holds the gate
+bp_gate_start() {
+  local db="$1" key="$2"
+  docker exec -i "$BP_CONTAINER" psql -X -q -U postgres -d "$db" \
+    -c "SELECT pg_advisory_lock($key); SELECT pg_sleep(300);" >/dev/null 2>&1 &
+  BP_GATE_PID=$!
+  bp_wait_true "$db" "EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $key AND granted)" "the coordinator to take gate $key" 10
+}
+
+# bp_gate_open DB GATE_KEY  -> releases everyone waiting on the gate
+bp_gate_open() {
+  local db="$1" key="$2"
+  bp_su "$db" -At -c "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = $key AND granted" >/dev/null
+  wait "$BP_GATE_PID" 2>/dev/null
+}
+
+# bp_lock_state DB KEY -> 'granted' or 'waiting' or 'none' (how many sessions: see bp_scalar on pg_locks)
+bp_advisory_waiting() { echo "EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted)"; }
+bp_advisory_granted() { echo "EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted)"; }
+
 # bp_race_results DB TEST_ID -> "session|rows|sqlstate" lines, ordered by session
 bp_race_results() {
   bp_su "$1" -At -c "SELECT session || '|' || rows_returned || '|' || sqlstate FROM bp_test.race_results WHERE test_id = '$2' ORDER BY session"

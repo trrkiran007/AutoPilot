@@ -21,8 +21,9 @@ RESET session_replication_role;
 \c - bp_test_worker
 SELECT bp_test.as_tenant('tA');
 BEGIN;
-SELECT bp_test.expect_error(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_RECON_FOR_MARKER')),
-                            'BP003', 'AC-40 no human authorisation, no send');
+SELECT bp_test.assert_eq((SELECT count(*) FROM reconciliation_events WHERE publish_job_id = bp_test.u('JA_RECON_FOR_MARKER') AND result = 'missing_on_platform'), 1::bigint, 'AC-40 the missing_on_platform row exists');
+SELECT bp_test.expect_error_clean(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_RECON_FOR_MARKER')),
+                            'BP003', 'AC-40 no human authorisation, no send', 'transition_guard_failed: no human re-send authorisation', bp_test.u('JA_RECON_FOR_MARKER'));
 ROLLBACK;
 
 -- no object reads missing_on_platform except record_reconcile_event (and checks that merely list result values)

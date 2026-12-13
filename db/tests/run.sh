@@ -8,7 +8,8 @@
 #            sh     concurrency, stderr, notification and migration tests in sh/
 #            drift  only AC-58 (schema.sql against the migrations)
 #          AC-pattern picks tests by file name: "AC-05" or "AC-5" = that AC exactly;
-#          anything else is a shell glob against the start of the file name (e.g. "AC-3*").
+#          anything else is a shell glob against the start of the file name (e.g. "AC-3*", "SEC-F1").
+#          SEC-* files are the regression tests for the bp-security findings of PR #3 (F-1 to F-4, SEC-CAP).
 # Exit:    0 every selected test passed
 #          1 at least one test failed
 #          2 the harness itself failed (no docker, bad arguments, setup error, baseline altered)
@@ -45,7 +46,7 @@ usage: db/tests/run.sh [all|sql|sh|drift] [AC-pattern]
   sh     concurrency, stderr, notification and migration tests in sh/
   drift  only AC-58 (schema.sql against the migrations)
   AC-pattern: "AC-05" or "AC-5" selects that AC exactly; anything else is a shell glob
-              against the start of the file name (for example "AC-3*").
+              against the start of the file name (for example "AC-3*" or "SEC-F1").
 exit codes: 0 all passed, 1 a test failed, 2 the harness failed
 environment: BP_PG_IMAGE, BP_MIGRATIONS_DIR, BP_KEEP=1, BP_TEST_TIMEOUT (see the header of this file)
 USAGE
@@ -238,7 +239,7 @@ run_test() {       # run_test KIND FILE
 
 select_tests() {   # select_tests KIND
   local kind="$1" f base
-  for f in "$HERE/$kind"/AC-*; do
+  for f in "$HERE/$kind"/AC-* "$HERE/$kind"/SEC-*; do
     [ -f "$f" ] || continue
     base="$(basename "$f")"
     if [ -n "$PATTERN" ]; then

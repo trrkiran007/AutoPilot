@@ -34,8 +34,11 @@ try_blocker quarantined_job efl
 try_blocker mismatch_escalation qfl
 try_blocker future_jobs_row qel
 try_blocker leased_running_job qef
-# control: with every blocker gone, down succeeds in the default mode
-bp_newdb control bp_template; C="$BP_LAST_DB"
-neutralise "$C" qefl
+# control: with every blocker gone, down succeeds in the default mode. The control database holds no tenants and no
+# attempts (up applied to a clean baseline). Changed after bp-security F-3 on PR #3: a database that holds tenant data
+# is refused even without the four blockers (sh/SEC-F3_down_refuses_with_tenant_data.sh), so the fixture database can no
+# longer serve as the "all clear" control.
+bp_newdb control bp_baseline; C="$BP_LAST_DB"
+bp_up "$C" > "$BP_OUT/control_up.out" 2>&1 || { cat "$BP_OUT/control_up.out" >&2; bp_fail "AC-53 control: up on a clean baseline failed"; }
 bp_down "$C" > "$BP_OUT/control.out" 2>&1 || { cat "$BP_OUT/control.out" >&2; bp_fail "AC-53 control: down failed although no blocker is left"; }
 bp_pass AC-53
