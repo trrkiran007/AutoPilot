@@ -2,7 +2,7 @@
 
 Date of this set: 2026-12-13. Format: MADR-style. One decision per file, named `NNNN-kebab-title.md`.
 
-**Status rule.** *Accepted* only where the discovery report marks the decision as Decided. *Proposed* means the team's
+**Status rule.** *Accepted* only where the discovery report marks the decision as Decided, or where a Decided entry in `docs/DECISIONS.md` settles it (ADR-0001, by D-013). *Proposed* means the team's
 recommendation, waiting for a decision or a test. *Deferred* means the decision is postponed to a named milestone.
 
 **Source of truth.** `docs/02-report/DISCOVERY-REPORT.md` and `docs/02-report/CROSS-FUNCTIONAL-REVIEW.md` override the seat
@@ -12,8 +12,8 @@ documents. Where a seat document disagrees, the ADR says so.
 
 | ADR | Title | Status | Decision owner | Depends on / blocks | Gate or open item |
 |---|---|---|---|---|---|
-| [0001](0001-backend-language-and-framework.md) | Backend language and framework | Proposed (week-1 skills check) | Engineering lead | Blocks 0002 executor, 0017 tooling | G-A1, B-12 |
-| [0002](0002-workflow-orchestration.md) | Workflow orchestration | Proposed | Architect, DevOps | Depends on 0001, 0003, 0006 | Closes Q-006 |
+| [0001](0001-backend-language-and-framework.md) | Backend language and framework | **Accepted** (TypeScript, NestJS; D-013) | Architect | Set 0002 executor to BullMQ; 0017 tooling | Closes B-12 and Q-007 |
+| [0002](0002-workflow-orchestration.md) | Workflow orchestration | Proposed (executor BullMQ, implied by D-013) | Architect, DevOps | Depends on 0001, 0003, 0006 | Closes Q-006 |
 | [0003](0003-multi-tenancy-and-isolation.md) | Multi-tenancy and isolation | Proposed | Architect | Blocks all data work; G1 | G-A8 (suite owner), D6 (pooler) |
 | [0004](0004-model-gateway-and-provider-strategy.md) | Model gateway and provider strategy | Proposed | AI lead | Depends on 0003; feeds 0010 | G-A4, G-A6, G-A7, G-U3 |
 | [0005](0005-connector-adapter-boundary.md) | Connector adapter boundary and capability matrix | Proposed | Integrations lead | Depends on 0016, 0008 | G-A9, G-A3 |
@@ -60,7 +60,7 @@ cross-functional review cite both. Use this table when reading them.
 
 ## Open items that block Accepted status
 
-- Week 1: 0001 (skills check), 0003 (RLS with the pooler, D6), 0008 (region checks, G-1, D-1).
+- Week 1: 0001 (decided by D-013; the skills check no longer applies), 0003 (RLS with the pooler, D6), 0008 (region checks, G-1, D-1).
 - Week 2: 0005 and 0016 (Meta permissions, G-A9), 0012 (store and owner, G-A14), 0013 (observability data location), 0018 (identity vendor).
 - Week 4: 0006 (Meta reconciliation behaviour, G-A3).
 - Week 6: 0004 (second provider, eval), 0014 (image provider).

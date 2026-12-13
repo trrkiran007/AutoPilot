@@ -1,8 +1,8 @@
 # ADR-0002: Workflow orchestration
 
 - **Status:** Proposed. Closes Q-006 once accepted. Temporal is not adopted in v1.
-- **Date:** 2026-12-13
-- **Owner:** Architect with DevOps. Queue library confirmed in the foundation sprint.
+- **Date:** 2026-12-13 (proposed); updated 2026-12-13 for B-12 (executor changed from Celery to BullMQ, D-013).
+- **Owner:** Architect with DevOps. Queue library confirmed in the foundation sprint, which is now implied by D-013 (BullMQ).
 
 ## Context
 
@@ -18,6 +18,9 @@ There are no long-running agent loops in v1. The blueprint's ten agents are work
 Blueprint §5 says to avoid running several workflow engines without a clear need. Blueprint §21 asks whether Temporal
 is needed from day one. The report answers no (P-002).
 
+The backend language is now TypeScript with NestJS (D-013, ADR-0001). The executor named in the first version of this
+ADR, Celery, is a Python library and is removed. BullMQ on Redis is the executor.
+
 ## Decision drivers
 
 1. Publishing must never duplicate a post. State and idempotency must be durable and inspectable in SQL.
@@ -25,6 +28,7 @@ is needed from day one. The report answers no (P-002).
 3. Operational load: one DevOps engineer at 0.5 to 1 FTE (report §9).
 4. One data store for business state. Redis is not the source of truth.
 5. Cost: no second durable system in v1.
+6. One language for workers, API and web (ADR-0001).
 
 ## Options considered
 
@@ -35,26 +39,32 @@ is needed from day one. The report answers no (P-002).
   team has no workflow-infrastructure owner. The cost is unverified: discovery sources disagree on Temporal's tiers
   (infrastructure plan §5). Overkill for v1 volumes.
 
-### B. Postgres state machine + transactional outbox + Celery (Redis broker)
+### B. Postgres state machine + transactional outbox + BullMQ on Redis (chosen)
 
-- **Pros:** business state, transitions and idempotency keys live in Postgres, where RLS and audit apply. Celery is
-  mature and team-familiar in Python. Long waits are rows, not workers.
+- **Pros:** business state, transitions and idempotency keys live in Postgres, where RLS and audit apply. BullMQ is mature,
+  TypeScript-native, and fits the NestJS workers (ADR-0001). Long waits are rows, not workers.
 - **Cons:** the state-machine code needs discipline. Every task must be idempotent (at-least-once delivery). Redis is one
-  more component.
+  more component to operate, and BullMQ jobs are lost if Redis is lost, so jobs must be re-derivable from Postgres.
 
-### C. Postgres-backed queue (Procrastinate) + Postgres state machine
+### C. Postgres-backed queue (pg-boss or graphile-worker) + Postgres state machine (named fallback)
 
-- **Pros:** one data store; no Redis for queues; enqueue is transactional with the business write.
-- **Cons:** a smaller community; team unfamiliar (G-A1).
+- **Pros:** one data store; no Redis for queues; enqueue is transactional with the business write (`pg-boss` and
+  `graphile-worker` both run on Postgres and are TypeScript libraries).
+- **Cons:** a smaller community than BullMQ; team unfamiliar (G-A1). Lower throughput ceiling than Redis-backed queues,
+  which is acceptable at v1 volumes.
+- **Why this option is the fallback:** it is the TypeScript equivalent of the Postgres-only option. It replaces
+  Procrastinate, which is a Python library and no longer applies. Choose it only if Redis is judged unnecessary in v1
+  (see Revisit triggers).
 
-### D. BullMQ + Postgres state machine (only if ADR-0001 chooses NestJS)
+### D. BullMQ + Postgres state machine
 
-- Same design as B, with BullMQ on Redis as the executor.
+This is option B. It was written as a separate option in the first version of this ADR and is merged into B.
 
 ## Decision
 
-Option **B** for v1, with C as the named alternative if Redis is to be removed from v1. The Postgres state machine is
-the source of truth, in every case.
+Option **B** for v1: BullMQ on Redis as the executor, with the Postgres state machine as the source of truth. Option **C**
+(pg-boss or graphile-worker) is the named fallback if Redis is to be removed from v1. The Postgres state machine is the
+source of truth in every case.
 
 - **State lives in Postgres:** `publish_jobs`, `publish_attempts`, `approval_requests`, `content_items`, `workflow_runs`.
   Every state change is a transition row with the actor and the policy decision ID.
@@ -66,15 +76,20 @@ the source of truth, in every case.
   never holds business state.
 - **Long waits are rows.** An approval waits as an `approval_request` in `pending`. A scheduled post waits as a
   `publish_job` in `queued` with `scheduled_for`. No worker sleeps.
-- **Queue library:** Celery is the default. The foundation sprint may swap it for Procrastinate (option C) if Redis is
-  judged unnecessary, but the team must not run two queues.
+- **Queue library: BullMQ.** This follows from D-013 (TypeScript end to end). Celery is removed from the design. The team
+  must not run two queues. A BullMQ job carries only a job ID and a dedupe key; the scheduler can re-enqueue any job
+  whose row is due and whose BullMQ job is missing.
 
 ## Consequences
 
-- Operating Redis is required for Celery. It is a managed ElastiCache service (ADR-0008).
-- The chaos and kill-point tests (critical-risk-tests §1.2, K1 to K6) run against this design, and gate G3.
+- Operating Redis is required for BullMQ. It is a managed ElastiCache service (ADR-0008).
+- Redis holds queue hints, rate windows and short-lived locks only. Losing Redis delays work; it cannot lose or duplicate
+  a publish, because the scheduler re-derives due work from Postgres and the publish key guards the send (ADR-0006).
+- The chaos and kill-point tests (critical-risk-tests §1.2, K1 to K6) run against this design, and gate G3. The harness
+  (INT-016) uses a real Redis and Postgres.
 - Temporal is not in the stack, so no Temporal data-residency or pricing work is needed in v1.
 - Any task that writes externally must be paired with an outbox row and a state transition, or the reviewer rejects it.
+- BACKLOG INT-005b names BullMQ workers on Redis (updated with this ADR).
 
 ## Revisit triggers
 
@@ -89,12 +104,19 @@ both are kept here.
 - More than three engineers write new workflow types, with frequent compensation logic (infrastructure plan §5).
 - Peak publish throughput exceeds about 50 jobs per second, or a saga spans more than three external systems (infrastructure plan §5).
 
+Switch the executor from BullMQ to option C (pg-boss or graphile-worker) when either of these holds:
+
+- Redis is judged unnecessary for v1 and removing it saves more operating cost than the queue features it provides.
+- BullMQ's re-enqueue and dedupe behaviour cannot pass the kill-point matrix (K1 to K6) after two tuning rounds.
+
 ## Links
 
-- [Architecture §4 (workflow engine)](../../01-discovery/product/architecture.md)
+- [Architecture §4 (workflow engine, historical)](../../01-discovery/product/architecture.md)
 - [Infrastructure plan §5 (Temporal deferred)](../../01-discovery/devops/infrastructure-plan.md)
 - [Discovery report §8 (workflow engine), §13](../../02-report/DISCOVERY-REPORT.md)
 - [Cross-functional review X-11](../../02-report/CROSS-FUNCTIONAL-REVIEW.md)
 - [ADR candidates ADR-002](../../01-discovery/product/adr-candidates.md)
 - [Critical risk tests §1 (kill points)](../../01-discovery/qa/critical-risk-tests.md)
 - [Data model §3 (publish tables)](../../01-discovery/integrations/data-model.md)
+- [Decision log D-013 (BullMQ implied)](../../DECISIONS.md)
+- [ADR-0001 (TypeScript and NestJS)](0001-backend-language-and-framework.md)

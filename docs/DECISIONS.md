@@ -15,10 +15,33 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 | D-006 | 2026-12-13 | Customer segments are SMEs and digital marketing agencies. | Blueprint §21 |
 | D-007 | 2026-12-13 | Operating model: human approval by default, plus controlled autopilot governed by policies. | Blueprint §21 |
 | D-008 | 2026-12-13 | Delivery: multi-tenant SaaS with agency client workspaces, and white-label as an option. | Blueprint §21 |
-| D-009 | 2026-12-13 | Architecture direction: React/TS, FastAPI, PostgreSQL, Redis, object storage, modular monolith with async workflows. *Discovery is re-checking the backend language against BlueMount's NestJS stack; see Q-007.* | Blueprint §21 |
+| D-009 | 2026-12-13 | Architecture direction: React/TS, FastAPI, PostgreSQL, Redis, object storage, modular monolith with async workflows. **Superseded for the backend language and the queue by D-013 (2026-12-13).** The other parts stand. | Blueprint §21 |
 | D-010 | 2026-12-13 | First pilot customer is ZenStudios Interiors (Hyderabad, residential interiors): 30 days on Instagram and Facebook, with approval required for every post. | Blueprint §13 |
 | D-011 | 2026-12-13 | Publish only through official APIs or approved providers. No scraping and no browser automation. | Blueprint §2, §11 |
 | D-012 | 2026-12-13 | Code lives in the private GitHub repo `trrkiran007/AutoPilot` (answers D-03). | Business |
+| D-013 | 2026-12-13 | **B-12, backend language: TypeScript end to end, with NestJS for the API and BullMQ for workers.** The stack is below. This closes Q-007 and supersedes D-009 for the backend language and the queue (Celery is removed). Review is the constraint under delivery option D, and the human reviewer reads NestJS daily. Reconciled in ADR-0001, ADR-0002, ADR-0004, ADR-0013, ADR-0017, the connector interface and the agent definitions; see `docs/03-build-pack/RECONCILIATION-B12.md`. | Product owner (B-12) |
+
+### D-013 stack
+
+| Layer | Choice | Where it is recorded |
+|---|---|---|
+| Frontend | React, TypeScript (strict), Vite, Tailwind, shadcn/ui | ADR-0011, `CLAUDE.md` §2 |
+| Backend API | NestJS, TypeScript (strict) | ADR-0001, ADR-0017 |
+| Workers | TypeScript, BullMQ on Redis (executor only; Postgres is the source of truth) | ADR-0002 |
+| Database | PostgreSQL 16 with pgvector | `contracts/schema.sql`, ADR-0003 |
+| Cache and queue | Redis (queue hints, rate windows, short-lived locks; never the source of truth) | ADR-0002, ADR-0008 |
+| API contract | OpenAPI 3.1 (`contracts/openapi.yaml`); typed client from `openapi-typescript` and `openapi-fetch` | ADR-0017 |
+| Model output | zod schemas in the model gateway (JSON Schema export for providers) | ADR-0004 |
+| Connector port | TypeScript `SocialConnector` interface (normative) | `contracts/connector-interface.md` §3 |
+| UI components | Tailwind and shadcn/ui | ADR-0011 |
+| Unit and integration tests | Vitest for the API, web and workers (NestJS needs the SWC transform; see ADR-0001) | ADR-0001 |
+| End-to-end tests | Playwright | BACKLOG QA-001, QA-008, C-46 |
+| Infrastructure | Docker, OpenTofu; AWS Mumbai assumed (ADR-0008, D-1 still open) | ADR-0008 |
+| Observability | OpenTelemetry Node SDK | ADR-0013 |
+
+**Still blocking scaffolding** (D-013 does not decide these): B-01 and B-04 (Governed v1 and delivery option D; proposed
+as P-001 and P-008), D-01 (human tech lead), and B-02 (product name, before Meta filing). `apps/` stays unscaffolded
+until B-01, B-04 and D-01 are recorded as Decided.
 
 ## Proposed by discovery (2026-12-13), waiting for business
 
@@ -28,8 +51,8 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 - **P-001:** Build Governed v1, not the full blueprint: IG and FB only, approvals, pause and audit,
   caps, manual GST invoices. *It is sized at 680 days, about 10.6 FTE over 16 weeks (see review
   X-21).*
-- **P-002:** No Temporal in v1. Use a Postgres state machine plus an outbox and Celery. *(Answers
-  Q-006.)*
+- **P-002:** No Temporal in v1. Use a Postgres state machine plus an outbox and a queue executor. The executor is
+  BullMQ under D-013 (Celery was the Python default and is removed). *(Answers Q-006.)*
 - **P-003:** Host on AWS Mumbai, with Hyderabad for disaster recovery. Keep primary data in
   India. *(Partly answers Q-009.)*
 - **P-004:** Six AI roles in v1. Engagement and Analytics are deferred.
@@ -43,7 +66,7 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
   under one human tech lead and merger, following `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md`.
   The schedule is a hypothesis until G-CAL in week 2. Under option D, B-12 is proposed as
   TypeScript / NestJS, because review is the limit and you review NestJS daily. ADR-0002's queue
-  becomes BullMQ.
+  becomes BullMQ. **Decided as D-013 (B-12).**
 - **P-007:** Pause takes effect within 5 seconds. v1 uses polling, and server-sent events come
   after the pilot.
 
@@ -57,7 +80,7 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 | Q-004 | Plan limits, included AI credits, and overage pricing. | Product | Gap (Blueprint §21) |
 | Q-005 | Reuse of existing ads work. `adsapp_full` is an unrelated classifieds marketplace, so there is no code to reuse. Only AdPilot's channel-legality lessons carry over. | Architect | **Closed 2026-12-13** |
 | Q-006 | Do we need Temporal from day one, or will a simpler task queue do? | Architect + DevOps | Gap (Blueprint §21) |
-| Q-007 | Backend language: Python/FastAPI (blueprint) or Node/NestJS (existing BlueMount stack)? | Architect | Gap |
+| Q-007 | Backend language: Python/FastAPI (blueprint) or Node/NestJS (existing BlueMount stack)? | Architect | **Closed 2026-12-13** by D-013: TypeScript with NestJS |
 | Q-008 | Is white-label in the first paid agency release or a later tier? | Product | Gap (Blueprint §21) |
 | Q-009 | Data residency, retention, and DPDP / international compliance. | DevOps | Gap (Blueprint §21) |
 | Q-010 | Which inbox and analytics capabilities do the approved platform permissions actually allow? | Integrations | Gap (Blueprint §21) |

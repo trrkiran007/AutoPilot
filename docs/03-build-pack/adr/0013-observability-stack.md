@@ -42,7 +42,8 @@ Grafana Cloud and Sentry, but neither vendor's data location is confirmed for In
 
 Adopt the **OpenTelemetry-first design** in all cases:
 
-- OTel SDK in the API, the worker, the scheduler, the webhook receiver, and the web app for browser traces.
+- OpenTelemetry Node SDK in the API, the worker, the scheduler, the webhook receiver, and the web app for browser traces
+  (TypeScript, D-013).
 - An **OpenTelemetry Collector** (an ECS service in `ap-south-1`) does the redaction and sampling before export. The
   collector is the only egress point for telemetry.
 - **Backend:** Grafana Cloud and Sentry (option D) **only if** the data-location answer is acceptable by week 2 (G-4,
