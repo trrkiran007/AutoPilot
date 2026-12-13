@@ -162,31 +162,33 @@ separate owner decision and contract change.
 
 Recommendations from `docs/03-build-pack/SCHEMA-B15-SPEC.md` §6 (spec IDs D-1 to D-12), reviewed by the delivery lead
 and implemented in phase B. The spec has the options and reasoning.
-- **Decided by the product owner on 2026-12-14:** B15-D-1 to D-4, D-6 and D-8 to D-12, each as recommended below.
+- **Decided by the product owner on 2026-12-14:** B15-D-1 to D-4, D-6 and D-8 to D-12, in the owner's words in the Status column.
 - **Accepted in principle by the owner, with conditions:** B15-D-5 (conditions pending AC-65 to AC-79, spec §2.12)
   and B15-D-7 (conditions pending AC-80 to AC-86, spec §2.13).
   - D-5, in the owner's words: "Implement a database-enforced tenant execution context established atomically during
     job claim. Workers must not be able to switch or forge tenant context after claiming a job. Add adversarial
     tests covering tenant switching, context reuse, concurrent claims and stale workers."
+    Underlying condition: "A guessed ID must not allow a worker to acquire arbitrary work. The database must establish the job's tenant context and execution authority atomically. Every subsequent operation must remain confined to that context."
   - D-7, in the owner's words: "Implement a permanent, independently protected audit record for every acknowledged
     rollback. The record must survive the rollback operation itself and must not be forgeable or deletable by the
     ordinary application role."
+    Underlying condition: "The acknowledgement mechanism must require explicit, authorised action and leave an audit record. It must never become an ordinary application-level bypass of database protections."
 - These decisions do not authorise application scaffolding (see "Still blocking scaffolding" above).
 
 | ID | Decision | Decision | Status |
 |---|---|---|---|
-| B15-D-1 | `workflow_runs` | Not in v1; the generic `jobs` table carries all background work. Dropped from ADR-0002; returns with the orchestrator story (AI-002). | Decided by the product owner on 2026-12-14 |
-| B15-D-2 | `video` format | Add the `publish.video` capability key; fail-closed until an adapter probe reports it `available`. | Decided by the product owner on 2026-12-14 |
-| B15-D-3 | Who resolves and cancels an unknown outcome | Resolve: `tenant_owner`, or `workspace_admin` or `approver` of the job's workspace. Cancel: `tenant_owner`, or `workspace_admin` of the workspace. | Decided by the product owner on 2026-12-14 |
-| B15-D-4 | Platform-operator access | A `brandpilot_operator` role (NOLOGIN, granted to named staff logins) that can execute only the three operator functions. DevOps owns the logins and the runbook. | Decided by the product owner on 2026-12-14 |
-| B15-D-5 | Claim of a guessed ID | Zero rows for every non-claimable ID; a guessed due ID is claimed as its own tenant. The tenant is never taken from the payload (D-016). | Accepted in principle; conditions pending AC-65 to AC-79 |
-| B15-D-6 | Interim `failed_terminal` + `tenant_mismatch` rows | Leave them, with no exit. None exist before the pilot. | Decided by the product owner on 2026-12-14 |
-| B15-D-7 | Rollback policy | Reversible (tested down file) until the first pilot tenant; forward-only after. A production down needs `bp-security` sign-off. | Accepted in principle; conditions pending AC-80 to AC-86 |
-| B15-D-8 | Audit row protection (L-1) | App and worker keep `INSERT` on `audit_events`; `audit_events_authz` forces `occurred_at` and `seq`, limits `actor_kind`, and reserves the resolution types for guard functions. | Decided by the product owner on 2026-12-14 |
-| B15-D-9 | `publish_jobs.scheduled_for` | Immutable; a reschedule is a cancel plus a new job. | Decided by the product owner on 2026-12-14 |
-| B15-D-10 | Where migrations live | `db/migrations/` and `db/tests/` now; moved to `packages/db/` when scaffolding is authorised (`CLAUDE.md` §3). | Decided by the product owner on 2026-12-14 |
-| B15-D-11 | Propagation delay (60 s) and 900 s ceiling | Database constants (`bp_publish_propagation_delay()`, the `call_deadline_at` CHECK). Changing either is a migration. Both values stay Proposed (G7, G-A3). | Decided by the product owner on 2026-12-14 |
-| B15-D-12 | Worker write access to approval tables | None in v1. | Decided by the product owner on 2026-12-14 |
+| B15-D-1 | `workflow_runs` | Not in v1; the generic `jobs` table carries all background work. Dropped from ADR-0002; returns with the orchestrator story (AI-002). | Owner, 2026-12-14: "Accept — Use the general job queue." **Decided by the product owner on 2026-12-14.** |
+| B15-D-2 | `video` format | Add the `publish.video` capability key; fail-closed until an adapter probe reports it `available`. | Owner, 2026-12-14: "Accept — Enforce platform-specific capability flags." **Decided by the product owner on 2026-12-14.** |
+| B15-D-3 | Who resolves and cancels an unknown outcome | Resolve: `tenant_owner`, or `workspace_admin` or `approver` of the job's workspace. Cancel: `tenant_owner`, or `workspace_admin` of the workspace. | Owner, 2026-12-14: "Accept — Owner, workspace admins and approvers can resolve; only owner/admin can cancel." **Decided by the product owner on 2026-12-14.** |
+| B15-D-4 | Platform-operator access | A `brandpilot_operator` role (NOLOGIN, granted to named staff logins) that can execute only the three operator functions. DevOps owns the logins and the runbook. | Owner, 2026-12-14: "Accept — Audited, least-privilege access." **Decided by the product owner on 2026-12-14.** |
+| B15-D-5 | Claim of a guessed ID | Zero rows for every non-claimable ID; a guessed due ID is claimed as its own tenant. The tenant is never taken from the payload (D-016). | Owner, 2026-12-14: "Accept with conditions — Atomic claim, tenant-scoped execution context and no arbitrary cross-tenant access." Accepted in principle; conditions pending AC-65 to AC-79. |
+| B15-D-6 | Interim `failed_terminal` + `tenant_mismatch` rows | Leave them, with no exit. None exist before the pilot. | Owner, 2026-12-14: "Accept — Permanent stop unless explicitly released by authorised platform staff." **Decided by the product owner on 2026-12-14.** |
+| B15-D-7 | Rollback policy | Reversible (tested down file) until the first pilot tenant; forward-only after. A production down needs `bp-security` sign-off. | Owner, 2026-12-14: "Accept — Reversible before pilot; forward-only after pilot commencement." Accepted in principle; conditions pending AC-80 to AC-86. |
+| B15-D-8 | Audit row protection (L-1) | App and worker keep `INSERT` on `audit_events`; `audit_events_authz` forces `occurred_at` and `seq`, limits `actor_kind`, and reserves the resolution types for guard functions. | Owner, 2026-12-14: "Accept — Trigger protection; human approvals through dedicated functions." **Decided by the product owner on 2026-12-14.** |
+| B15-D-9 | `publish_jobs.scheduled_for` | Immutable; a reschedule is a cancel plus a new job. | Owner, 2026-12-14: "Accept — Cancel and recreate to reschedule." **Decided by the product owner on 2026-12-14.** |
+| B15-D-10 | Where migrations live | `db/migrations/` and `db/tests/` now; moved to `packages/db/` when scaffolding is authorised (`CLAUDE.md` §3). | Owner, 2026-12-14: "Accept — Until scaffolding is authorised." **Decided by the product owner on 2026-12-14.** |
+| B15-D-11 | Propagation delay (60 s) and 900 s ceiling | Database constants (`bp_publish_propagation_delay()`, the `call_deadline_at` CHECK). Changing either is a migration. Both values stay Proposed (G7, G-A3). | Owner, 2026-12-14: "Accept — Database-owned constants, with documented rationale and tests." **Decided by the product owner on 2026-12-14.** |
+| B15-D-12 | Worker write access to approval tables | None in v1. | Owner, 2026-12-14: "Accept — Approval authority remains separate from execution authority." **Decided by the product owner on 2026-12-14.** |
 
 **P-010 (Proposed, 2026-12-14): `openapi.yaml` contract PR for BP-SCHEMA-B15.** A separate PR, not made in phase B,
 with four additive or descriptive changes (full text in `SCHEMA-B15-SPEC.md` §7, P-1 to P-4). It merges before any API
