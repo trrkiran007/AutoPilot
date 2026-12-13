@@ -1,6 +1,6 @@
 # Connector interface (Governed v1)
 
-**Status:** Proposed. Derived from `docs/01-discovery/integrations/connector-adapter-design.md` and `platform-capability-matrix.md`. The backend language is undecided (Gap Q-007, decision B-12), so the interface is given as language-neutral signatures, then as a Python `Protocol` and a TypeScript `interface`. Both must stay in step; the contract test suite runs against each.
+**Status:** Proposed. Derived from `docs/01-discovery/integrations/connector-adapter-design.md` and `platform-capability-matrix.md`. The backend language is decided (D-013, B-12: TypeScript with NestJS). The TypeScript interface in section 3 is **normative**. Section 1 is the language-neutral definition it must match. The Python `Protocol` was removed (section 2). The contract test suite runs against the TypeScript interface.
 
 **Scope:** Instagram (Business or Creator) and Facebook Pages, publishing only. Comments, direct messages, replies, LinkedIn, YouTube, WhatsApp and the other platforms are **not** in this port. They return when they are scoped, and each adds its own adapter and permissions.
 
@@ -103,135 +103,20 @@ Removed from the connector design's port for v1: `get_publish_status` (folded in
 
 ---
 
-## 2. Python Protocol
+## 2. Python Protocol (removed, 2026-12-13)
 
-```python
-# adapters/port.py  (Proposed; typing.Protocol, Python 3.12+)
-from __future__ import annotations
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Literal, Mapping, Protocol, Sequence, Union, runtime_checkable
-from uuid import UUID
-
-Platform = Literal["instagram", "facebook_page"]
-PublishFormat = Literal["image", "carousel", "reel", "story", "video", "text"]
-ErrorClass = Literal["retryable", "rate_limited", "terminal", "needs_reauth", "permission", "unknown"]
-CapabilityStatus = Literal["available", "unavailable_permission", "unavailable_account_type",
-                           "unavailable_platform", "pending_review", "rate_limited", "unknown"]
-
-@dataclass(frozen=True)
-class VaultHandle:
-    vault_path: str            # opaque; never a secret
-    token_kind: Literal["user_long_lived", "page_access", "app_refresh"]
-    version: int
-
-@dataclass(frozen=True)
-class AccountRef:
-    tenant_id: UUID
-    connected_account_id: UUID
-    platform: Platform
-    external_account_id: str
-    vault: VaultHandle
-
-@dataclass(frozen=True)
-class ConnectorError:
-    error_class: ErrorClass
-    user_message: str
-    platform_code: str | None = None
-    http_status: int | None = None
-    retry_after_seconds: int | None = None
-
-@dataclass(frozen=True)
-class Published:
-    platform_post_ref: str
-    published_at: datetime
-    platform_url: str | None = None
-
-@dataclass(frozen=True)
-class NotProcessed:
-    error: ConnectorError
-
-@dataclass(frozen=True)
-class Unknown:
-    error: ConnectorError
-
-PublishOutcome = Union[Published, NotProcessed, Unknown]
-
-@dataclass(frozen=True)
-class Found:
-    platform_post_ref: str
-    published_at: datetime
-    match_method: Literal["caption_hash", "media_hash", "platform_idempotency_key", "caption_and_time"]
-    platform_url: str | None = None
-
-@dataclass(frozen=True)
-class NotFound:
-    searched_until: datetime
-
-@dataclass(frozen=True)
-class SearchFailed:
-    error: ConnectorError
-
-ReconcileResult = Union[Found, NotFound, SearchFailed]
-
-@dataclass(frozen=True)
-class Capability:
-    status: CapabilityStatus
-    required_scope: str | None = None
-    limit: Mapping[str, int | str] | None = None
-
-@dataclass(frozen=True)
-class CapabilitySnapshotDraft:
-    source: Literal["platform_probe", "permission_grant", "manual_admin", "static_matrix"]
-    account_type: Literal["business", "creator", "page"]
-    granted_permissions: Sequence[str]
-    capabilities: Mapping[str, Capability]
-    platform_api_version: str
-    adapter_version: str
-    unknown_reason: str | None = None
-
-@dataclass(frozen=True)
-class PublishRequest:
-    idempotency_key: str       # 64 hex chars
-    content_version_id: UUID
-    content_hash: str
-    caption: str
-    hashtags: Sequence[str]
-    media_sha256s: Sequence[str]
-    media_urls: Sequence[str]  # signed, short-lived, used only for this call
-    format: PublishFormat
-    ai_disclosure: bool = False
-    alt_text: Sequence[str] = field(default_factory=tuple)
-
-@runtime_checkable
-class SocialConnector(Protocol):
-    platform: Platform
-    adapter_version: str
-
-    def build_authorize_url(self, requested_scopes: Sequence[str], state_nonce: str) -> tuple[str, datetime]: ...
-    async def complete_oauth(self, code: str, state_nonce: str) -> "OAuthGrant | ConnectorError": ...
-    async def discover_capabilities(self, account: AccountRef) -> CapabilitySnapshotDraft | ConnectorError: ...
-    async def publish(self, account: AccountRef, req: PublishRequest) -> PublishOutcome: ...
-    async def find_post(self, account: AccountRef, query: "ReconcileQuery") -> ReconcileResult: ...
-    async def fetch_metrics(self, account: AccountRef, platform_post_ref: str,
-                            metrics: Sequence[str]) -> "MetricsResult | ConnectorError": ...
-    def verify_webhook(self, headers: Mapping[str, str], raw_body: bytes, now: datetime) -> "VerifyOutcome": ...
-    def parse_webhook(self, raw_body: bytes) -> "Sequence[NormalisedEvent] | Malformed": ...
-    async def refresh_token(self, account: AccountRef) -> "TokenRefreshResult": ...
-    async def revoke_grant(self, account: AccountRef) -> "None | ConnectorError": ...
-    def deep_link(self, account: AccountRef) -> str: ...
-    def validate_platform_url(self, url: str, account: AccountRef) -> "None | ValidationError": ...
-    def map_error(self, platform_code: str | None, http_status: int | None, phase: Literal["pre_send", "send", "reconcile", "refresh"]) -> ErrorClass: ...
-```
-
-`OAuthGrant`, `ReconcileQuery`, `MetricsResult`, `VerifyOutcome`, `NormalisedEvent`, `Malformed`, `TokenRefreshResult` and `ValidationError` follow the shapes in section 1. Their dataclasses live beside the Protocol.
+The Python `typing.Protocol` that stood here was removed under decision D-013 (B-12, TypeScript with NestJS). Keeping
+two normative interfaces would let them drift, and the adapters are built in TypeScript only. The Python list of
+operations matched the 13 operations in section 3 one for one, and the error classes are unchanged, so the port itself did
+not change: only its language did. Section 1 remains the neutral source;
+section 3 is normative. The removal is recorded in `docs/03-build-pack/RECONCILIATION-B12.md`.
 
 ---
 
-## 3. TypeScript interface
+## 3. TypeScript interface (normative)
 
 ```ts
-// adapters/port.ts  (Proposed; strict mode)
+// adapters/port.ts  (Normative; TypeScript strict mode)
 export type Platform = "instagram" | "facebook_page";
 export type PublishFormat = "image" | "carousel" | "reel" | "story" | "video" | "text";
 export type ErrorClass = "retryable" | "rate_limited" | "terminal" | "needs_reauth" | "permission" | "unknown";
@@ -525,7 +410,7 @@ Per-key `required` names the scope a status depends on. Clients use it for the "
 
 | # | Item | Owner | Closes when |
 |---|---|---|---|
-| G1 | Language: Python or TypeScript | Architect | Decision B-12 (week 1). Both signatures are kept in step until then. |
+| G1 | Language: Python or TypeScript | Architect | **Closed 2026-12-13** by D-013 (B-12): TypeScript. The Python `Protocol` was removed. |
 | G2 | Meta webhook signature header and handshake parameters | Integration lead | Read Meta webhook docs before the adapter is built. |
 | G3 | Which platforms honour a client idempotency key | Integration lead | Tested against the sandbox. Until then, assume none. |
 | G4 | YouTube refresh-token rules | Integration lead | Out of v1. Needed before a YouTube adapter. |

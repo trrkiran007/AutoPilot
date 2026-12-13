@@ -37,8 +37,8 @@ OpenAPI, typed clients, pagination, consistent error envelopes, correlation IDs,
 
 **Shape.** Option **B**. Components:
 
-- **API service** (FastAPI or NestJS per ADR-0001): versioned REST at `/api/v1`.
-- **Worker image** (one image, two process types): Celery workers or equivalent (ADR-0002).
+- **API service** (NestJS, TypeScript, per ADR-0001 and D-013): versioned REST at `/api/v1`.
+- **Worker image** (one image, two process types): BullMQ workers on Redis (ADR-0002, D-013).
 - **Scheduler** (one process): polls due work with `SKIP LOCKED`.
 - **Webhook receiver:** a route group in the API service, not a separate deployable.
 
@@ -59,7 +59,8 @@ The API and worker share an image digest, promoted from staging to prod (infrast
 
 ## Consequences
 
-- Module rules are enforced by import-linter if FastAPI is chosen (ADR-0001), or by lint rules if NestJS is chosen.
+- Module rules are enforced by lint rules in CI (for example `eslint-plugin-boundaries` or `dependency-cruiser`), since
+  the API is NestJS (ADR-0001). Import-linter is not used.
 - Any module that needs independent scaling or deployment must go through a new ADR. Splitting it is a design change, not a ticket.
 - The OpenAPI document becomes an interface others build against. Changes must be reviewed as contract changes.
 - The SSE events endpoint (`GET /api/v1/events`, frontend §6.1) must be added to the spec. It is a Gap (G-FE-01).

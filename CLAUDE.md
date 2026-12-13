@@ -16,10 +16,13 @@ aimed at Indian SMEs. Claude Code agents build it under human review. Read
 
 ## 2. Stack
 
-- **Pending B-12** (`docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` §8). The proposal is
-  TypeScript end to end: NestJS API, BullMQ workers, React + Vite + Tailwind + shadcn web,
-  PostgreSQL 16 with pgvector, Redis.
-- **Until B-12 is recorded in `docs/DECISIONS.md`, do not scaffold `apps/api` or `apps/worker`.**
+- **Decided (D-013, B-12): TypeScript end to end.** NestJS API, BullMQ workers, React + Vite +
+  Tailwind + shadcn/ui web, PostgreSQL 16 with pgvector, Redis, OpenAPI 3.1 contract, Docker and
+  OpenTofu. Tests: Vitest or Jest, plus Playwright for end to end. The full table is in
+  `docs/DECISIONS.md` D-013. Vitest everywhere and zod for runtime validation are **Proposed** (P-009),
+  not decided.
+- **Do not scaffold `apps/` (api, worker or web) until B-01 and B-04 (Governed v1 and delivery
+  option D) and D-01 (human tech lead) are recorded as Decided in `docs/DECISIONS.md`.**
 - The API contract is `docs/03-build-pack/contracts/openapi.yaml`, and the database is
   `docs/03-build-pack/contracts/schema.sql`. Code is generated from these and must not drift from
   them.

@@ -139,7 +139,7 @@ human lead at about 1 FTE.
 
 | Sprint | Weeks | Agents' work (backlog epics) | Human-only work in parallel | Exit gate |
 |---|---|---|---|---|
-| **0. Set-up** | 0–1 | `bp-devops`: monorepo scaffold, CI, environments plan. `bp-architect`: contract and codegen pipeline. Agent definitions in use. | **Meta business verification and app created.** Name decision (B-02). Counsel engaged. Language decision (B-12). The human lead is named. Test Meta accounts are created by a person. | CI green on an empty app. Agents can open PRs. |
+| **0. Set-up** | 0–1 | `bp-devops`: monorepo scaffold, CI, environments plan. `bp-architect`: contract and codegen pipeline. Agent definitions in use. | **Meta business verification and app created.** Name decision (B-02). Counsel engaged. The human lead is named (D-01). Language decided (B-12, D-013). Test Meta accounts are created by a person. | CI green on an empty app. Agents can open PRs. |
 | **1. Foundation** (E1) | 1–2 | Auth, tenancy, forced RLS, migrations from `schema.sql`, audit events, app shell, design tokens. `bp-qa` writes the isolation suite first. | Review. Privacy, terms and data-deletion pages drafted by an agent, signed off by counsel. | **G1** (isolation suite green) **and G-CAL** (measure and re-forecast) |
 | **2. Brand and AI core** (E2) | 3–4 | Brand profile (versioned), URL ingestion with an SSRF guard, model gateway (ADR-0004), prompt registry, usage ledger, eval harness and baseline | ZenStudios sends real brand material. You label the first golden set (about 40 examples). | ZenStudios profile approved by ZenStudios |
 | **3. Pilot slice** (E3 + caps) | 5–6 | 30-day plan, drafts and variants, approvals, external approval link, **pause, audit export, caps**, **publish kit** | ZenStudios baseline agreed | **G2.** The pilot slice works end to end without Meta. |
@@ -156,25 +156,24 @@ human lead at about 1 FTE.
 
 ---
 
-## 8. Backend language under option D (B-12)
+## 8. Backend language under option D (B-12): decided
 
-ADR-0001's rule was a *human skills check*. With agents writing the code, the drivers change. The
-decision should rest on **what the human reviewer reads fluently**, because review is now the
-limit, and on reuse of BlueMount code.
+**Decided by the product owner 2026-12-13 (D-013): TypeScript end to end, with NestJS for the API and BullMQ for the
+workers.** ADR-0001's *human skills check* no longer applies under option D. The decision rests on
+**what the human reviewer reads fluently**, because review is the limit, and on reuse of BlueMount code.
 
-- **Proposed: TypeScript end to end, with NestJS for the API.**
-  - You already review NestJS daily (Chintu, GetIt, mate).
+- **Why:**
+  - The reviewer already reviews NestJS daily (Chintu, GetIt, mate).
   - One language across web, API, workers and contracts.
   - Shared generated types.
   - The Anthropic TypeScript SDK is first-class.
-- **Consequences:**
-  - ADR-0002's queue changes from Celery to **BullMQ**. Postgres stays the source of truth; only
-    the executor changes.
+- **Consequences (recorded in `docs/03-build-pack/RECONCILIATION-B12.md`):**
+  - ADR-0002's queue is **BullMQ**, not Celery. Postgres stays the source of truth; only the executor changes.
   - The eval harness is written in TypeScript.
-  - The Python `Protocol` in `contracts/connector-interface.md` is dropped.
-- **Choose FastAPI instead** only if your human lead reads Python better than TypeScript.
-
-This needs your decision before sprint 0 scaffolding starts.
+  - The Python `Protocol` in `contracts/connector-interface.md` is removed. The TypeScript interface is normative.
+- **Still blocking sprint 0 scaffolding:** B-01 and B-04 (Governed v1 and option D) and D-01 (human
+  tech lead). `apps/` is not scaffolded until they are recorded as Decided.
+- **B-02 (product name)** blocks the Meta business verification filing, not scaffolding.
 
 ---
 
@@ -216,7 +215,7 @@ This needs your decision before sprint 0 scaffolding starts.
 | # | Decision | Proposal |
 |---|---|---|
 | B-04 | Staffing option: **D (Claude Code)** instead of A, B or C | D |
-| B-12 | Backend language | TypeScript / NestJS (§8) |
+| B-12 | Backend language | **Decided: TypeScript / NestJS (D-013, §8)** |
 | D-01 | Who is the human tech lead and merger, and for how much time | You, or a named BlueMount engineer, at ≥ 0.5 FTE |
 | D-02 | Monthly Claude usage budget | Set at G-CAL from measured cost |
 | D-03 | Git hosting: a private GitHub repo under BlueMount (needed for CI and PRs) | Yes |
