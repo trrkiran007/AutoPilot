@@ -19,6 +19,22 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 | D-010 | 2026-12-13 | First pilot customer is ZenStudios Interiors (Hyderabad, residential interiors): 30 days on Instagram and Facebook, with approval required for every post. | Blueprint §13 |
 | D-011 | 2026-12-13 | Publish only through official APIs or approved providers. No scraping and no browser automation. | Blueprint §2, §11 |
 
+## Proposed by discovery (2026-12-13), waiting for business
+
+See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
+`docs/02-report/CROSS-FUNCTIONAL-REVIEW.md` for conflicts X-01 to X-14. Headlines:
+
+- **P-001:** Build Governed v1, not the full blueprint, in 16 weeks: IG and FB only, approvals,
+  pause and audit, caps, manual GST invoices.
+- **P-002:** No Temporal in v1. Use a Postgres state machine plus an outbox and Celery. *(Answers
+  Q-006.)*
+- **P-003:** Host on AWS Mumbai, with Hyderabad for disaster recovery. Keep primary data in
+  India. *(Partly answers Q-009.)*
+- **P-004:** Six AI roles in v1. Engagement and Analytics are deferred.
+- **P-005:** The pilot starts in weeks 10–11, on Meta app roles (Option A) or the publish kit
+  (Option B).
+- **P-006:** Add one frontend engineer and a contractor, and make DevOps 1 FTE.
+
 ## Open questions
 
 | ID | Question | Owner | Status |
