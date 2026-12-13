@@ -74,7 +74,7 @@ content-version hash, so any edit needs a new approval); (d) **dispatch**, immed
 re-reads pause, approval validity, capability and quota fresh from the database, not from cache.
 
 **Pause.** Four levels: tenant, workspace, channel (account) and campaign. Pause sets queued items to `paused`; it does not
-delete them. Resume requires an explicit unpause. Pause takes effect within 60 seconds for queued jobs (POL-004 test).
+delete them. Resume requires an explicit unpause. Pause takes effect within 5 seconds for queued jobs (`CLAUDE.md` §4.8, NFR-PAUSE-01, acceptance A-11; POL-004 test).
 A pause is itself a policy decision and an audit event. Platform-initiated tenant pause is for abuse or security only and
 notifies the tenant owner.
 

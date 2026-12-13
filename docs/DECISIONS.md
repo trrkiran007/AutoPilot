@@ -89,7 +89,7 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 
 ## Gaps raised by D-016 (B-15), 2026-12-13
 
-Found while checking `contracts/schema.sql` against B-15, and in review round 1 of PR #2 (G-B15-4 to G-B15-7). They
+Found while checking `contracts/schema.sql` against B-15, and in review round 1 of PR #2 (G-B15-4 to G-B15-8). They
 need a schema or API contract change, which story BP-B13-15 does not make. **All of them are closed by one follow-up
 story, BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which must merge before any worker story. Until each is closed,
 `contracts/connector-interface.md` §5 says what the worker does instead (fail closed).
@@ -103,6 +103,7 @@ story, BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which must merge before a
 | G-B15-5 | **`lease_due_publish_jobs` ignores `scheduled_for`** (`schema.sql` lines 1079–1101). A `queued` job with a future `scheduled_for` and a null `next_attempt_at` can be leased early. Add `AND (pj.scheduled_for IS NULL OR pj.scheduled_for <= now())`. Interim: the worker checks `scheduled_for` after setting tenant context and releases the lease (connector-interface §5.5 step 2). | Architect | The condition is in the function and tested. |
 | G-B15-6 | **`SECURITY DEFINER` functions do not put `pg_temp` last in `search_path`.** Every function in `schema.sql` §9 uses `SET search_path = pg_catalog, public`; with `pg_temp` unlisted, Postgres searches it first for relations, so a session's temp table can shadow `publish_jobs` inside a BYPASSRLS function. Fix: `SET search_path = pg_catalog, public, pg_temp` on every definer function (or `pg_catalog, pg_temp` with `public.`-qualified names), and extend the RLS self-check to fail any definer function without a pinned `search_path` or executable by `PUBLIC`. | Architect + Security | All definer functions pinned; self-check enforces it. |
 | G-B15-7 | **The lookup role's grants are broader than the claim needs.** `GRANT UPDATE ON publish_jobs TO brandpilot_lookup` (`schema.sql` line 1423) covers every column. Narrow it to the claim columns (`lease_owner`, `lease_until`, and `state`, `updated_at`, `version` if the claim also moves `rate_limited`/`failed_retryable` to `queued`). Also `REVOKE TEMP ON DATABASE` from `brandpilot_app` and `brandpilot_worker`. | Architect + Security | The grants are narrowed in `schema.sql` and the migration. |
+| G-B15-8 | **`openapi.yaml` still states a 60-second pause target.** The pause operation's description (`openapi.yaml` line 1447) says "Target effect under 60 seconds (SLO, Proposed)". `CLAUDE.md` §4.8, NFR-PAUSE-01, acceptance A-11 and connector-interface §5.4 require 5 s. Change the description to 5 s. Interim: the 5 s rule governs; the OpenAPI text is descriptive only. | Architect | `openapi.yaml` says 5 s. |
 
 No new column is needed for the R1 retry fix: the clean-reconcile marker uses the existing `reconciliation_events`
 table (connector-interface §5.1).

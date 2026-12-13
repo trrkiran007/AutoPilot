@@ -35,9 +35,11 @@
 | `docs/03-build-pack/adr/0003-multi-tenancy-and-isolation.md` | Item 6 said jobs carry `tenant_id` and `workspace_id` in the payload. Now: jobs carry only the ID (B-15); the worker resolves the tenant through a `SECURITY DEFINER` claim function, sets context, and verifies ownership before acting. Link to D-016 added. Round 1: a failed ownership check quarantines the job (not `held`); points at the Proposed G-B15-1 design. | It contradicted B-15. S1, G-B15-1. |
 | `docs/03-build-pack/adr/0004-model-gateway-and-provider-strategy.md` | Structured output: zod is Decided (B-13) instead of Proposed (P-009). Link added. | The ADR called it Proposed. |
 | `docs/03-build-pack/adr/0006-publish-idempotency-and-reconciliation.md` | Procedure step 1 notes that B-15 makes the claim by ID and adds tenant-ownership, idempotency and account-state checks, normative in `connector-interface.md` §5.5. Round 1: step 1 notes `scheduled_for`, the lease rule and quarantine; the "confirmed not found" retry rule is mapped to the clean reconcile. | Its claim step predates B-15. R1, S1, S2. |
+| `docs/03-build-pack/adr/0007-policy-autonomy-engine.md` | Round 1: line 77, pause takes effect within 5 seconds, not 60. | S3; `CLAUDE.md` §4.8, A-11. |
 | `docs/03-build-pack/adr/0017-modular-monolith-and-api-contract.md` | API contract: runtime validation at the API boundary (and configuration, webhooks, inter-service messages) uses zod (B-13); OpenAPI stays the contract. Link added. | B-13 names API boundaries. |
 | `docs/03-build-pack/adr/README.md` | ADR-0002 index row: job identity and claiming Decided (B-15). | Index matches the ADR. |
 | `docs/03-build-pack/contracts/connector-interface.md` | §5.2: new rules for the account-state re-check and tenant ownership, pointing at §5.5. §5.3: `queued` → `sending` guard now lists the §5.5 checks; new guard rows for `queued` → `paused`, `held`, `needs_reauth`, `assisted_pending`, `rate_limited`, with the schema columns that trigger them. New **§5.5 Dispatch procedure** (normative): ID-only payload, atomic by-ID claim, tenant set and ownership confirmed, idempotency verified under the lease, reconcile before retry, policy/pause/account-state re-check, intent written with the re-check in one transaction, outcome. §9: G-B15-1 to G-B15-3. Round 1: clean-reconcile retry rule (§5.1–§5.3, §5.5), quarantine for a tenant mismatch, new §5.6 lease and call duration with `maxCallSeconds` added to the §3 interface, 5 s pause in §5.4, `scheduled_for` in the claim and step 7, new §5.7 for the generic `jobs` table, null-expiry and logging rules, §9 G7 and G-B15-4 to G-B15-7. | B-15 elements missing from §5: tenant ownership, idempotency verification under the lease, and the account/connection state re-check (connection and account active, token reference usable, capability `available`) had edges in the diagram but no guards or order. R1, R3, S1–S6. |
+| `docs/03-build-pack/contracts/events.md` | Round 1: `pause.created` row, 5 s dispatch stop instead of the 60 s propagation SLO. | S3. |
 | `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` | §2: one line on the model policy (D-017). | Where agents are introduced. |
 | `docs/04-delivery/SPRINT-PLAYBOOK.md` | §2 Dispatch: one line that agents run on their definition's `model` and Haiku only as `CLAUDE.md` allows. | Where agents are dispatched. |
 | `docs/04-delivery/STATUS.md` | Blocker table: B-13/B-14/B-15 and the model assignments shown as decided, noting they do not unblock scaffolding. Round 1: "Follow-up stories" table with BP-SCHEMA-B15. | Decisions are listed there. The schema Gaps need a story. |
@@ -60,8 +62,9 @@ These need a schema change, which this story does not make. Each is in `docs/DEC
 | G-B15-5 | `lease_due_publish_jobs` ignores `scheduled_for` (round 1, R3/S4). | The worker checks `scheduled_for` after step 3 and releases the lease. |
 | G-B15-6 | Definer functions' `search_path` does not end with `pg_temp` (round 1, S7). | No worker code exists yet; fixed in BP-SCHEMA-B15. |
 | G-B15-7 | Lookup role has `UPDATE` on all of `publish_jobs`; app and worker can create temp tables (round 1, S7). | As G-B15-6. |
+| G-B15-8 | `openapi.yaml` line 1447 says the pause target is under 60 seconds (round 1, S3). | The 5 s rule governs; the OpenAPI text is descriptive only. |
 
-All seven are closed by one follow-up story, **BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which merges before any
+All eight are closed by one follow-up story, **BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which merges before any
 worker story. No new column is needed for the R1 fix.
 
 ## 3. Not changed
@@ -73,8 +76,8 @@ worker story. No new column is needed for the R1 fix.
 
 PR #2 had two "request changes" reviews: `bp-reviewer` (R1–R4) and `bp-security` (S1–S7 and a recommended design for
 G-B15-1). All were addressed in one new commit on this branch. `schema.sql` and `openapi.yaml` were not edited; every
-finding that needs them is a Gap closed by BP-SCHEMA-B15. The file list in §1 is unchanged by this round: it still
-equals `git diff --stat origin/main...HEAD` (25 files).
+finding that needs them is a Gap closed by BP-SCHEMA-B15. The file list in §1 is unchanged by this round: with the follow-up
+pause commit it gains ADR-0007 and `events.md`, and equals `git diff --stat origin/main...HEAD` (27 files).
 
 | Finding | Resolution | Where |
 |---|---|---|
@@ -84,7 +87,7 @@ equals `git diff --stat origin/main...HEAD` (25 files).
 | R4 (D-017 quote not verbatim) | **Fixed.** Quoted exactly; the expansion of "implementation agents" is outside the quote. | `docs/DECISIONS.md` D-017 |
 | S1 (tenant mismatch parked in re-queueable `held`) | **Fixed, with Gap.** New `quarantined` state: no adapter call or vault read, no retry, operator-only release, audit row, escalation `tenant_mismatch`, on-call page, no other tenant's IDs written. No existing state has operator-only exits (`unknown_needs_review` is left by a tenant user; `failed_terminal` has no exit), so `quarantined` is **Gap G-B15-4**; the interim is `failed_terminal` with `last_error.code = 'tenant_mismatch'`. The caveat that the check mostly catches workspace or RLS bugs is stated. | §5.2, diagram, §5.3, §5.5 step 3; ADR-0002; ADR-0003; ADR-0006 |
 | S2 (no lease-length rule) | **Fixed.** New §5.6: adapter `maxCallSeconds` hard timeout (added to the §3 interface), `lease_seconds >= maxCallSeconds + margin`, lease extended in the step 7 transaction, heartbeat renewal during the send, abort before any platform sub-call if the lease cannot be confirmed, the reconciler waits for `started_at + maxCallSeconds + propagation delay`, and `lease_owner` is a per-claim nonce. It explains why this prevents a lease-expiry double post. | §3, §5.5 steps 2, 7, §5.6; ADR-0002; ADR-0006 |
-| S3 (pause SLO 60 s) | **Fixed.** §5.4 requires at most 5 s from the pause commit to the last new `sending` transition, with a test. ADR-0007 line 77 still says 60 s; it is outside this round and is flagged for the next ADR-0007 edit. | §5.4 |
+| S3 (pause SLO 60 s) | **Fixed, with Gap.** §5.4 requires at most 5 s from the pause commit to the last new `sending` transition, with a test. Follow-up commit in this round: ADR-0007 line 77 and `events.md` line 80 (`pause.created`) changed from 60 s to 5 s. `openapi.yaml` line 1447 still says 60 s and is **Gap G-B15-8**. Not changed: `docs/01-discovery/ai/policy-engine.md` lines 97 and 167 (historical discovery), and `PRD.md` lines 214 and 341, which already require 5 s and only cite the 60 s proposal as the conflict. | §5.4; ADR-0007; `events.md` |
 | S4 (`scheduled_for`) | As R3. | |
 | S5 (generic `jobs` follow steps 1–3 only) | **Fixed.** New §5.7: steps 1–4 for every kind, and the full pre-call checks for every kind that calls an external service (`capability_probe`, `connection_disconnect`, `webhook_resubscribe`, `knowledge_ingest`, and `asset_scan` when the scanner is external), in a table per kind. | §5.7; ADR-0002 |
 | S6 (null expiry, logging) | **Fixed.** A null expiry means unknown: validate with the platform (`discoverCapabilities`) or fail closed to `needs_reauth`. Never log tokens, vault paths, `vault_path` values or token-bearing URLs. Rejected payloads log keys and size only. | §5.3, §5.5 steps 1, 6 |
