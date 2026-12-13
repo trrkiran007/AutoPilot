@@ -57,6 +57,7 @@ One writer per area at a time. An agent writes only inside its own areas.
 |---|---|
 | `docs/03-build-pack/adr/`, `docs/03-build-pack/contracts/`, `packages/contracts/` | `bp-architect` |
 | `packages/db/` (migrations) | `bp-architect` writes; `bp-backend` proposes |
+| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Proposed) and `db/tests/` | `bp-architect` writes migrations; `bp-qa` owns `db/tests/` |
 | `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}` | `bp-backend` |
 | `apps/api/src/modules/{gateway,generation,quality}`, `evals/` | `bp-ai-engineer` |
 | `apps/api/src/modules/{connectors,publishing,webhooks,publish-kit}`, `apps/worker/` | `bp-integrations` |

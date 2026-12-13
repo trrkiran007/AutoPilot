@@ -253,28 +253,30 @@ Plus the BrandPilot-internal class, which is not returned by an adapter:
   earlier than the commit, so anchoring on it shortens the call's window and never lengthens it; §5.6). No platform
   sub-call of that attempt starts or runs after `D`. The attempt's *judge time* is `J = D + propagation delay`; nothing
   may conclude "not on the platform" for the attempt before `J`. `maxCallSeconds` must be the value **in force when the
-  attempt started**, so it is stored on the attempt (`publish_attempts.call_deadline_at`, Gap G-B15-11). Until that
-  column exists, every computation of `D` uses the fixed ceiling `MAX_CALL_SECONDS_CEILING` (900 s) instead of
+  attempt started**, so it is stored on the attempt (`publish_attempts.call_deadline_at`, added by BP-SCHEMA-B15,
+  G-B15-11). Where that migration is not yet applied, every computation of `D` uses the fixed ceiling `MAX_CALL_SECONDS_CEILING` (900 s) instead of
   the adapter's current value; an adapter whose `maxCallSeconds` exceeds the ceiling refuses to start. A deploy that
   lowers `maxCallSeconds` therefore cannot shorten the wait for an attempt already running. **The ceiling may only
   increase** (review round 3, L-c): 900 s is a floor, a configured value below it is ignored (the effective ceiling is
   `max(configured, 900 s)`), and a change that raises it is never rolled back while attempts started under it can still
-  be judged. When G-B15-11 adds `call_deadline_at`, the migration backfills existing attempts with
-  `started_at + the ceiling in force`.
-- **v1: no automatic re-send after an attempt (review round 3, delivery-lead decision).** Until Gap G-B15-10 closes
-  (`reconciliation_events` insert-only, written only by the reconciler), nothing in the database can prove that a
-  "not found" record was not changed after the fact, so **no automatic re-send follows an attempt**. A first attempt
+  be judged. Migration `0002_schema_b15` backfills existing attempts with `started_at + 900 s`, the ceiling in force.
+- **v1: no automatic re-send after an attempt (review round 3, delivery-lead decision).** **No automatic re-send
+  follows an attempt.** BP-SCHEMA-B15 closes Gap G-B15-10 (`reconciliation_events` insert-only, written only through
+  definer functions), which makes such a re-send *possible*; it does not make it active. Activating it is a separate
+  owner decision and contract change (§5.8). A first attempt
   (`attempt_count = 0`) sends normally. Once a job has an attempt, a further send needs a **human re-send
   authorisation** for its latest attempt: the `audit_events` row that `:resolve-unknown` with `outcome: not_published`
   writes (`event_type = 'publish_job.unknown_resolved'`, `actor_kind = 'user'`, `entity_id` = the job,
   `detail.outcome = 'not_published'`, `detail.publish_attempt_id` = the latest attempt's `id`, `occurred_at >= J` of
-  that attempt). `audit_events` is append-only and hash-chained today (UPDATE, DELETE and TRUNCATE revoked, chain
-  trigger), so the authorisation cannot be rewritten.
+  that attempt). `audit_events` is append-only and hash-chained (UPDATE, DELETE and TRUNCATE revoked, chain
+  trigger), so the authorisation cannot be rewritten. Since BP-SCHEMA-B15 only `resolve_unknown_publish_job` can write
+  it (`audit_events_authz`, L-1), and the `queued` → `sending` trigger checks it in the database.
 - **One send per human resolution.** The send it authorises inserts a new attempt (`attempt_no` + 1), which becomes the
   latest attempt; the authorisation then refers to an older attempt and no longer counts. Another send needs another
   reconcile, another `unknown_needs_review` and another human decision. `max_attempts` still bounds the total.
-- **Target behaviour (not active in v1):** automatic re-send after a *clean reconcile* marker, specified in §5.8. It
-  becomes active only when G-B15-10 has merged.
+- **Target behaviour (not active in v1):** automatic re-send after a *clean reconcile* marker, specified in §5.8.
+  G-B15-10 (closed by BP-SCHEMA-B15) is its precondition, not its activation: it becomes active only through a separate
+  owner decision and contract change.
 
 ### 5.2 Rules that shape the diagram
 
@@ -345,9 +347,11 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
-`quarantined` is not yet a value of `publish_jobs.state` in `schema.sql` or of `PublishJobState` in `openapi.yaml`
-(Gap G-B15-4). Until that gap closes, the interim rule in §5.3 applies: the job goes to `failed_terminal` with
-`last_error.code = 'tenant_mismatch'`.
+`quarantined` is a value of `publish_jobs.state` in `schema.sql` since BP-SCHEMA-B15 (G-B15-4, database half). It is
+not yet a value of `PublishJobState` in `openapi.yaml`: that is contract proposal P-010 item 2 in `docs/DECISIONS.md`. Until that
+merges, `openapi.yaml` cannot report the state; no API code exists yet, and P-010 merges before any API story that
+returns publish jobs (`SCHEMA-B15-SPEC.md` §5.6). The interim rule in §5.3 applies only to a database
+where migration `0002_schema_b15` is not applied.
 
 ### 5.3 Transition table
 
@@ -355,9 +359,9 @@ stateDiagram-v2
 |---|---|---|
 | (new) | `queued` | Request accepted. Policy decision `allow` or `approval_required` already satisfied. Outbox `publish_job.state_changed`. |
 | (new) | `assisted_pending` | Target `delivery: assisted`. Creates `assisted_tasks` row pinned to the approved version. |
-| `queued` | `sending` | §5.5 steps 1–7 passed: lease held by this claim's nonce and confirmed long enough for the call (§5.6), tenant ownership confirmed, idempotency verified, `scheduled_for` null or `<= now()`, `attempt_count < max_attempts`, and **either** `attempt_count = 0` **or** the latest attempt has an unconsumed human re-send authorisation (§5.1), policy re-check `allow`, account state usable. `attempt_count` +1. `publish_attempts` row `sending` written **before** the call, in the same transaction as the transition. |
+| `queued` | `sending` | §5.5 steps 1–7 passed: lease held by this claim's nonce and confirmed long enough for the call (§5.6), tenant ownership confirmed, idempotency verified, `scheduled_for` null or `<= now()`, `attempt_count < max_attempts`, and **either** `attempt_count = 0` **or** a human re-send authorisation refers to the latest attempt (§5.1), policy re-check `allow`, account state usable. `attempt_count` +1. `publish_attempts` row `sending` written **before** the call, in the same transaction as the transition. |
 | `queued` | `reconciling` | The job has a latest attempt with no human re-send authorisation, or step 4 found an uncertain attempt. Reconcile first, always. |
-| `queued`, `reconciling` | `quarantined` | Tenant ownership could not be confirmed (§5.5 step 3). No adapter call, no vault read, no retry. Same transaction: lease released; `audit_events` row (`actor_kind = 'system'`, the job ID, the claimed tenant and workspace, which check failed: `workspace`, `account` or `connection`); `escalation_events` row with `reason_code = 'tenant_mismatch'` (G-B15-2). On-call is paged (`CLAUDE.md` §7). **Interim until G-B15-4 and G-B15-2 close:** `failed_terminal` with `last_error = {"code": "tenant_mismatch", "category": "integrity"}` (terminal, so no user or policy edge leaves it), escalation `reason_code = 'dead_letter'` with the audit row carrying `reason: tenant_mismatch`. There is no release in the interim: after the operator closes the incident, the content is published through a new job (new version or slot). **Interim guard (review round 2, L1):** the database does not yet block a transition out of `failed_terminal` (Gap G-B15-12), so `:retry` and `:resolve-unknown` return `409 conflict` for any job in `failed_terminal` or `quarantined`. Detecting a later change needs a database trigger (Gap G-B15-14); until then, the code path that changes a job's state raises an alert if `last_error.code = 'tenant_mismatch'`, and a periodic audit query (Proposed every 5 minutes) compares every append-only `audit_events` row carrying `reason: tenant_mismatch` with the job's current `state` and `last_error` and pages on-call if the job is no longer `failed_terminal` with that code. The only exit from `failed_terminal` is the late-`Published` correction below. |
+| `queued`, `reconciling` | `quarantined` | Tenant ownership could not be confirmed (§5.5 step 3). No adapter call, no vault read, no retry. Same transaction: lease released; `audit_events` row (`actor_kind = 'system'`, the job ID, the claimed tenant and workspace, which check failed: `workspace`, `account` or `connection`); `escalation_events` row with `reason_code = 'tenant_mismatch'` (G-B15-2). On-call is paged (`CLAUDE.md` §7). **Interim, only where migration `0002_schema_b15` is not applied:** `failed_terminal` with `last_error = {"code": "tenant_mismatch", "category": "integrity"}` (terminal, so no user or policy edge leaves it), escalation `reason_code = 'dead_letter'` with the audit row carrying `reason: tenant_mismatch`. There is no release in the interim: after the operator closes the incident, the content is published through a new job (new version or slot). **Interim guard (review round 2, L1):** the database does not yet block a transition out of `failed_terminal` (Gap G-B15-12), so `:retry` and `:resolve-unknown` return `409 conflict` for any job in `failed_terminal` or `quarantined`. Detecting a later change needs a database trigger (Gap G-B15-14); until then, the code path that changes a job's state raises an alert if `last_error.code = 'tenant_mismatch'`, and a periodic audit query (Proposed every 5 minutes) compares every append-only `audit_events` row carrying `reason: tenant_mismatch` with the job's current `state` and `last_error` and pages on-call if the job is no longer `failed_terminal` with that code. The only exit from `failed_terminal` is the late-`Published` correction below. |
 | `quarantined` | `queued` / `cancelled` | **Platform operator only**, through the operator runbook, never through the tenant API or a policy re-evaluation. Audit row with the operator and the reason. A released job re-runs §5.5 from step 1. |
 | `queued` | `paused` | Policy re-check denies for a pause in scope, or `connected_accounts.status` / `social_connections.status` is `paused`. Lease released. |
 | `queued` | `held` | Policy re-check denies for any other (policy) reason. Lease released. Never used for a tenant mismatch. |
@@ -412,11 +416,11 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
    generated for this claim (at least 128 bits), never a hostname or worker name, and the lease length follows §5.6.
    Zero rows means another worker has it, or it is not due, finished, paused or cancelled: complete the BullMQ job and do
    nothing. A claimed `rate_limited` or `failed_retryable` row first takes its §5.3 edge to `queued` (backoff or
-   `retry_after` elapsed) and then continues. **Gap G-B15-1:** `schema.sql` has only `lease_due_publish_jobs` (a batch
-   of due jobs), not a by-ID claim; the Proposed design is in `docs/DECISIONS.md`. Until the by-ID function exists, the
-   worker calls `lease_due_publish_jobs` and processes what it is given, treating the BullMQ message as a wake-up only.
-   That function does not check `scheduled_for` (Gap G-B15-5), so after step 3 the worker checks it itself: a job with
-   `scheduled_for > now()` has its lease released and is left `queued`, with nothing else done. It never reads
+   `retry_after` elapsed) and then continues. The claim is `claim_publish_job(job_id, nonce, lease_seconds)` (G-B15-1, closed by
+   BP-SCHEMA-B15); the reconciler uses `claim_reconcile_job`, and the scheduler's sweep `lease_due_publish_jobs`. Both
+   publish claims check `scheduled_for` (G-B15-5). On a database without migration `0002_schema_b15`, the worker calls
+   `lease_due_publish_jobs`, treats the BullMQ message as a wake-up only, and after step 3 releases the lease of a job
+   with `scheduled_for > now()`, with nothing else done. It never reads
    `publish_jobs` without RLS.
 3. **Set the tenant and confirm ownership.** `SET LOCAL app.tenant_id` to the tenant the claim returned, then re-read the
    job under RLS in the same transaction. Proceed only if all of these hold: the row is visible; `publish_jobs.tenant_id`
@@ -443,11 +447,11 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
    re-send authorisation, the previous outcome is uncertain or already final: go to step 5's reconcile branch. The
    reconciler, not the worker, moves the job to `published`. (Earlier attempts need no check: by step 7, each one had a
    human re-send authorisation before the next attempt was written.)
-5. **Reconcile before any retry.** If `attempt_count > 0` and the latest attempt has no unconsumed human re-send
-   authorisation (§5.1), or step 4 found an uncertain attempt, move `queued` → `reconciling` and stop (§5.2). If the
+5. **Reconcile before any retry.** If `attempt_count > 0` and no human re-send authorisation refers to the latest
+   attempt (§5.1), or step 4 found an uncertain attempt, move `queued` → `reconciling` and stop (§5.2). If the
    latest attempt has one and `attempt_count < max_attempts`, continue to step 6: this is the one send that resolution
    allows. A worker never sends again on a job whose latest attempt has no confirmed outcome. (Target, §5.8: a fresh
-   clean-reconcile marker also allows one send, once G-B15-10 has merged.)
+   clean-reconcile marker would also allow one send, but only after a separate owner decision activates §5.8.)
 6. **Re-check policy, pause and account state.** Evaluate the dispatch checkpoint of the policy engine (ADR-0007), which
    writes a `policy_decisions` row (`action = 'publish'`) before the side effect, and read the account state:
    - pause in scope (`pauses` active at tenant, workspace, channel or campaign level) → `paused`; other deny → `held`;
@@ -471,7 +475,7 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
    `access_token=`).
 7. **Write intent, then call.** In one transaction, with the job row locked: run the step 6 checks again (this is the
    "immediately before the platform call" re-check of §5.2), re-check `scheduled_for` (null or `<= now()`) and, if the
-   job has a latest attempt, that its human re-send authorisation exists and is unconsumed; then transition `queued` → `sending` conditional on
+   job has a latest attempt, that a human re-send authorisation refers to it; then transition `queued` → `sending` conditional on
    `state = 'queued'`, `lease_owner` = this claim's nonce and `lease_until > now()`, increment `attempt_count`, insert
    the `publish_attempts` row (`status = 'sending'`, `attempt_no` = the new count, `started_at = now()`), set
    `lease_until = D + margin` where `D = started_at + maxCallSeconds` (§5.1, §5.6), and write the outbox event. The
@@ -552,9 +556,10 @@ checks** immediately before each external call: the account and token re-check o
 the policy and pause check where ADR-0007 defines a checkpoint for that action, and a progress or intent write before
 the call, so that a crash is recovered by re-checking rather than by repeating the call blindly.
 
-**No lease yet (Gap G-B15-9).** The `jobs` table has no `lease_owner`, `lease_until`, `next_attempt_at` or
-`scheduled_for` columns, so the Proposed `claim_job` cannot be built and no `jobs` worker can rely on a lease. Until
-G-B15-9 (and G-B15-1) close, the interim rule is:
+**Lease (G-B15-9, closed by BP-SCHEMA-B15).** `jobs` now has `lease_owner`, `lease_until`, `next_attempt_at` and
+`scheduled_for`; `claim_job` claims a due `queued` job by ID (J1) and `sweep_expired_job_leases` moves a `running` job
+whose lease expired to `failed` with `error.code = 'interrupted'`. A swept job is still never re-run automatically.
+The rule below described the system before the migration and is kept for a database where it is not applied:
 
 - The claim is the conditional transition `queued` → `running` (`UPDATE jobs SET state = 'running', started_at =
   now(), version = version + 1 WHERE id = $id AND state = 'queued'` under tenant context). Exactly one worker wins.
@@ -594,9 +599,11 @@ A new kind is added to this table, with its checks, in the same PR that adds the
 
 ### 5.8 Target: automatic re-send after a clean reconcile (NOT ACTIVE IN v1)
 
-**Status: target behaviour, not active in v1.** It becomes active only when Gap G-B15-10 has merged
+**Status: target behaviour, not active in v1.** Its precondition, Gap G-B15-10, is closed by BP-SCHEMA-B15
 (`reconciliation_events` insert-only, `missing_on_platform` rows written only through the reconciler's definer function,
-`publish_attempts.started_at` and `call_deadline_at` immutable). Until then §5.1–§5.5 apply as written: after an attempt,
+`publish_attempts.started_at` and `call_deadline_at` immutable). That does **not** activate it: activation is a separate
+owner decision and contract change, and no database object reads a `missing_on_platform` row to permit a send. Until
+then §5.1–§5.5 apply as written: after an attempt,
 only a human resolution allows a send. No interim trust rule exists. Review round 3 showed that any rule which checks a
 mutable marker can be fooled by an `UPDATE` (a double post) or can strand a job, so none is used.
 
@@ -639,6 +646,7 @@ Activating the target is a contract change to this section and needs `bp-securit
     "publish.image":    { "status": "available" },
     "publish.carousel": { "status": "available", "limit": { "items_max": 20 } },
     "publish.reel":     { "status": "available" },
+    "publish.video":    { "status": "unavailable_platform" },
     "publish.story":    { "status": "unavailable_account_type" },
     "publish.text":     { "status": "unavailable_platform" },
     "insights.read":    { "status": "unavailable_permission", "required": "instagram_manage_insights" }
@@ -649,7 +657,7 @@ Activating the target is a contract change to this section and needs `bp-securit
 }
 ```
 
-Capability keys in v1: `publish.image`, `publish.carousel`, `publish.reel`, `publish.story`, `publish.text`, `insights.read`. Comments and DM keys are out of v1. Their absence is not "unavailable"; the product does not show them.
+Capability keys in v1: `publish.image`, `publish.carousel`, `publish.reel`, `publish.story`, `publish.video`, `publish.text`, `insights.read` (`publish.video` added by BP-SCHEMA-B15, G-B15-3, decision D-2; `capability_snapshots_keys_ck` rejects any other key). Comments and DM keys are out of v1. Their absence is not "unavailable"; the product does not show them.
 
 Per-key `required` names the scope a status depends on. Clients use it for the "needs this permission" hint. It is not a promise that the scope can be granted.
 
@@ -702,17 +710,17 @@ Per-key `required` names the scope a status depends on. Clients use it for the "
 | G5 | Instagram daily publish limit, 100 or 50 | Integration lead | Read `content_publishing_limit` at runtime and confirm. |
 | G6 | Page and system user token lifetimes | Integration lead | Platform token pages. |
 | G7 | Reconcile window length (30 minutes is Proposed), and the clean-reconcile TTL (10 minutes), lease margin (30 s) and propagation delay (60 s), also Proposed (§5.1, §5.6, §5.8). Tune the window together with the 900 s ceiling: in v1 `J` is about 16 minutes after the attempt starts, so a 30-minute window and a 15-minute reconcile tick leave at most one search between `J` and the window, and many unknown outcomes will reach a person (fail-safe). The window must never be shorter than `J - started_at` | Backend and QA | Tuned with the kill-point matrix. |
-| G-B15-1 | No by-ID claim function, so a worker cannot load a job from an ID-only payload under forced RLS (§5.5 step 2) | Architect + Security | `schema.sql` adds the `SECURITY DEFINER` claim functions (Proposed design in `docs/DECISIONS.md`). Story BP-SCHEMA-B15. |
-| G-B15-2 | No escalation reason code for a tenant-ownership mismatch (§5.5 step 3) | Architect + Security | `escalation_events.reason_code` gains `tenant_mismatch`. Story BP-SCHEMA-B15. |
-| G-B15-3 | Job format `video` has no `publish.video` capability key, so it always fails closed (§5.5 step 6, §6) | Architect + Integrations | `schema.sql` and §6 agree. Story BP-SCHEMA-B15. |
-| G-B15-4 | No `quarantined` value in `publish_jobs.state` or `PublishJobState`, so a tenant mismatch cannot be quarantined yet (§5.3, §5.5 step 3). Interim: `failed_terminal` with `last_error.code = 'tenant_mismatch'` | Architect + Security | `schema.sql` and `openapi.yaml` add the state with operator-only exits. Story BP-SCHEMA-B15. |
-| G-B15-5 | `lease_due_publish_jobs` ignores `scheduled_for` (§5.5 step 2). Interim: the worker checks it after step 3 and releases the lease | Architect | The function checks `scheduled_for IS NULL OR scheduled_for <= now()`. Story BP-SCHEMA-B15. |
-| G-B15-6 | `SECURITY DEFINER` functions use `search_path = pg_catalog, public`, without `pg_temp` last, so temp tables can shadow relations | Architect + Security | Every definer function pins `search_path = pg_catalog, public, pg_temp`. Story BP-SCHEMA-B15. |
-| G-B15-7 | `brandpilot_lookup` has `UPDATE` on every column of `publish_jobs`, and app and worker roles can create temp tables | Architect + Security | Grant narrowed to the claim columns; `TEMP` revoked. Story BP-SCHEMA-B15. |
-| G-B15-8 | `openapi.yaml` (pause operation, line 1447) still says the pause target is under 60 seconds; §5.4 requires 5 s | Architect | `openapi.yaml` says 5 s. Story BP-SCHEMA-B15. |
-| G-B15-9 | The generic `jobs` table has no `lease_owner`, `lease_until`, `next_attempt_at` or `scheduled_for`, so neither a lease nor the Proposed `claim_job` is possible (§5.7). Interim: claim by the conditional `queued` → `running` transition; a `running` job is never re-run automatically | Architect + Security | `schema.sql` adds the columns and `claim_job`. Story BP-SCHEMA-B15. |
-| G-B15-10 | `reconciliation_events` and `publish_attempts` are not append-only: app and worker can `UPDATE` (and app can `DELETE`) them, so a clean-reconcile marker or an attempt's `started_at` can be changed after the fact (§5.1). Interim: no marker is trusted; no automatic re-send after an attempt (§5.1), only a human resolution | Architect + Security | `reconciliation_events` is insert-only (REVOKE UPDATE, DELETE; no-mutation trigger), `missing_on_platform` rows are written only through a reconciler or `:resolve-unknown` definer function, and `publish_attempts.started_at` and `call_deadline_at` are immutable. Story BP-SCHEMA-B15. |
-| G-B15-11 | `publish_attempts` does not record the call deadline, so `maxCallSeconds` is not fixed per attempt (§5.1, §5.6). Interim: `D` uses `MAX_CALL_SECONDS_CEILING` (900 s Proposed) | Architect | `publish_attempts.call_deadline_at` exists, is set in step 7 and is immutable. Story BP-SCHEMA-B15. |
-| G-B15-12 | Nothing in the database blocks a transition out of `failed_terminal` (or the future `quarantined`), and `openapi.yaml` `:resolve-unknown` documents no `409` for them (`:retry` already has `409 conflict` for "not retryable in the current state") (§5.3). Interim: the API returns `409 conflict` for them | Architect + Security | A transition trigger allows only the operator path and the late-`Published` correction; `openapi.yaml` documents the `409`. Story BP-SCHEMA-B15. |
-| G-B15-13 | `openapi.yaml` does not describe the v1 human-gated retry: `:cancel` (line 2411) does not accept `unknown_needs_review`, and `:retry` (line 2436) says a not-found reconcile "returns to `queued`" (§5.3) | Architect | `:cancel` accepts `unknown_needs_review` for operators and tenant admins; `:retry` and `:resolve-unknown` describe the v1 rule. Story BP-SCHEMA-B15. |
-| G-B15-14 | No database trigger records or blocks a change to a `tenant_mismatch` job, so the alert depends on the code path and a sweep (§5.3) | Architect + Security | A trigger on `publish_jobs` writes an audit row and raises an alert on any change to `state` or `last_error` of such a job (with G-B15-12). Story BP-SCHEMA-B15. |
+| G-B15-1 | No by-ID claim function, so a worker cannot load a job from an ID-only payload under forced RLS (§5.5 step 2) | Architect + Security | `schema.sql` adds the `SECURITY DEFINER` claim functions (Proposed design in `docs/DECISIONS.md`). **Closed by BP-SCHEMA-B15:** `claim_publish_job`, `claim_reconcile_job` and `claim_job`. `workflow_runs` is not in v1 (D-1, Proposed). |
+| G-B15-2 | No escalation reason code for a tenant-ownership mismatch (§5.5 step 3) | Architect + Security | `escalation_events.reason_code` gains `tenant_mismatch`. **Closed by BP-SCHEMA-B15** (`escalation_events_reason_code_ck`). |
+| G-B15-3 | Job format `video` has no `publish.video` capability key, so it always fails closed (§5.5 step 6, §6) | Architect + Integrations | `schema.sql` and §6 agree. **Closed by BP-SCHEMA-B15:** `publish.video` in §6.1 and `capability_snapshots_keys_ck` (D-2, Proposed). |
+| G-B15-4 | No `quarantined` value in `publish_jobs.state` or `PublishJobState`, so a tenant mismatch cannot be quarantined yet (§5.3, §5.5 step 3). Interim: `failed_terminal` with `last_error.code = 'tenant_mismatch'` | Architect + Security | `schema.sql` and `openapi.yaml` add the state with operator-only exits. **Database half closed by BP-SCHEMA-B15** (state, operator-only exits E19). **API half open:** `PublishJobState` gains `quarantined` in contract proposal P-010 item 2. |
+| G-B15-5 | `lease_due_publish_jobs` ignores `scheduled_for` (§5.5 step 2). Interim: the worker checks it after step 3 and releases the lease | Architect | The function checks `scheduled_for IS NULL OR scheduled_for <= now()`. **Closed by BP-SCHEMA-B15.** |
+| G-B15-6 | `SECURITY DEFINER` functions use `search_path = pg_catalog, public`, without `pg_temp` last, so temp tables can shadow relations | Architect + Security | Every definer function pins `search_path = pg_catalog, public, pg_temp`. **Closed by BP-SCHEMA-B15**; `security_self_check()` enforces it. |
+| G-B15-7 | `brandpilot_lookup` has `UPDATE` on every column of `publish_jobs`, and app and worker roles can create temp tables | Architect + Security | Grant narrowed to the claim columns; `TEMP` revoked. **Closed by BP-SCHEMA-B15**: column-level grants; `TEMPORARY` revoked from `PUBLIC`. |
+| G-B15-8 | `openapi.yaml` (pause operation, line 1447) still says the pause target is under 60 seconds; §5.4 requires 5 s | Architect | `openapi.yaml` says 5 s. **Open:** contract proposal P-010 item 1 in `docs/DECISIONS.md` (`openapi.yaml` is changed only in its own PR). |
+| G-B15-9 | The generic `jobs` table has no `lease_owner`, `lease_until`, `next_attempt_at` or `scheduled_for`, so neither a lease nor the Proposed `claim_job` is possible (§5.7). Interim: claim by the conditional `queued` → `running` transition; a `running` job is never re-run automatically | Architect + Security | `schema.sql` adds the columns and `claim_job`. **Closed by BP-SCHEMA-B15**, with `sweep_expired_job_leases`. |
+| G-B15-10 | `reconciliation_events` and `publish_attempts` are not append-only: app and worker can `UPDATE` (and app can `DELETE`) them, so a clean-reconcile marker or an attempt's `started_at` can be changed after the fact (§5.1). Interim: no marker is trusted; no automatic re-send after an attempt (§5.1), only a human resolution | Architect + Security | `reconciliation_events` is insert-only (REVOKE UPDATE, DELETE; no-mutation trigger), `missing_on_platform` rows are written only through a reconciler or `:resolve-unknown` definer function, and `publish_attempts.started_at` and `call_deadline_at` are immutable. **Closed by BP-SCHEMA-B15.** This does not activate automatic re-send (§5.8): that is a separate owner decision. |
+| G-B15-11 | `publish_attempts` does not record the call deadline, so `maxCallSeconds` is not fixed per attempt (§5.1, §5.6). Interim: `D` uses `MAX_CALL_SECONDS_CEILING` (900 s Proposed) | Architect | `publish_attempts.call_deadline_at` exists, is set in step 7 and is immutable. **Closed by BP-SCHEMA-B15** (backfill `started_at + 900 s`). |
+| G-B15-12 | Nothing in the database blocks a transition out of `failed_terminal` (or the future `quarantined`), and `openapi.yaml` `:resolve-unknown` documents no `409` for them (`:retry` already has `409 conflict` for "not retryable in the current state") (§5.3). Interim: the API returns `409 conflict` for them | Architect + Security | A transition trigger allows only the operator path and the late-`Published` correction; `openapi.yaml` documents the `409`. **Database half closed by BP-SCHEMA-B15** (`publish_jobs_transition_guard`). **API half open:** the `409` on `:resolve-unknown`, contract proposal P-010 item 3. |
+| G-B15-13 | `openapi.yaml` does not describe the v1 human-gated retry: `:cancel` (line 2411) does not accept `unknown_needs_review`, and `:retry` (line 2436) says a not-found reconcile "returns to `queued`" (§5.3) | Architect | `:cancel` accepts `unknown_needs_review` for operators and tenant admins; `:retry` and `:resolve-unknown` describe the v1 rule. **Database half closed by BP-SCHEMA-B15** (`cancel_unknown_publish_job`, `operator_cancel_publish_job`). **API half open:** contract proposal P-010 item 4. |
+| G-B15-14 | No database trigger records or blocks a change to a `tenant_mismatch` job, so the alert depends on the code path and a sweep (§5.3) | Architect + Security | A trigger on `publish_jobs` writes an audit row and raises an alert on any change to `state` or `last_error` of such a job (with G-B15-12). **Closed by BP-SCHEMA-B15** (`publish_jobs_tenant_mismatch_watch`, `BP005` lock). |

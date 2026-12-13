@@ -56,7 +56,7 @@ unique constraint on the same key, so the database refuses a second post row.
 | `failed_retryable` | Safe to retry: the platform rejected with a clear transient error and no post exists | `failed-retryable` |
 | `failed_terminal` | Will never succeed as sent. Human task created. | `failed_terminal` |
 | `needs_reconciliation` | Outcome unknown. No retry until reconciled. | `needs-reconciliation`, `unknown` |
-| `needs_human` | Reconciliation found nothing or ambiguous data after the window | `unknown_needs_review` |
+| `needs_human` | Reconciliation found nothing or ambiguous data after the window, or `NotFound` from a search that started at or after `J` (v1) | `unknown_needs_review` |
 | `paused` | Pause flag set; job not dispatched | (ADR-0007) |
 
 Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `failed`, `unknown`.

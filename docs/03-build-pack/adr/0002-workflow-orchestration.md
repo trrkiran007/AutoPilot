@@ -66,7 +66,9 @@ Option **B** for v1: BullMQ on Redis as the executor, with the Postgres state ma
 (pg-boss or graphile-worker) is the named fallback if Redis is to be removed from v1. The Postgres state machine is the
 source of truth in every case.
 
-- **State lives in Postgres:** `publish_jobs`, `publish_attempts`, `approval_requests`, `content_items`, `workflow_runs`.
+- **State lives in Postgres:** `publish_jobs`, `publish_attempts`, `approval_requests`, `content_items`, and the generic
+  `jobs` table. v1 has no `workflow_runs` table: it returns with the orchestrator story (AI-002), with its own claim
+  function (BP-SCHEMA-B15, decision B15-D-1, Proposed).
   Every state change is a transition row with the actor and the policy decision ID.
 - **Scheduler:** polls due work with `SELECT ... FOR UPDATE SKIP LOCKED` and enqueues the executor. A scheduler process is
   separate from the API and the workers.
@@ -88,7 +90,7 @@ source of truth in every case.
 > executor, revisit triggers) is still Proposed.
 
 - **A BullMQ job carries only an ID.** The BullMQ `jobId` is the `publish_jobs.id` of the row it executes (or, for
-  other work, the `id` of the relevant state-machine row, such as `approval_requests.id` or `workflow_runs.id`). The
+  other work, the `id` of the relevant state-machine row, such as `approval_requests.id` or `jobs.id`). The
   payload holds nothing else that the worker trusts. Tenant and workspace are never taken from the payload; the worker
   resolves them from Postgres (ADR-0003 item 6). Because the ID is deterministic, re-enqueueing the same row is an
   idempotent `add`: BullMQ does not create a second job while one with that ID is still held in Redis.
