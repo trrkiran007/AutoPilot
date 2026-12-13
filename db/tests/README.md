@@ -139,9 +139,9 @@ fixture surgery from inside a worker transaction), `bp_test.e04`, `clone_pj`, `p
 | `sql/D7-table_constraints.sql` | CHECKs, NOT NULL and GENERATED ALWAYS on the record table |
 
 
-### Result against the architect's migration (b6b... merged, 0001a + 0002 up/validate/down)
+### Result against the architect's migration (origin/bp/SCHEMA-B15 at afc9ad5: 0001a + 0002 up/validate/down)
 
-`db/tests/run.sh` : 110 tests, 110 passed. 34 are new (AC-65 to AC-87, D5-*, D7-*); 42 existing tests were adapted (below).
+`db/tests/run.sh` : 110 tests, 110 passed. 34 are new (AC-65 to AC-87, D5-*, D7-*); 36 existing test files were adapted (below).
 
 ### Existing tests adapted for D-5 (no security assertion weakened)
 
