@@ -77,11 +77,14 @@ Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `f
 - If the platform supports lookup by external reference, use `find_by_job_key` (Gap G-A3).
 - If not, search the account's recent posts by caption hash, media hash and a time window (connector design §6).
 - Found: write `published` with the platform ref. No successful search by the end of the window: `needs_human` and a
-  human task. A successful "not found" wins over the window. In the normative state machine
-  (`contracts/connector-interface.md` §5.1–§5.3) this "confirmed not found" is the **clean reconcile**: a
-  `reconciliation_events` row `missing_on_platform` for the latest attempt, whose `checked_at` is the time the search
-  **started**, at or after that attempt's judge time (call deadline plus propagation delay). It allows exactly one more
-  send from `queued`, through the same pre-call checks as a first send. A late `Published` reply is always recorded.
+  human task. A late `Published` reply is always recorded.
+- **v1: a "not found" never re-sends on its own** (review round 3, delivery-lead decision). Until Gap G-B15-10 makes
+  `reconciliation_events` insert-only and reconciler-written, a confirmed "not found" (a search that started at or
+  after the attempt's judge time) also goes to `needs_human` (`unknown_needs_review`). A person then resolves it:
+  published (with the post reference), not published (which authorises exactly one re-send, through the same pre-call
+  checks as a first send), or cancel. See `contracts/connector-interface.md` §5.1–§5.3.
+- **Target (not active in v1):** once G-B15-10 has merged, a confirmed "not found" becomes a **clean reconcile** marker
+  that allows exactly one automatic re-send (`contracts/connector-interface.md` §5.8).
 - Reconciliation results go to `reconciliation_events` (matched, missing_on_platform, drift, resolved, needs_human).
 
 **Alarms.** Any duplicate (S3 greater than zero) is SEV-1 and pages a human (observability §4, §7).

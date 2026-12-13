@@ -111,9 +111,11 @@ source of truth in every case.
   - the policy and pause re-check at dequeue (a deny moves the job to `paused` or `held`, not `sending`);
   - the account and connection state re-check (connection and account active, token reference usable, capability
     `available`), which moves the job to `needs_reauth` or `assisted_pending` instead of `sending`;
-  - reconcile first: a job whose latest attempt has no fresh clean reconcile goes `queued` → `reconciling`, never
-    straight to `sending`; one clean reconcile (`reconciliation_events` `missing_on_platform` for the latest attempt)
-    allows exactly one more send, through the same pre-call checks (§5.1, §5.5 step 5);
+  - reconcile first: a job that already has an attempt goes `queued` → `reconciling`, never straight to `sending`. In
+    v1 there is **no automatic re-send** after an attempt: a `NotFound` goes to `unknown_needs_review`, and only a
+    person's `not_published` resolution (recorded in append-only `audit_events`) allows exactly one more send, through
+    the same pre-call checks (§5.1, §5.5 step 5). Automatic re-send after a clean-reconcile marker is target behaviour,
+    not active until Gap G-B15-10 has merged (§5.8);
   - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), set at step 7 to the attempt's call deadline
     (`started_at + maxCallSeconds`, on the database clock) plus a margin and confirmed by heartbeat, so it cannot expire
     while a call is in flight, and a crashed send is recovered through `reconciling` when it does expire (§5.6);
