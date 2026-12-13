@@ -290,6 +290,12 @@ Plus the BrandPilot-internal class, which is not returned by an adapter:
 - **Not before the slot.** A job is never claimed or sent before `scheduled_for` (null means "as soon as approved").
 - **The whole dequeue order is §5.5.** Every dispatch, first send or retry, follows it.
 - **In-flight sends finish.** A pause does not interrupt `sending`. The outcome is recorded and then the pause applies to the next step.
+- **Leases belong to the claim functions (BP-SCHEMA-B15, security review F-2).** Only `claim_publish_job`,
+  `claim_reconcile_job` and `lease_due_publish_jobs` start a lease; the worker holds no `UPDATE` on `lease_owner` or
+  `lease_until`. Every state change by the app or the worker releases the lease, except `queued` → `sending`, which
+  keeps the claim lease (checked against `clock_timestamp()`) until the attempt intent row sets the call lease
+  `D + margin`. The worker still fences every write with `WHERE lease_owner = <its nonce>`, because the database
+  cannot tell which worker holds a live lease.
 - **Crash during send.** A `sending` row whose lease has expired is treated as `unknown` (see the `sending -> reconciling` edge). Step 7 sets the lease to the attempt's call deadline plus a margin, so it cannot expire while a live call is in flight (§5.6), and the reconciler does not judge the attempt before its judge time `J` (§5.1).
 
 ```mermaid
@@ -319,7 +325,7 @@ stateDiagram-v2
     quarantined --> queued : platform operator releases after investigation
     quarantined --> cancelled : platform operator cancels
 
-    sending --> published : platform accepted and post ref recorded
+    sending --> published : platform accepted and post ref recorded, or late Published recorded
     sending --> failed_retryable : not processed (documented)
     sending --> rate_limited : rate limited before processing
     sending --> failed_terminal : terminal platform rejection
@@ -327,7 +333,7 @@ stateDiagram-v2
     sending --> assisted_pending : permission missing for action
     sending --> reconciling : unknown outcome or lease lost
 
-    reconciling --> published : find_post found the post
+    reconciling --> published : find_post found the post, or late Published recorded
     reconciling --> unknown_needs_review : search after judge time found nothing, or window passed with no successful search
     reconciling --> quarantined : tenant ownership not confirmed
 
@@ -336,6 +342,12 @@ stateDiagram-v2
 
     unknown_needs_review --> published : person confirms with a post URL, or late Published recorded
     failed_terminal --> published : late Published recorded for one of its attempts
+    queued --> published : late Published recorded for an earlier attempt
+    paused --> published : late Published recorded
+    held --> published : late Published recorded
+    rate_limited --> published : late Published recorded
+    needs_reauth --> published : late Published recorded
+    failed_retryable --> published : late Published recorded
     unknown_needs_review --> queued : person resolves not published, authorising one re-send
     unknown_needs_review --> cancelled : operator or tenant admin cancels
 
@@ -371,7 +383,7 @@ where migration `0002_schema_b15` is not applied.
 | `queued`, `held`, `paused`, `rate_limited`, `needs_reauth` | `cancelled` | Allowed only before `sending`. Otherwise `409 not_cancellable`. |
 | `unknown_needs_review` | `cancelled` | Outcome (c) of a human resolution: a platform operator or a tenant admin cancels. Audit row with the actor and the reason; the `unknown_outcome` escalation is resolved. `openapi.yaml` `:cancel` does not yet accept this state (Gap G-B15-13); until it does, only a platform operator cancels, through the operator runbook. |
 | `sending` | `published` | `PublishOutcome.Published`. Creates one `platform_posts` row (`source automated`), sets `publish_jobs.platform_post_id`. Unique index blocks a second. |
-| `reconciling`, `unknown_needs_review`, `failed_terminal` | `published` | **Late `Published` (round 2, L3):** an adapter call for one of the job's attempts returned `Published` after its lease was lost or the job moved on. Recorded by attempt ID, not under the lease: the attempt outcome, one `platform_posts` row and `platform_post_id`, an audit row, and any open `unknown_outcome` or `dead_letter` escalation resolved with the reason. A job in `quarantined` (or the interim `failed_terminal` with `tenant_mismatch`) records the post and attempt outcome but keeps its state for the operator. If the `platform_posts` insert conflicts with a row already recorded for the job, two posts exist: a `CLAUDE.md` §7 stop condition, escalation and page. |
+| `sending`, `reconciling`, `unknown_needs_review`, `failed_terminal`, and `queued`, `paused`, `held`, `rate_limited`, `needs_reauth`, `failed_retryable` (edge E22 in `SCHEMA-B15-SPEC.md` §2.6, L-3) | `published` | **Late `Published` (round 2, L3):** written only by the database function `record_late_published`. an adapter call for one of the job's attempts returned `Published` after its lease was lost or the job moved on. Recorded by attempt ID, not under the lease: the attempt outcome, one `platform_posts` row and `platform_post_id`, an audit row, and any open `unknown_outcome` or `dead_letter` escalation resolved with the reason. A job in `quarantined` (or the interim `failed_terminal` with `tenant_mismatch`) records the post and attempt outcome but keeps its state for the operator. If the `platform_posts` insert conflicts with a row already recorded for the job, two posts exist: a `CLAUDE.md` §7 stop condition, escalation and page. |
 | `sending` | `failed_retryable` | `NotProcessed` with a documented guarantee. |
 | `sending` | `reconciling` | `Unknown`, or lease expired while `sending` (§5.6). |
 | `sending` | `rate_limited` / `needs_reauth` / `failed_terminal` / `assisted_pending` | Error class `rate_limited` / `needs_reauth` / `terminal` / `permission`. The permission path also writes a new capability snapshot (`unavailable_permission`). |
@@ -477,8 +489,8 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
    "immediately before the platform call" re-check of §5.2), re-check `scheduled_for` (null or `<= now()`) and, if the
    job has a latest attempt, that a human re-send authorisation refers to it; then transition `queued` → `sending` conditional on
    `state = 'queued'`, `lease_owner` = this claim's nonce and `lease_until > now()`, increment `attempt_count`, insert
-   the `publish_attempts` row (`status = 'sending'`, `attempt_no` = the new count, `started_at = now()`), set
-   `lease_until = D + margin` where `D = started_at + maxCallSeconds` (§5.1, §5.6), and write the outbox event. The
+   the `publish_attempts` row (`status = 'sending'`, `attempt_no` = the new count, `started_at = now()`), whose insert
+   makes the database set `lease_until = D + margin` (`publish_attempts_set_call_lease`), where `D = started_at + maxCallSeconds` (§5.1, §5.6), and write the outbox event. The
    statement returns `D - clock_timestamp()`, the time left to the deadline; the worker starts its local monotonic timer
    **before** sending that statement, so its local deadline is never later than `D`. If the conditional update changes
    zero rows, the lease is lost: stop without calling. If the transaction (lock wait included) runs longer than the
@@ -508,7 +520,7 @@ first call is still running), and let a second send through: two posts.
   every platform sub-call the worker checks that the sub-call's own timeout ends before the local deadline; if not, it
   does not start it. The abort signal fires at the local deadline.
 - **Lease length.** The claim lease (step 2) only has to cover steps 3–7; its length is within the claim function's
-  fixed range (G-B15-1). Step 7 then sets `lease_until = D + margin` (margin Proposed 30 s, covering monotonic-clock
+  fixed range (G-B15-1). Step 7's attempt row then sets `lease_until = D + margin` (in the database) (margin Proposed 30 s, covering monotonic-clock
   drift over at most `MAX_CALL_SECONDS_CEILING` and the time to record the outcome). The lease therefore covers the
   whole call by construction, whatever the call's length; it never needs to be extended past `D + margin`, because
   no call runs past `D`.
