@@ -9,6 +9,9 @@
 -- Decision D-7 is enforced here (security review F-3, round 2 R2-1): when tenant data exists, down refuses in
 -- EVERY mode unless brandpilot.b15_down_ack = 'reopens-security-gaps:<database name>' is set, because it re-opens
 -- the gaps this migration closes. Map mode only says how quarantined rows are mapped; it is not that acknowledgement.
+-- Decision D-7 owner condition (spec section 2.13): every down that passes the pre-flight first writes one permanent
+-- row to bp_audit.schema_rollback_events (0001a), before it removes any protection, so the row exists if and only
+-- if the down commits. A persisted acknowledgement (ALTER ROLE / DATABASE ... SET) is refused.
 -- =============================================================================
 SET lock_timeout = '5s';
 SET statement_timeout = '15min';
@@ -22,6 +25,29 @@ BEGIN
                   WHERE attrelid = 'public.publish_attempts'::regclass AND attname = 'call_deadline_at'
                     AND NOT attisdropped) THEN
     RAISE EXCEPTION 'down_refused: 0002_schema_b15 is not applied' USING ERRCODE = 'BP900';
+  END IF;
+END $$;
+
+-- Step 0 (spec section 2.13.4): the audit exists, the caller is not an application role, and the acknowledgement,
+-- if any, is not a stored default.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback'
+                    AND pg_get_userbyid(p.proowner) = 'brandpilot_audit_owner') THEN
+    RAISE EXCEPTION 'down_refused: rollback_audit_missing: apply db/migrations/0001a_rollback_audit.up.sql first'
+      USING ERRCODE = 'BP900';
+  END IF;
+  IF pg_has_role(session_user, 'brandpilot_app', 'MEMBER') OR pg_has_role(session_user, 'brandpilot_worker', 'MEMBER')
+     OR pg_has_role(session_user, 'brandpilot_operator', 'MEMBER') THEN
+    RAISE EXCEPTION 'down_refused: rollback not authorised for session user %', session_user USING ERRCODE = 'BP900';
+  END IF;
+  -- pg_settings does not list placeholder settings; stored defaults are read from pg_db_role_setting.
+  IF EXISTS (SELECT 1 FROM pg_db_role_setting d, unnest(d.setconfig) c
+                 WHERE c LIKE 'brandpilot.b15\_down\_ack=%'
+                   AND d.setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))) THEN
+    RAISE EXCEPTION 'down_refused: acknowledgement persisted as a role or database default; it must be set in the session that runs down'
+      USING ERRCODE = 'BP900';
   END IF;
 END $$;
 
@@ -73,6 +99,12 @@ BEGIN
     END IF;
     RAISE WARNING 'BP_SECURITY_ALERT b15_down_with_tenant_data: re-opening G-B15-1 to G-B15-7, G-B15-9 to G-B15-14, L-1 to L-4 and PR #3 F-1 and F-2 on database % (mode %)', current_database(), v_mode;
   END IF;
+  -- Step 1b (D-7): the permanent record, before any protection is removed.
+  PERFORM bp_audit.record_schema_rollback(v_mode, jsonb_build_object(
+    'tenants', (SELECT count(*) FROM tenants),
+    'publish_attempts', (SELECT count(*) FROM publish_attempts),
+    'quarantined_jobs', (SELECT count(*) FROM publish_jobs WHERE state = 'quarantined'),
+    'tenant_mismatch_escalations', (SELECT count(*) FROM escalation_events WHERE reason_code = 'tenant_mismatch')));
 END $$;
 
 -- Step 4a: triggers first, so that the guards do not block the mapping.
@@ -139,6 +171,18 @@ DROP FUNCTION record_late_published(uuid, text, text);
 DROP FUNCTION operator_release_quarantined_job(uuid, text, text);
 DROP FUNCTION operator_cancel_publish_job(uuid, text, text);
 DROP FUNCTION security_self_check();
+DROP FUNCTION bind_publish_job(uuid, text);
+DROP FUNCTION bind_job(text, text);
+DROP FUNCTION bp_claim_begin(boolean, integer);
+DROP FUNCTION bp_assert_worker_context(uuid, text);
+DROP FUNCTION bp_worker_context();
+CREATE OR REPLACE FUNCTION app_tenant_id() RETURNS uuid
+LANGUAGE sql STABLE
+AS $$ SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid $$;
+COMMENT ON FUNCTION app_tenant_id() IS 'Tenant context for RLS. Set per transaction with SET LOCAL app.tenant_id.';
+DROP FUNCTION bp_bound_tenant();
+DROP FUNCTION bp_is_worker_session();
+DROP TABLE worker_execution_contexts;
 ALTER FUNCTION forbid_mutation() RESET search_path;
 ALTER FUNCTION chain_append_only_row() RESET search_path;
 ALTER FUNCTION touch_updated_at() RESET search_path;
