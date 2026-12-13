@@ -294,8 +294,9 @@ Plus the BrandPilot-internal class, which is not returned by an adapter:
   `claim_reconcile_job` and `lease_due_publish_jobs` start a lease; the worker holds no `UPDATE` on `lease_owner` or
   `lease_until`. Every state change by the app or the worker releases the lease, except `queued` → `sending`, which
   keeps the claim lease (checked against `clock_timestamp()`) until the attempt intent row sets the call lease
-  `D + margin`. The worker still fences every write with `WHERE lease_owner = <its nonce>`, because the database
-  cannot tell which worker holds a live lease.
+  `D + margin`. The worker still fences every write with `WHERE lease_owner = bp_lease_digest(<its nonce>)` (the
+  column holds the digest, never the nonce; `SCHEMA-B15-SPEC.md` §2.14.3), because the database cannot tell which
+  worker holds a live lease.
 - **Crash during send.** A `sending` row whose lease has expired is treated as `unknown` (see the `sending -> reconciling` edge). Step 7 sets the lease to the attempt's call deadline plus a margin, so it cannot expire while a live call is in flight (§5.6), and the reconciler does not judge the attempt before its judge time `J` (§5.1).
 
 ```mermaid
@@ -426,8 +427,14 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
 2. **Claim atomically.** Resolve the job's `tenant_id` and `workspace_id` and take the lease in one statement through a
    `SECURITY DEFINER` function owned by `brandpilot_lookup`, which sets `lease_owner` and `lease_until` only if the row
    is in a dispatchable state (`queued`, `rate_limited`, `failed_retryable`), `next_attempt_at` is null or due,
-   **`scheduled_for` is null or `<= now()`**, and its lease is free or expired. `lease_owner` is a fresh random nonce
-   generated for this claim (at least 128 bits), never a hostname or worker name, and the lease length follows §5.6.
+   **`scheduled_for` is null or `<= now()`**, and its lease is free or expired. The worker generates a fresh random nonce
+   for this claim (at least 128 bits), never a hostname or worker name; `lease_owner` stores its digest
+   (`bp_lease_digest`), never the nonce, and the lease length follows §5.6.
+   **Binding requirement (B15-R9, N2).** The nonce is sent only as a bound parameter (extended protocol), never inside
+   SQL text, and is never logged or put in an error, metric or trace. Each worker deployment uses its own database
+   login, not shared with the API, operator tooling or any other service. *Residual:* a nonce sent as a literal is
+   visible in `pg_stat_activity` to other sessions of the same login, and in server logs on error; a session that
+   reads it can bind the job within its tenant. Code review of the worker enforces this rule; the database cannot.
    Zero rows means another worker has it, or it is not due, finished, paused or cancelled: complete the BullMQ job and do
    nothing. A claimed `rate_limited` or `failed_retryable` row first takes its §5.3 edge to `queued` (backoff or
    `retry_after` elapsed) and then continues. The claim is `claim_publish_job(job_id, nonce, lease_seconds)` (G-B15-1, closed by
