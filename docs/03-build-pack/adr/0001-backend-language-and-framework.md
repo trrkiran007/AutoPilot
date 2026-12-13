@@ -68,7 +68,7 @@ in Postgres (ADR-0002).
 
 - Why Vitest: one runner and one config style across three packages; native to the Vite web app; faster in CI; one set
   of mocking and coverage conventions for the team.
-- Cost accepted: NestJS controllers and providers rely on decorator metadata, so Vitest needs `unplugin-swc` (or the SWC
+- Cost: NestJS controllers and providers rely on decorator metadata, so Vitest needs `unplugin-swc` (or the SWC
   plugin) in the test config. This is a one-time setup in sprint 0, owned by `bp-devops`.
 - Playwright runs the end-to-end suite (ADR-0017 contract tests and the pilot journey, BACKLOG QA-008 and C-46).
 - Revisit if the SWC transform breaks more than once in a sprint. The fallback is Jest in the API only, with Vitest in

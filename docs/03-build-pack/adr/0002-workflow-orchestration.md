@@ -89,21 +89,23 @@ source of truth in every case.
   other work, the `id` of the relevant state-machine row, such as `approval_requests.id` or `workflow_runs.id`). The
   payload holds nothing else that the worker trusts. Because the ID is deterministic, re-enqueueing the same row is an
   idempotent `add`: BullMQ does not create a second job while one with that ID is still held in Redis.
-- **The worker claims work in Postgres, not in Redis.** On start, the worker runs a conditional state transition, for
-  example:
+- **The worker claims work in Postgres, not in Redis.** The principle: on start, the worker attempts a conditional
+  state transition in Postgres that succeeds only if the row is still in the state the worker expects. If zero rows
+  change, the row was already claimed, finished, paused or cancelled, and the worker does nothing and completes the
+  BullMQ job. Only the worker that wins the transition may act. The transition is written with its transition row in
+  the same transaction, as for every state change.
+- **The publish claim procedure is not defined here.** It is normative in `contracts/connector-interface.md` §5
+  (§5.1 Keys and intent, §5.2 Rules that shape the diagram, §5.3 Transition table), and this ADR does not restate
+  it. That procedure includes, and an implementation must not skip:
+  - the policy and pause re-check at dequeue (a deny moves the job to `paused` or `held`, not `sending`);
+  - reconcile first: a job with `attempt_count > 0` goes `queued` → `reconciling`, never straight to `sending`;
+  - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), so a crashed send is recovered through
+    `reconciling` when the lease expires;
+  - the `attempt_count` increment and the `publish_attempts` intent row written when `sending` starts, before the
+    platform call.
 
-  ```sql
-  UPDATE publish_jobs
-     SET state = 'sending', updated_at = now()
-   WHERE id = $1 AND state = 'queued'
-  RETURNING ...;
-  ```
-
-  If zero rows come back, the row was already claimed, finished or cancelled, and the worker does nothing and
-  completes the BullMQ job. Only the worker that wins this transition may act. `publish_jobs` uses `queued` →
-  `sending` (`contracts/schema.sql`; state machine in `contracts/connector-interface.md` §5); the generic `jobs` table
-  uses `queued` → `running`. The transition is written with its transition row in the same transaction, as for every
-  state change.
+  The generic `jobs` table follows the same claim principle with its own states (`queued` → `running`,
+  `contracts/schema.sql`).
 - **The scheduler re-enqueues from Postgres.** It selects due rows (`SKIP LOCKED`) and enqueues them by row ID. It does
   not rely on Redis to know whether a job exists: completed BullMQ jobs are usually removed from Redis, so "the BullMQ
   job is missing" can never on its own be a reason to dispatch. The conditional claim above is what prevents a second
@@ -118,7 +120,7 @@ source of truth in every case.
 - Operating Redis is required for BullMQ. It is a managed ElastiCache service (ADR-0008).
 - Redis holds queue hints, rate windows and short-lived locks only. Losing Redis delays work but does not lose it,
   because the scheduler re-derives due work from Postgres. Delivery to workers is at-least-once, so a job may run more
-  than once. It does not publish twice only because of the conditional claim (see Job identity and claiming,
+  than once. It is kept from publishing twice only by the conditional claim (see Job identity and claiming,
   Proposed) together with the publish job key and reconcile-before-retry (ADR-0006). BullMQ alone gives no such
   guarantee.
 - The chaos and kill-point tests (critical-risk-tests §1.2, K1 to K6) run against this design, and gate G3. The harness
