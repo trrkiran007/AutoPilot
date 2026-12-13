@@ -1,21 +1,35 @@
 # Decisions and open questions
 
-Every entry is marked **Decided**, **Proposed** or **Gap**.
+Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refers to
+`docs/00-inputs/BrandPilot_AI_Product_Blueprint_and_Development_Plan.pdf`.
 
 ## Decided
 
-| ID | Date | Decision | By |
+| ID | Date | Decision | Source |
 |---|---|---|---|
-| D-001 | 2026-12-13 | AutoPilot is its own product, not a custom social media scheduling tool. | Business |
+| D-001 | 2026-12-13 | This is a product of its own, not a custom social media scheduling tool. | Business |
 | D-002 | 2026-12-13 | It is positioned as an autonomous marketing operations system, not an AI content generator. | Business |
 | D-003 | 2026-12-13 | Discovery is staffed to mirror the build team (7.5–8 FTE across 6 seats). | Business |
+| D-004 | 2026-12-13 | BlueMount Software owns it as a standalone product brand. | Blueprint §21 |
+| D-005 | 2026-12-13 | Initial market is India, with international expansion to follow. | Blueprint §21 |
+| D-006 | 2026-12-13 | Customer segments are SMEs and digital marketing agencies. | Blueprint §21 |
+| D-007 | 2026-12-13 | Operating model: human approval by default, plus controlled autopilot governed by policies. | Blueprint §21 |
+| D-008 | 2026-12-13 | Delivery: multi-tenant SaaS with agency client workspaces, and white-label as an option. | Blueprint §21 |
+| D-009 | 2026-12-13 | Architecture direction: React/TS, FastAPI, PostgreSQL, Redis, object storage, modular monolith with async workflows. *Discovery is re-checking the backend language against BlueMount's NestJS stack; see Q-007.* | Blueprint §21 |
+| D-010 | 2026-12-13 | First pilot customer is ZenStudios Interiors (Hyderabad, residential interiors): 30 days on Instagram and Facebook, with approval required for every post. | Blueprint §13 |
+| D-011 | 2026-12-13 | Publish only through official APIs or approved providers. No scraping and no browser automation. | Blueprint §2, §11 |
 
-## Open questions (to close during discovery)
+## Open questions
 
 | ID | Question | Owner | Status |
 |---|---|---|---|
-| Q-001 | Who is the target customer: SMBs, agencies, enterprise brands, or creators? | Product | Gap |
-| Q-002 | Which platforms are in the MVP, and which are later? | Integrations | Gap |
-| Q-003 | What is the default autonomy level: suggest only, approve each post, or fully autonomous? | UX + Product | Gap |
-| Q-004 | Pricing model: per seat, per brand, per channel, or by usage? | Product | Gap |
-| Q-005 | Should AutoPilot reuse anything from the existing ads work (AdPilot, adsapp)? | Architect | Gap |
+| Q-001 | Name: "AutoPilot" in the business brief vs "BrandPilot AI" in the blueprint. Which is it, and is it clear of trademark conflicts? | Business + Product | Gap |
+| Q-002 | Which channels are in the MVP, and in what order? | Integrations | Gap (Blueprint §21) |
+| Q-003 | The exact autonomy policy, and which content classes qualify for controlled autopilot. | AI + UX | Gap (Blueprint §21) |
+| Q-004 | Plan limits, included AI credits, and overage pricing. | Product | Gap (Blueprint §21) |
+| Q-005 | Reuse of existing ads work. `adsapp_full` is an unrelated classifieds marketplace, so there is no code to reuse. Only AdPilot's channel-legality lessons carry over. | Architect | **Closed 2026-12-13** |
+| Q-006 | Do we need Temporal from day one, or will a simpler task queue do? | Architect + DevOps | Gap (Blueprint §21) |
+| Q-007 | Backend language: Python/FastAPI (blueprint) or Node/NestJS (existing BlueMount stack)? | Architect | Gap |
+| Q-008 | Is white-label in the first paid agency release or a later tier? | Product | Gap (Blueprint §21) |
+| Q-009 | Data residency, retention, and DPDP / international compliance. | DevOps | Gap (Blueprint §21) |
+| Q-010 | Which inbox and analytics capabilities do the approved platform permissions actually allow? | Integrations | Gap (Blueprint §21) |
