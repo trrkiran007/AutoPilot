@@ -5,8 +5,15 @@
 SET client_min_messages = notice;
 
 -- AC-81 App and worker cannot forge or remove a record (SPEC §2.13.2, §3.8). With one record present.
-\c - brandpilot_migrator
-SELECT bp_audit.record_schema_rollback('refuse', '{"tenants": 0, "publish_attempts": 0, "quarantined_jobs": 0, "tenant_mismatch_escalations": 0}'::jsonb) AS rec1 \gset
+-- Round 8 (§2.14.2): the writer's record is refused at COMMIT outside a completed down, so the fixture record is placed by the superuser
+-- (replica role: the deferred trigger does not fire), as a record from an earlier down would exist.
+\c - postgres
+SET session_replication_role = replica;
+INSERT INTO bp_audit.schema_rollback_events (recorded_at, txn_started_at, xact_id, migration, database_name, session_user_name, current_user_name, backend_pid, mode, acknowledged,
+                                             tenant_count, publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations)
+  VALUES (now(), now(), pg_current_xact_id(), '0002_schema_b15', 'qa_fixture', 'brandpilot_migrator', 'brandpilot_migrator', 1, 'refuse', false, 0, 0, 0, 0)
+  RETURNING id AS rec1 \gset
+RESET session_replication_role;
 \c - postgres
 SELECT to_jsonb(t)::text AS before_json FROM bp_audit.schema_rollback_events t \gset
 SELECT count(*) AS before_n FROM bp_audit.schema_rollback_events \gset

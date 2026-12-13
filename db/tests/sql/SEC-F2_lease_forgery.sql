@@ -62,7 +62,7 @@ COMMIT;
 \c - postgres
 SELECT bp_test.assert_eq(count(*), 1::bigint, 'SEC-F2 the call lease is the deadline plus 30 s, the claimant unchanged')
   FROM publish_jobs j JOIN publish_attempts a ON a.publish_job_id = j.id AND a.attempt_no = 1
- WHERE j.id = bp_test.u('JA_DUE') AND j.lease_owner = bp_test.nonce('f2') AND j.lease_until = a.call_deadline_at + interval '30 seconds';
+ WHERE j.id = bp_test.u('JA_DUE') AND j.lease_owner = bp_lease_digest(bp_test.nonce('f2')) AND j.lease_until = a.call_deadline_at + interval '30 seconds';
 \c - bp_test_worker
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('f2'))), 1::bigint, 'SEC-F2 the claimant binds a later transaction');

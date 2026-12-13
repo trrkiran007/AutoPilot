@@ -28,5 +28,5 @@ J3="$(bp_scalar "$BP_DB" "SELECT bp_test.jid('GA_QUEUED')")"
 race20 ac06a "SELECT * FROM claim_publish_job('$J1', '@OWNER@', 60)"
 race20 ac06b "SELECT * FROM claim_reconcile_job('$J2', '@OWNER@', 60)"
 race20 ac06c "SELECT * FROM claim_job('$J3', '@OWNER@', 60)"
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$J1') = (SELECT owner_nonce FROM bp_test.race_results WHERE test_id = 'ac06a' AND rows_returned = 1)" "AC-06 the lease owner is the winner's"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$J1') = (SELECT bp_lease_digest(owner_nonce) FROM bp_test.race_results WHERE test_id = 'ac06a' AND rows_returned = 1)" "AC-06 the lease owner is the winner's"
 bp_pass AC-06

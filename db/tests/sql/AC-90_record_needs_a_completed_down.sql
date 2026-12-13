@@ -20,7 +20,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM bp_audit.schema_rollback_events),
 COMMIT;
 \set ON_ERROR_STOP 1
 SELECT :'LAST_ERROR_SQLSTATE' AS st, :'LAST_ERROR_MESSAGE' AS msg \gset
-SELECT bp_test.assert_eq(:'st', 'BP900', 'AC-90a COMMIT raises BP900');
+SELECT bp_test.assert_eq(:'st'::text, 'BP900'::text, 'AC-90a COMMIT raises BP900');
 SELECT bp_test.assert_true(:'msg' LIKE 'down_refused: a rollback record needs a completed 0002 down%', 'AC-90a message: ' || :'msg');
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_audit.schema_rollback_events), :n0::bigint, 'AC-90a no row exists afterwards');
 -- (b) call, then ROLLBACK
@@ -44,7 +44,7 @@ SELECT bp_audit.record_schema_rollback('refuse', '{"tenants": 0, "publish_attemp
 COMMIT;
 \set ON_ERROR_STOP 1
 SELECT :'LAST_ERROR_SQLSTATE' AS st2 \gset
-SELECT bp_test.assert_eq(:'st2', 'BP900', 'AC-90e dropping only security_self_check() does not make it a completed down');
+SELECT bp_test.assert_eq(:'st2'::text, 'BP900'::text, 'AC-90e dropping only security_self_check() does not make it a completed down');
 \c - postgres
 SELECT bp_test.assert_eq((SELECT count(*) FROM bp_audit.schema_rollback_events), :n0::bigint, 'AC-90 no row after any attempt');
 SELECT bp_test.assert_true(to_regprocedure('security_self_check()') IS NOT NULL, 'AC-90e the refused commit left the self-check function in place');

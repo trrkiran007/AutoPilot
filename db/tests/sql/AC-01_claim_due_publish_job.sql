@@ -33,7 +33,7 @@ END $$;
 \c - postgres
 SELECT clock_timestamp() AS t1 \gset
 SELECT bp_test.assert_true(
-         lease_owner = bp_test.nonce('n1')
+         lease_owner = bp_lease_digest(bp_test.nonce('n1'))
          AND state = 'queued'
          AND version = :v0
          AND lease_until BETWEEN :'t0'::timestamptz + interval '59 seconds' AND :'t1'::timestamptz + interval '61 seconds',

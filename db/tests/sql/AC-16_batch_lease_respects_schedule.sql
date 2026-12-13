@@ -19,9 +19,9 @@ SELECT bp_test.assert_true(NOT (:'got'::uuid[] && ARRAY(SELECT bp_test.u(n) FROM
                            'AC-16 none of the not-claimable jobs is returned (the AC-03 list, plus the exhausted retry)');
 
 \c - postgres
-SELECT bp_test.assert_true(j.state = 'queued' AND j.lease_owner = bp_test.nonce('n1') AND j.lease_until > now() + interval '50 seconds',
+SELECT bp_test.assert_true(j.state = 'queued' AND j.lease_owner = bp_lease_digest(bp_test.nonce('n1')) AND j.lease_until > now() + interval '50 seconds',
                            'AC-16 every returned row is now queued and leased: ' || j.id)
-  FROM publish_jobs j WHERE j.lease_owner = bp_test.nonce('n1');
+  FROM publish_jobs j WHERE j.lease_owner = bp_lease_digest(bp_test.nonce('n1'));
 SELECT bp_test.assert_unchanged('ac16');
 
 \c - bp_test_app

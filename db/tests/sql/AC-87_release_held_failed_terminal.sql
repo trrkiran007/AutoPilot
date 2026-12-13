@@ -19,7 +19,7 @@ SELECT bp_test.expect_error(format($q$UPDATE publish_jobs SET state = 'cancelled
 
 -- worker: unbound it cannot even see the row (zero rows); bound to it (through a lease the fixture gives it) every update is BP005
 \c - postgres
-SELECT bp_test.su_exec(format($q$UPDATE publish_jobs SET lease_owner = %L, lease_until = now() + interval '1 hour' WHERE id = %L$q$, bp_test.nonce('held'), bp_test.u('JA_FT_MISMATCH'))) AS _x \gset
+SELECT bp_test.su_exec(format($q$UPDATE publish_jobs SET lease_owner = bp_lease_digest(%L), lease_until = now() + interval '1 hour' WHERE id = %L$q$, bp_test.nonce('held'), bp_test.u('JA_FT_MISMATCH'))) AS _x \gset
 SELECT bp_test.snap_take('ac87b', 'publish_jobs', ARRAY[bp_test.u('JA_FT_MISMATCH')::text]);
 \c - bp_test_worker
 SELECT bp_test.assert_eq(bp_test.rows_affected(format($q$UPDATE publish_jobs SET state = 'queued', last_error = NULL, version = version + 1 WHERE id = %L$q$, bp_test.u('JA_FT_MISMATCH'))), 0::bigint, 'AC-87 unbound worker: zero rows');

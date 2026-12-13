@@ -26,7 +26,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM bind_job(bp_test.jid('GA_QUEUED')
 SELECT bp_test.as_tenant('tA');
 SELECT format($q$UPDATE jobs SET state = 'succeeded', result = '{}', finished_at = now(), lease_owner = NULL, lease_until = NULL,
                         version = version + 1
-                  WHERE id = %L AND state = 'running' AND version = %s AND lease_owner = %L$q$,
+                  WHERE id = %L AND state = 'running' AND version = %s AND lease_owner = bp_lease_digest(%L)$q$,
               bp_test.jid('GA_QUEUED'), :cv, bp_test.nonce('n1')) AS fenced \gset
 SELECT bp_test.assert_eq(bp_test.rows_affected(:'fenced'), 1::bigint, 'AC-13b fenced completion updates one row');
 SELECT bp_test.assert_eq(bp_test.rows_affected(:'fenced'), 0::bigint, 'AC-13c repeating it updates zero rows');

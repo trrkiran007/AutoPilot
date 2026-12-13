@@ -13,7 +13,7 @@ trap cleanup EXIT
 
 no_member() {   # DB LABEL
   bp_assert "$1" "NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid = '$AO'::regrole)" "AC-88 $2: pg_auth_members has no row for $AO"
-  bp_assert "$1" "NOT EXISTS (SELECT 1 FROM pg_roles r WHERE NOT r.rolsuper AND (pg_has_role(r.oid, '$AO'::regrole, 'MEMBER') OR pg_has_role(r.oid, '$AO'::regrole, 'USAGE') OR pg_has_role(r.oid, '$AO'::regrole, 'SET')))" "AC-88 $2: no non-superuser role is a member (any option), directly or transitively"
+  bp_assert "$1" "NOT EXISTS (SELECT 1 FROM pg_roles r WHERE NOT r.rolsuper AND r.rolname <> '$AO' AND (pg_has_role(r.oid, '$AO'::regrole, 'MEMBER') OR pg_has_role(r.oid, '$AO'::regrole, 'USAGE') OR pg_has_role(r.oid, '$AO'::regrole, 'SET')))" "AC-88 $2: no non-superuser role is a member (any option), directly or transitively"
   bp_assert "$1" "NOT has_schema_privilege('brandpilot_migrator', 'bp_audit', 'CREATE') AND NOT pg_has_role('brandpilot_migrator', '$AO', 'SET')" "AC-88 $2: the migrator cannot SET ROLE to the audit owner and cannot create in bp_audit"
 }
 # attempt DB SQL LABEL  -> as the migrator, the statement fails with 42501

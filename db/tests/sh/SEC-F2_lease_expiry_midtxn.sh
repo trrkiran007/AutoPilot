@@ -39,7 +39,7 @@ SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', atte
 ROLLBACK;
 SQL
 )" || bp_fail "SEC-F2 expired-lease E01 was not rejected: $out"
-bp_assert "$BP_DB" "(SELECT state = 'queued' AND attempt_count = 0 AND lease_owner = '$N1' FROM publish_jobs WHERE id = '$JOB')" "SEC-F2 the job is still queued with its old lease"
+bp_assert "$BP_DB" "(SELECT state = 'queued' AND attempt_count = 0 AND lease_owner = bp_lease_digest('$N1') FROM publish_jobs WHERE id = '$JOB')" "SEC-F2 the job is still queued with its old lease"
 bp_assert "$BP_DB" "(SELECT count(*) FROM publish_attempts WHERE publish_job_id = '$JOB') = 0" "SEC-F2 no attempt row was written"
 
 # and without the helper's catch: a plain UPDATE then a commit must fail at the UPDATE, so the job never reaches sending

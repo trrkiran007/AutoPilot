@@ -21,7 +21,7 @@ SELECT bp_test.assert_eq(bp_test.su('SELECT lease_owner FROM publish_jobs WHERE 
 SELECT bp_test.assert_eq(bp_test.su('SELECT count(*) FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()'), '0', 'AC-69a no context row for the transaction');
 -- the removed context really is gone: the same transaction can claim again without BP007
 SELECT bp_test.assert_eq((SELECT count(*) FROM claim_publish_job(bp_test.u('JA_DUE'), bp_test.nonce('n2'), 60)), 1::bigint, 'AC-69a a new claim in the same transaction is allowed');
-SELECT bp_test.assert_eq(bp_test.su('SELECT owner_nonce FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()'), bp_test.nonce('n2'), 'AC-69a and it bound n2, not n1');
+SELECT bp_test.assert_eq(bp_test.su('SELECT owner_digest FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()'), bp_lease_digest(bp_test.nonce('n2')), 'AC-69a and it bound n2, not n1');
 ROLLBACK;
 
 -- (b) a plain rollback

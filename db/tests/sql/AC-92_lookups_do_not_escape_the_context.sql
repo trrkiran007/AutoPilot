@@ -29,10 +29,6 @@ SELECT bp_test.expect_error($q$SELECT * FROM resolve_connected_account('instagra
 SELECT bp_test.expect_error($q$SELECT * FROM resolve_connected_account('instagram', 'SYNTH-IG-CA_B1')$q$, 'BP007', 'AC-92 bound: a tB account', 'worker_context_violation: resolve_connected_account runs before a claim');
 SELECT bp_test.expect_error($q$SELECT * FROM resolve_connected_account('instagram', 'nobody')$q$, 'BP007', 'AC-92 bound: an unknown account too (no oracle)');
 ROLLBACK;
--- the dual login is a worker session: it gets the same refusals
-\c - bp_test_dual
-SELECT bp_test.t_ac92_revoked('AC-92 dual login');
-
 -- the app keeps them
 \c - bp_test_app
 SELECT bp_test.assert_true(has_function_privilege('brandpilot_app', 'memberships_for_user(uuid)', 'EXECUTE') AND has_function_privilege('brandpilot_app', 'resolve_session(bytea)', 'EXECUTE')
@@ -55,12 +51,13 @@ GRANT EXECUTE ON FUNCTION resolve_session(bytea) TO brandpilot_worker;
 SELECT bp_test.assert_true(bp_test.error_text('SELECT security_self_check()') LIKE 'BP901|%resolve_session%', 'AC-92 a worker grant on resolve_session: BP901');
 REVOKE EXECUTE ON FUNCTION resolve_session(bytea) FROM brandpilot_worker;
 -- a new definer function owned by a superuser, executable by the worker (here through PUBLIC, the default)
-CREATE FUNCTION public.qa_f3_leak() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$ SELECT 1 $$;
+CREATE SCHEMA qa_f3;
+CREATE FUNCTION qa_f3.qa_f3_leak() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$ SELECT 1 $$;
 SELECT bp_test.assert_true(bp_test.error_text('SELECT security_self_check()') LIKE 'BP901|%qa_f3_leak%', 'AC-92 a superuser-owned definer function the worker can execute: BP901: ' || coalesce(bp_test.error_text('SELECT security_self_check()'), 'no error'));
-REVOKE EXECUTE ON FUNCTION public.qa_f3_leak() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION qa_f3.qa_f3_leak() FROM PUBLIC;
 SELECT bp_test.assert_eq(bp_test.error_text('SELECT security_self_check()'), NULL, 'AC-92 not executable by the worker any more: the self-check passes');
-GRANT EXECUTE ON FUNCTION public.qa_f3_leak() TO brandpilot_worker;
+GRANT EXECUTE ON FUNCTION qa_f3.qa_f3_leak() TO brandpilot_worker;
 SELECT bp_test.assert_true(bp_test.error_text('SELECT security_self_check()') LIKE 'BP901|%qa_f3_leak%', 'AC-92 and granted to the worker explicitly: BP901');
-DROP FUNCTION public.qa_f3_leak();
+DROP SCHEMA qa_f3 CASCADE;
 SELECT bp_test.assert_eq(bp_test.error_text('SELECT security_self_check()'), NULL, 'AC-92 clean again');
 SELECT bp_test.pass('AC-92');

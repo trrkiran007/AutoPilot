@@ -49,7 +49,7 @@ COMMIT;
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job(bp_test.u('JA_SENDING_LIVE'), :'stolen')), 0::bigint, 'AC-91 bind with the digest read from lease_owner: zero rows');
 SELECT bp_test.assert_true(bp_bound_tenant() IS NULL, 'AC-91 and nothing is bound');
-SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET updated_at = now() WHERE id = %L', bp_test.u('JA_SENDING_LIVE'))), 0::bigint, 'AC-91 an UPDATE of the other job changes 0 rows');
+SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET state = state, version = version + 1 WHERE id = %L', bp_test.u('JA_SENDING_LIVE'))), 0::bigint, 'AC-91 an UPDATE of the other job changes 0 rows');
 COMMIT;
 BEGIN;
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_job(bp_test.jid('GA_RUNNING_LEASED'), :'stolen_jobs')), 0::bigint, 'AC-91 jobs: bind_job with the digest read from lease_owner: zero rows');

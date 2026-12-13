@@ -30,7 +30,7 @@ ROLLBACK;
 -- (d) an expired lease. D-5 makes this stronger: a worker cannot bind to an expired lease at all, so the unbound worker's UPDATE touches no row. The
 -- original rule (E01 needs a LIVE lease) is shown for a worker that is bound and whose lease then expires inside its transaction.
 BEGIN;
-SELECT bp_test.su_exec(format('UPDATE publish_jobs SET lease_owner = %L WHERE id = %L', 'qa-expired-lease-owner-nonce', bp_test.u('JA_EXPIRED_LEASE')));
+SELECT bp_test.su_exec(format('UPDATE publish_jobs SET lease_owner = bp_lease_digest(%L) WHERE id = %L', 'qa-expired-lease-owner-nonce', bp_test.u('JA_EXPIRED_LEASE')));
 SELECT bp_test.assert_eq((SELECT count(*) FROM bind_publish_job(bp_test.u('JA_EXPIRED_LEASE'), 'qa-expired-lease-owner-nonce')), 0::bigint,
                          'AC-39d the expired lease cannot be bound');
 SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET state = %L, attempt_count = attempt_count + 1, version = version + 1 WHERE id = %L', 'sending', bp_test.u('JA_EXPIRED_LEASE'))), 0::bigint,

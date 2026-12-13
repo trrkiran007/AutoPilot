@@ -161,7 +161,7 @@ SELECT bp_test.u(f.name),
        bp_test.u('AR_' || f.ten || '_APPROVED'), bp_test.u('CA_' || f.ten || '1'),
        'image', f.state, now() + f.sched, now() + f.nxt, f.att, f.maxatt,
        md5(f.name) || md5('k:' || f.name), f.err::jsonb,
-       CASE WHEN f.lease IS NOT NULL THEN 'synthetic-owner-' || lower(f.name) END,
+       CASE WHEN f.lease IS NOT NULL THEN bp_lease_digest('synthetic-owner-' || lower(f.name)) END,
        now() + f.lease
   FROM fx_jobs f;
 
@@ -220,7 +220,7 @@ SELECT bp_test.jid(v.name), bp_test.u('t' || v.ten), bp_test.u('ws' || v.ten || 
        CASE WHEN v.state IN ('running', 'succeeded') THEN now() - interval '10 minutes' END,
        CASE WHEN v.state = 'succeeded' THEN now() - interval '5 minutes' END,
        now() + v.sched, now() + v.nxt,
-       CASE WHEN v.lease IS NOT NULL THEN 'synthetic-owner-' || lower(v.name) END,
+       CASE WHEN v.lease IS NOT NULL THEN bp_lease_digest('synthetic-owner-' || lower(v.name)) END,
        now() + v.lease, 1
   FROM (VALUES
     ('GA_QUEUED',          'A', 'queued',    NULL::interval, NULL::interval, NULL::interval),

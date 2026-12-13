@@ -15,11 +15,11 @@ bp_assert "$T" "(SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid = 'bp_a
 bp_assert "$T" "(SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid = 'bp_audit.forbid_rollback_audit_change()'::regprocedure) = '$AO'" "AC-80 the trigger function is owned by the audit owner"
 bp_assert "$T" "(SELECT prosecdef FROM pg_proc WHERE oid = 'bp_audit.record_schema_rollback(text, jsonb)'::regprocedure)" "AC-80 the writer is SECURITY DEFINER"
 bp_assert "$T" "(SELECT NOT prosecdef FROM pg_proc WHERE oid = 'bp_audit.forbid_rollback_audit_change()'::regprocedure)" "AC-80 the trigger function is an invoker"
-bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate')) = 2" "AC-80 both triggers exist and are enabled"
-bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND NOT tgisinternal) = 2" "AC-80 and there are no other triggers"
+bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate', 'schema_rollback_events_only_with_down')) = 3" "AC-80 the three triggers exist and are enabled (round 8: the deferred only-with-down trigger too)"
+bp_assert "$T" "(SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bp_audit.schema_rollback_events'::regclass AND NOT tgisinternal) = 3" "AC-80 and there are no other triggers"
 # the role
 bp_assert "$T" "(SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit FROM pg_roles WHERE rolname = '$AO')" "AC-80 the audit owner is NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"
-bp_assert "$T" "NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid WHERE r.rolname = '$AO' AND m.member <> (SELECT oid FROM pg_roles WHERE rolname = 'brandpilot_migrator'))" "AC-80 nobody but the creating migrator has any membership edge on the audit owner (B15-F7)"
+bp_assert "$T" "NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid WHERE r.rolname = '$AO')" "AC-80 nobody at all has a membership edge on the audit owner (round 8, F1: 0001a runs as a superuser)"
 bp_assert "$T" "NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = '$AO')" "AC-80 the audit owner is a member of nothing"
 # the table's columns are exactly the spec's: nothing secret, nothing extra
 bp_assert_eq "$(bp_scalar "$T" "SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns WHERE table_schema = 'bp_audit' AND table_name = 'schema_rollback_events'")" \

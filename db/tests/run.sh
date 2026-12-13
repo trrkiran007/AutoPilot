@@ -158,8 +158,8 @@ step "bp_baseline prerequisites" psql_su bp_baseline -c 'CREATE EXTENSION IF NOT
                     -c 'GRANT CREATE ON SCHEMA public TO brandpilot_lookup'
 step "0001_baseline.sql" bp_psql brandpilot_migrator bp_baseline -f "$BP_MIG/0001_baseline.sql"
 # Round 7 (SPEC §2.13.1, §4.3 step 2): the forward-only audit migration is part of the baseline, so that every
-# template and every dump(baseline) includes it. The harness runs it as the migrator (residual B15-F7).
-step "0001a_rollback_audit.up.sql" bp_psql brandpilot_migrator bp_baseline -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"
+# template and every dump(baseline) includes it. Round 8 (§2.14.1, §4.3 step 2): it is run as a superuser, never as the migrator.
+step "0001a_rollback_audit.up.sql" psql_su bp_baseline -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"
 step "10_helpers" psql_su bp_baseline -c 'REVOKE CREATE ON SCHEMA public FROM brandpilot_lookup' \
                     -f "$BP_TESTS/lib/10_helpers.sql"
 step "create bp_preup" bp_mkdb bp_preup bp_baseline

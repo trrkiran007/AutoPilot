@@ -39,5 +39,5 @@ res="$(bp_race_results "$BP_DB" ac05)"
 bp_assert_eq "$res" "s1|1|00000
 s2|0|00000" "AC-05 one winner, one zero-row loser"
 bp_assert "$BP_DB" "(SELECT extract(epoch FROM t_end - t_start) FROM bp_test.race_results WHERE test_id = 'ac05' AND session = 's2') < 0.5" "AC-05 the loser returned within 500 ms"
-bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$JOB') = '$O1'" "AC-05 the lease belongs to the winner"
+bp_assert "$BP_DB" "(SELECT lease_owner FROM publish_jobs WHERE id = '$JOB') = bp_lease_digest('$O1')" "AC-05 the lease belongs to the winner"
 bp_pass AC-05
