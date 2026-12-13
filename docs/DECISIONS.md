@@ -18,6 +18,7 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 | D-009 | 2026-12-13 | Architecture direction: React/TS, FastAPI, PostgreSQL, Redis, object storage, modular monolith with async workflows. *Discovery is re-checking the backend language against BlueMount's NestJS stack; see Q-007.* | Blueprint §21 |
 | D-010 | 2026-12-13 | First pilot customer is ZenStudios Interiors (Hyderabad, residential interiors): 30 days on Instagram and Facebook, with approval required for every post. | Blueprint §13 |
 | D-011 | 2026-12-13 | Publish only through official APIs or approved providers. No scraping and no browser automation. | Blueprint §2, §11 |
+| D-012 | 2026-12-13 | Code lives in the private GitHub repo `trrkiran007/AutoPilot` (answers D-03). | Business |
 
 ## Proposed by discovery (2026-12-13), waiting for business
 
