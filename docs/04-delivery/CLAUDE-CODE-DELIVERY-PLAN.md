@@ -34,6 +34,8 @@ Each discovery seat becomes a Claude Code subagent defined in `.claude/agents/`.
 Code session** acts as the delivery lead and orchestrator: it picks stories, dispatches agents,
 collects results and reports to you. Agents never merge to `main`, and they never touch
 production.
+Each agent runs on the model named in its definition's `model` field (D-017): Opus for `bp-architect`,
+`bp-security` and `bp-reviewer`; Sonnet for the others; Haiku only as `CLAUDE.md` §2 "Models" allows.
 
 | Agent | Seat it replaces | Owns (writes) | Never writes |
 |---|---|---|---|

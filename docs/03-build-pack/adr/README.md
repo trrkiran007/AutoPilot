@@ -13,7 +13,7 @@ documents. Where a seat document disagrees, the ADR says so.
 | ADR | Title | Status | Decision owner | Depends on / blocks | Gate or open item |
 |---|---|---|---|---|---|
 | [0001](0001-backend-language-and-framework.md) | Backend language and framework | **Accepted** (TypeScript, NestJS; D-013) | Product owner (B-12, D-013); architect authored | Set 0002 executor to BullMQ; 0017 tooling | Closes B-12 and Q-007 |
-| [0002](0002-workflow-orchestration.md) | Workflow orchestration | Proposed (executor BullMQ, implied by D-013) | Architect, DevOps | Depends on 0001, 0003, 0006 | Closes Q-006 |
+| [0002](0002-workflow-orchestration.md) | Workflow orchestration | Proposed (executor BullMQ, implied by D-013); job identity and claiming **Decided** (B-15, D-016) | Architect, DevOps | Depends on 0001, 0003, 0006 | Closes Q-006 |
 | [0003](0003-multi-tenancy-and-isolation.md) | Multi-tenancy and isolation | Proposed | Architect | Blocks all data work; G1 | G-A8 (suite owner), D6 (pooler) |
 | [0004](0004-model-gateway-and-provider-strategy.md) | Model gateway and provider strategy | Proposed | AI lead | Depends on 0003; feeds 0010 | G-A4, G-A6, G-A7, G-U3 |
 | [0005](0005-connector-adapter-boundary.md) | Connector adapter boundary and capability matrix | Proposed | Integrations lead | Depends on 0016, 0008 | G-A9, G-A3 |

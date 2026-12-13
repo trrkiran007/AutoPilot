@@ -53,6 +53,8 @@ The API and worker share an image digest, promoted from staging to prod (infrast
 - OpenAPI is generated from code. CI fails on drift between the spec and the generated TypeScript client.
 - Typed client: `openapi-typescript` for types and `openapi-fetch` for the client (frontend §0, A-07).
 - Every create or publish accepts `Idempotency-Key` (ADR-0006).
+- Runtime validation at the API boundary uses zod (B-13, D-014, decided 2026-12-13), as do configuration, webhooks and
+  inter-service messages. The OpenAPI file stays the contract, and the zod schemas must not drift from it.
 - Consistent error envelope with `code`, a user-safe `message`, `fieldErrors`, `correlationId` and `retryAfter`.
 - Cursor pagination. Long operations return a job resource that the client polls or follows over SSE (ADR-0011).
 - Contract tests run in CI against the generated spec (ADR candidates ADR-014).
@@ -79,4 +81,4 @@ The API and worker share an image digest, promoted from staging to prod (infrast
 - [Frontend architecture §0 (A-07), §3.3 (idempotency), §6.1 (events endpoint)](../../01-discovery/frontend/frontend-architecture.md)
 - [Discovery report §8 (shape row)](../../02-report/DISCOVERY-REPORT.md)
 - [ADR candidates ADR-014](../../01-discovery/product/adr-candidates.md)
-- [Decision log D-009 (shape)](../../DECISIONS.md)
+- [Decision log D-009 (shape), D-014 (B-13, zod)](../../DECISIONS.md)

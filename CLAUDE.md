@@ -18,14 +18,33 @@ aimed at Indian SMEs. Claude Code agents build it under human review. Read
 
 - **Decided (D-013, B-12): TypeScript end to end.** NestJS API, BullMQ workers, React + Vite +
   Tailwind + shadcn/ui web, PostgreSQL 16 with pgvector, Redis, OpenAPI 3.1 contract, Docker and
-  OpenTofu. Tests: Vitest or Jest, plus Playwright for end to end. The full table is in
-  `docs/DECISIONS.md` D-013. Vitest everywhere and zod for runtime validation are **Proposed** (P-009),
-  not decided.
+  OpenTofu. Tests: Vitest or Jest, plus Playwright for end to end (narrowed to Vitest by B-14
+  below). The full table is in
+  `docs/DECISIONS.md` D-013.
+- **Decided (2026-12-13, product owner):**
+  - **B-13 (D-014):** zod for runtime validation at API boundaries, configuration, model outputs,
+    webhooks and inter-service messages.
+  - **B-14 (D-015):** Vitest is the one test runner across the TypeScript monorepo (Playwright for
+    end to end).
+  - **B-15 (D-016):** background job payloads carry only the job ID. Workers load and atomically
+    claim the job in PostgreSQL, verify idempotency and tenant ownership, re-check policy, pause and
+    account state before any external call, and reconcile before retrying an uncertain publish. The
+    publish procedure is `docs/03-build-pack/contracts/connector-interface.md` §5.
+  - These decisions do **not** approve scaffolding (see the next rule).
 - **Do not scaffold `apps/` (api, worker or web) until B-01 and B-04 (Governed v1 and delivery
   option D) and D-01 (human tech lead) are recorded as Decided in `docs/DECISIONS.md`.**
 - The API contract is `docs/03-build-pack/contracts/openapi.yaml`, and the database is
   `docs/03-build-pack/contracts/schema.sql`. Code is generated from these and must not drift from
   them.
+- **Models (D-017).** The `model` field in each `.claude/agents/bp-*.md` definition is authoritative;
+  don't override it when dispatching.
+  - **Opus:** `bp-architect`, `bp-security`, `bp-reviewer`.
+  - **Sonnet:** `bp-backend`, `bp-ai-engineer`, `bp-integrations`, `bp-frontend-content`,
+    `bp-frontend-platform`, `bp-qa`, `bp-devops`, `bp-ux`.
+  - **Haiku:** only when the delivery lead explicitly delegates a low-risk mechanical task (for
+    example reformatting, renames, link fixes). Never for architecture, security, review, contracts,
+    tenancy, publishing, policy or prompts.
+  - This governs which model builds the product. The product's own model use is ADR-0004.
 - AI calls go only through the model gateway (ADR-0004). Model IDs are `claude-haiku-5-5`,
   `claude-sonnet-5-5` and `claude-opus-5-5`. When working on the gateway or any Claude API code,
   load the `claude-api` skill first.

@@ -67,8 +67,9 @@ Option **B**. The module is `ai_gateway` (architecture §9) with these responsib
 
 2. **Structured output.** Every task declares a schema. The gateway validates, performs at most one repair call, then
    fails with a reason. Callers never parse free text. Under D-013 (TypeScript) no Python validator is used.
-   **Proposed — awaiting product-owner confirmation (P-009):** the schemas are declared with zod, and the same
-   declaration exports JSON Schema for a provider's structured-output option. D-013 does not name a validation library.
+   **Decided (B-13, D-014, 2026-12-13):** the schemas are declared with zod, and the same declaration exports JSON
+   Schema for a provider's structured-output option. The owner's decision covers model outputs along with API
+   boundaries, configuration, webhooks and inter-service messages.
 3. **Prompt registry.** Prompts are versioned and immutable once used, identified by ID and hash. Every generation stores
    the prompt version and the model ID.
 4. **Cost ledger.** Every call writes a usage row with tenant, workspace, task class, model ID, input, output, cache-write
@@ -119,4 +120,5 @@ Option **B**. The module is `ai_gateway` (architecture §9) with these responsib
 - [AI cost model §0 to §7](../../01-discovery/ai/ai-cost-model.md)
 - [Pricing and unit economics §5 (allowances, caps)](../../01-discovery/product/pricing-and-unit-economics.md)
 - [ADR candidates ADR-004](../../01-discovery/product/adr-candidates.md)
+- [Decision log D-014 (B-13, zod)](../../DECISIONS.md)
 - [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) (checked 2026-12-13)

@@ -18,6 +18,14 @@ and D-01; B-02 blocks the Meta business verification filing, not scaffolding.
 | Product name, before Meta verification is filed | B-02 | Product owner + counsel |
 | ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private) | D-03 → D-012 | — |
 | ~~Backend language~~ **Decided:** TypeScript / NestJS | B-12 → D-013 | — |
+| ~~Runtime validation, test runner, job payloads~~ **Decided:** zod, Vitest, ID-only job payloads (does not unblock scaffolding) | B-13, B-14, B-15 → D-014, D-015, D-016 | — |
+| ~~Agent model assignments~~ **Decided:** Opus for architect, security, reviewer; Sonnet for the rest | D-017 | — |
+
+## Follow-up stories
+
+| Story | Owner | Risk | Reviews | State | Scope |
+|---|---|---|---|---|---|
+| BP-SCHEMA-B15 | bp-architect | risk:high | `bp-security` and line-by-line human review | Ready (merges before any worker story) | Closes every schema and API contract Gap from PR #2 (BP-B13-15), listed in `docs/DECISIONS.md` "Gaps raised by D-016": **G-B15-1** by-ID `SECURITY DEFINER` claim functions (`claim_publish_job`, `claim_job`, reconciler claim; Proposed design in `docs/DECISIONS.md`) and the `workflow_runs` decision; **G-B15-2** `escalation_events.reason_code` gains `tenant_mismatch`; **G-B15-3** `publish.video` capability key or drop `video`; **G-B15-4** `quarantined` state in `publish_jobs.state` and `PublishJobState` (operator-only exits); **G-B15-5** `scheduled_for` check in `lease_due_publish_jobs`; **G-B15-6** `search_path` ending in `pg_temp` on every `SECURITY DEFINER` function, enforced by the RLS self-check; **G-B15-7** lookup role `UPDATE` narrowed to the claim columns and `TEMP` revoked from app and worker; **G-B15-8** `openapi.yaml` pause description says 5 s, not 60; **G-B15-9** lease columns (`lease_owner`, `lease_until`, `next_attempt_at`, `scheduled_for`) on `jobs` for `claim_job`; **G-B15-10** `reconciliation_events` insert-only with restricted writers of `missing_on_platform`, and `publish_attempts.started_at` immutable; **G-B15-11** `publish_attempts.call_deadline_at` column; **G-B15-12** transition trigger blocking exits from `failed_terminal`/`quarantined` except the operator path and late `Published`, and `409` documented on `:resolve-unknown`; **G-B15-13** `openapi.yaml` `:cancel` accepts `unknown_needs_review` (operators and tenant admins) and `:retry`/`:resolve-unknown` describe the v1 human-gated retry; **G-B15-14** trigger that audits and alerts on any change to a `tenant_mismatch` job. New columns are needed (G-B15-9, G-B15-11). G-B15-10 also activates automatic re-send after a clean reconcile (connector-interface §5.8), which is off in v1. |
 
 ## Sprint 0: set-up (planned)
 
