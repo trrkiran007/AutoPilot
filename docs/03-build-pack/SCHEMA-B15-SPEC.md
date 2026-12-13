@@ -383,7 +383,9 @@ exit at all. Before raising `BP005`, the trigger issues the warning described in
 - `event_type = 'publish_job.unknown_resolved'`, `entity_type = 'publish_job'` and `entity_id` = the job;
 - `detail->>'outcome' = 'not_published'`;
 - `(detail->>'publish_attempt_id')::uuid` = the `id` of the job's attempt whose `attempt_no = OLD.attempt_count`;
-- `occurred_at > ` that attempt's `call_deadline_at`.
+- `occurred_at >= ` that attempt's judge time `J = call_deadline_at + bp_publish_propagation_delay()`, as
+  `connector-interface.md` §5.1 requires (spec change in phase B: the database cannot prove that E13 ran after `J`,
+  so E01 checks `J` itself).
 
 `audit_events_authz` lets only `guard` write this event type, so a row of this shape was written by
 `resolve_unknown_publish_job`. That function writes it only from `unknown_needs_review`, which is entered only after
@@ -1191,9 +1193,14 @@ chain computed by the fixture.
 
 ### 4.7 Schema comparison (`dump`)
 
-- **`dump(db)`** is `pg_dump --schema-only --schema=public --no-comments <db>`, with lines starting with `--` and
-  blank lines removed. Owners and ACLs are kept, because they are part of the contract. `bp_test` is excluded.
-- **Database ACL:** `SELECT datacl FROM pg_database WHERE datname = current_database()`, compared separately.
+- **`dump(db)`** is `pg_dump --schema-only --schema=public --no-comments <db>`, with lines starting with `--`, blank
+  lines, and the `\restrict <key>` and `\unrestrict <key>` lines removed. `pg_dump` 16.10 and later print those two
+  lines with a random key on every run (spec change in phase B). Owners and ACLs are kept, because they are part of
+  the contract. `bp_test` is excluded.
+- **Database ACL:** `SELECT coalesce(datacl, acldefault('d', datdba)) FROM pg_database WHERE datname =
+  current_database()`, compared separately. A new database has a null `datacl`, meaning the default; once up revokes
+  and down re-grants `TEMPORARY`, the same privileges are stored explicitly, and no SQL can set `datacl` back to null.
+  The `coalesce` compares the privileges, not the storage (spec change in phase B).
 - **Roles:** `SELECT rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolbypassrls FROM
   pg_roles WHERE rolname LIKE 'brandpilot\_%' ORDER BY 1`, compared separately.
 - **Drift check** (AC-58): `bp_drift_a` is the baseline template plus up plus validate. `bp_drift_b` is a fresh
