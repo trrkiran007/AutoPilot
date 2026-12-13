@@ -433,8 +433,14 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
    **Binding requirement (B15-R9, N2).** The nonce is sent only as a bound parameter (extended protocol), never inside
    SQL text, and is never logged or put in an error, metric or trace. Each worker deployment uses its own database
    login, not shared with the API, operator tooling or any other service. *Residual:* a nonce sent as a literal is
-   visible in `pg_stat_activity` to other sessions of the same login, and in server logs on error; a session that
-   reads it can bind the job within its tenant. Code review of the worker enforces this rule; the database cannot.
+   visible in `pg_stat_activity` to other sessions of the same login and to any role with `pg_read_all_stats` or
+   `pg_monitor` (monitoring agents, which may ship query samples to an external APM), and in server logs on error; a
+   session that reads it can bind the job within its tenant. Bound parameters are logged too (`DETAIL: parameters:`)
+   whenever `log_statement` or `log_min_duration_statement` logs the statement. **DevOps requirements (L3):** worker
+   logins run with `log_parameter_max_length = 0` (`ALTER ROLE <worker login> SET …`), and monitoring roles'
+   query-text sampling is off or redacted for worker logins. Workers must not run with those exposures; where one
+   cannot be removed, the deployment's residual record says so. Code review of the worker and DevOps configuration
+   enforce this rule; the database cannot.
    Zero rows means another worker has it, or it is not due, finished, paused or cancelled: complete the BullMQ job and do
    nothing. A claimed `rate_limited` or `failed_retryable` row first takes its §5.3 edge to `queued` (backoff or
    `retry_after` elapsed) and then continues. The claim is `claim_publish_job(job_id, nonce, lease_seconds)` (G-B15-1, closed by
@@ -541,7 +547,7 @@ first call is still running), and let a second send through: two posts.
   whole call by construction, whatever the call's length; it never needs to be extended past `D + margin`, because
   no call runs past `D`.
 - **Heartbeat (lease confirmation).** While a call is in flight the worker confirms every 30 s, or every third of the
-  remaining time if shorter, with `SELECT 1 FROM publish_jobs WHERE id = $job AND lease_owner = $nonce AND state =
+  remaining time if shorter, with `SELECT 1 FROM publish_jobs WHERE id = $job AND lease_owner = bp_lease_digest($nonce) AND state =
   'sending' AND lease_until > now()`. A failed confirmation (zero rows or no answer) means the lease cannot be
   confirmed: the worker starts no further sub-call, records nothing on the job except a `Published` outcome if one
   arrives (step 8), and leaves the job to the reconciler.
