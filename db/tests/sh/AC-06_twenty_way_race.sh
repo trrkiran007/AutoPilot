@@ -8,12 +8,12 @@ BP_TEST_NAME="$(basename "$0")"
 # AC-06 Twenty simultaneous claims: exactly one winner, 19 zero rows, no error (SPEC §3.1, §4.6), for
 # claim_publish_job, claim_reconcile_job and claim_job. Sessions start together on a barrier.
 race20() {  # TEST_ID CALL (with @OWNER@ in place of the owner nonce)
-  local id="$1" call="$2" i q
+  local id="$1" call="$2" i q o
   BP_PIDS=(); BP_PID_NAMES=()
   bp_barrier_start "$BP_DB"
   for i in $(seq 1 20); do
-    q="${call//@OWNER@/owner-$i}"
-    printf "SELECT pg_advisory_lock_shared(4242);\nSELECT bp_test.race_run('%s', 's%s', \$t\$%s\$t\$, 'owner-%s');\n" "$id" "$i" "$q" "$i" > "$BP_OUT/$id-$i.sql"
+    o="$(bp_nonce)"; q="${call//@OWNER@/$o}"
+    printf "SELECT pg_advisory_lock_shared(4242);\nSELECT bp_test.race_run('%s', 's%s', \$t\$%s\$t\$, '%s');\n" "$id" "$i" "$q" "$o" > "$BP_OUT/$id-$i.sql"
     bp_spawn "$id-$i" bp_test_worker "$BP_DB" "$BP_OUT/$id-$i.sql"
   done
   bp_barrier_release "$BP_DB" 20

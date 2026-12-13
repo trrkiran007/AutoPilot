@@ -107,6 +107,8 @@ A test passes when it exits 0 **and** prints `BP_TEST_PASS AC-NN` for every AC i
   makes a forbidden edge out of `quarantined` raise `BP005`, not the `BP001` AC-31 text implies. AC-31 follows §0.
 - **A3 AC-47 wording.** "lease_owner without lease_until on a running row" is ambiguous; three forms are tried (owner only on a queued row, leased running row losing `lease_until`, `lease_until` without owner), all `23514`.
 - **A4 AC-03 "stderr empty with debug5".** Not literally possible (the server prints transaction messages at debug5). Tests assert empty stderr at notice level and identical normalised debug5 streams across every zero-row case.
+- **A5 AC-28 owner TRUNCATE.** The table owner's `TRUNCATE publish_attempts` is refused with `0A000` (it is referenced by a foreign key) before the no-truncate trigger can raise `42501`. Both outcomes prevent the truncate; the test accepts either and then checks the table is unchanged.
+- **A6 AC-03 other tenant.** Under D-5 a worker claims a due job of another tenant by id (AC-04), so AC-03's "another tenant's id" case uses a tenant-B job that is not claimable (`JB_UNKNOWN`), not a due one.
 - **AC-39(b)** `attempt_count + 2` is `BP003` per the AC, though §2.5.2 says "any other change" is `BP004`. The test follows the AC.
 - Whether a `publish_jobs` state change must bump `version` is not stated; tests always bump it.
 - Fixtures with times "now()+2 s" (AC-45) or "30 s ahead" (AC-46) cannot be fixed in a template; those tests restamp the rows.

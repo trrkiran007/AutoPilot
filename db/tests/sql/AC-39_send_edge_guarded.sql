@@ -37,7 +37,7 @@ SELECT bp_test.assert_eq(bp_test.e01(bp_test.u('JA_DUE')), 1::bigint, 'AC-39f va
 \set ON_ERROR_STOP off
 COMMIT;
 \set ON_ERROR_STOP 1
-SELECT bp_test.assert_eq(:'LAST_ERROR_SQLSTATE', 'BP003', 'AC-39f commit without an attempt fails with BP003');
+SELECT bp_test.assert_eq(:'LAST_ERROR_SQLSTATE'::text, 'BP003'::text, 'AC-39f commit without an attempt fails with BP003');
 SELECT bp_test.assert_eq(state, 'queued', 'AC-39f the job is still queued') FROM publish_jobs WHERE id = bp_test.u('JA_DUE');
 
 -- (g) valid update plus the attempt

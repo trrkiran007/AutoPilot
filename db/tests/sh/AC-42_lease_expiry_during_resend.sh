@@ -10,9 +10,10 @@ BP_TEST_NAME="$(basename "$0")"
 # stays open for 4 s, so the lease is already expired when the send becomes visible. S2 tries to claim
 # and to send again; a reconciler then takes the expired sending job. Still exactly one attempt 2 and
 # one authorisation row, and nobody can send a third time.
+N1="$(bp_nonce)"; N2="$(bp_nonce)"; NR="$(bp_nonce)"
 JU="$(bp_scalar "$BP_DB" "SELECT bp_test.u('JA_UNKNOWN')")"; APR="$(bp_scalar "$BP_DB" "SELECT bp_test.u('uA_approver')")"
 bp_psql bp_test_app "$BP_DB" -c "SELECT bp_test.as_tenant('tA')" -c "SELECT * FROM resolve_unknown_publish_job('$JU', 1, '$APR', 'not_published', NULL, 'checked the page')" >/dev/null
-bp_psql bp_test_worker "$BP_DB" -c "SELECT * FROM claim_publish_job('$JU', 'n1', 60)" >/dev/null
+bp_psql bp_test_worker "$BP_DB" -c "SELECT * FROM claim_publish_job('$JU', '$N1', 60)" >/dev/null
 cat > "$BP_OUT/s1.sql" <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
@@ -24,7 +25,7 @@ SQL
 cat > "$BP_OUT/s2.sql" <<SQL
 SELECT pg_sleep(1);
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.race_run('ac42e', 's2claim', \$t\$SELECT * FROM claim_publish_job('$JU', 'owner-2', 60)\$t\$, 'owner-2');
+SELECT bp_test.race_run('ac42e', 's2claim', \$t\$SELECT * FROM claim_publish_job('$JU', '$N2', 60)\$t\$, '$N2');
 DO \$d\$
 BEGIN
   INSERT INTO bp_test.race_results (test_id, session, rows_returned, sqlstate) VALUES ('ac42e', 's2e01', bp_test.e01('$JU'), '00000');
@@ -39,7 +40,7 @@ bp_assert "$BP_DB" "(SELECT count(*) FROM publish_attempts WHERE publish_job_id 
 bp_assert "$BP_DB" "(SELECT count(*) FROM audit_events WHERE entity_id = '$JU' AND event_type = 'publish_job.unknown_resolved') = 1" "AC-42e exactly one authorisation"
 bp_assert "$BP_DB" "(SELECT state = 'sending' AND attempt_count = 2 AND lease_until < now() FROM publish_jobs WHERE id = '$JU')" "AC-42e sending with an expired lease"
 # the reconciler takes the expired job
-r="$(bp_psql bp_test_worker "$BP_DB" -At -c "SELECT count(*) FROM claim_reconcile_job('$JU', 'reconciler-1', 60)")"
+r="$(bp_psql bp_test_worker "$BP_DB" -At -c "SELECT count(*) FROM claim_reconcile_job('$JU', '$NR', 60)")"
 bp_assert_eq "$r" "1" "AC-42e the reconciler claims the expired sending job"
 # a send is not possible from here: E01 needs state queued
 r="$(bp_psql bp_test_worker "$BP_DB" -At -c "SELECT bp_test.as_tenant('tA')" -c "SELECT bp_test.e01('$JU')" | tail -1)"

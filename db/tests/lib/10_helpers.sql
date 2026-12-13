@@ -244,10 +244,15 @@ GRANT SELECT ON bp_test.edges TO PUBLIC;
 --   e01(job)            moves a leased `queued` job to `sending`, attempt_count + 1.
 --   attempt_insert(...) writes the intent row for that attempt in the same transaction.
 -- -----------------------------------------------------------------------------
-CREATE FUNCTION bp_test.e01(p_job uuid, p_lease_secs integer DEFAULT 130) RETURNS bigint
+-- E01 needs a live claim lease (SPEC §2.6): pass p_owner (a §2.4 nonce) to claim first, in the
+-- same transaction; with NULL the caller must already hold the lease from claim_publish_job.
+CREATE FUNCTION bp_test.e01(p_job uuid, p_lease_secs integer DEFAULT 130, p_owner text DEFAULT NULL) RETURNS bigint
 LANGUAGE plpgsql AS $$
 DECLARE n bigint;
 BEGIN
+  IF p_owner IS NOT NULL THEN
+    PERFORM 1 FROM claim_publish_job(p_job, p_owner, 60);
+  END IF;
   UPDATE publish_jobs
      SET state = 'sending',
          attempt_count = attempt_count + 1,

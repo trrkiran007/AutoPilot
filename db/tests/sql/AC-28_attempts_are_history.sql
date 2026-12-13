@@ -53,7 +53,8 @@ SELECT bp_test.expect_error(format('DELETE FROM publish_attempts WHERE id = %L',
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.t_ac28_immutable(true);
 SELECT bp_test.expect_error(format('DELETE FROM publish_attempts WHERE id = %L', bp_test.pa('JA_UNKNOWN', 1)), '42501', 'AC-28 owner DELETE', 'append-only or immutable table');
-SELECT bp_test.expect_error('TRUNCATE publish_attempts', '42501', 'AC-28 owner TRUNCATE', 'append-only or immutable table');
+-- README A5: the owner's TRUNCATE is refused by the foreign key (0A000) before the trigger (42501) can fire; both prevent it.
+SELECT bp_test.expect_error_any('TRUNCATE publish_attempts', ARRAY['42501', '0A000'], 'AC-28 owner TRUNCATE');
 
 \c - postgres
 SELECT bp_test.assert_unchanged('ac28');
