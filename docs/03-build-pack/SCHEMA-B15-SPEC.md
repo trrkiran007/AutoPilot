@@ -793,7 +793,7 @@ Every claim and bind first checks the current transaction:
 
 | Function | Effect on context |
 |---|---|
-| `claim_publish_job`, `claim_reconcile_job` (§2.4.1, §2.4.2; **changed**) | When the claim returns its row, the same statement inserts a context with `kind = 'publish_job'`, the job's tenant and workspace, and `owner_digest = p_owner`. Zero rows means no context. |
+| `claim_publish_job`, `claim_reconcile_job` (§2.4.1, §2.4.2; **changed**) | When the claim returns its row, the same statement inserts a context with `kind = 'publish_job'`, the job's tenant and workspace, and `owner_digest = bp_lease_digest(p_owner)`. Zero rows means no context. |
 | `claim_job` (§2.4.3; **changed**) | The same, with `kind = 'job'`. |
 | `lease_due_publish_jobs`, `sweep_expired_job_leases`, `due_reconcile_job_ids` (**changed**) | They create no context. They raise `BP007` in a bound transaction, because sweeps run in their own transaction. Rows they lease are later bound with `bind_publish_job`. |
 | **`bind_publish_job(p_job_id uuid, p_owner text) RETURNS TABLE (job_id uuid, tenant_id uuid, workspace_id uuid, state text)`** (new) | Locks the job row (`FOR NO KEY UPDATE`, waiting at most the session's `lock_timeout`). If `lease_owner = p_owner AND lease_until > clock_timestamp()`, it inserts the context and returns one row. Otherwise it returns zero rows, creates no context and sends no message, and the result looks the same whatever the reason. While the bound transaction is open, the lock makes every claim of that job return zero rows (`SKIP LOCKED`), so no other worker can take the lease over mid-transaction. |
@@ -1152,7 +1152,7 @@ role, as with a dual app-and-worker login, which spec F-4 forbids in production;
   - its body refers to the execution context: its source contains `worker_execution_contexts`,
     `bp_worker_context`, `bp_claim_begin` or `bp_assert_worker_context`. `bp_bound_tenant` and
     `bp_worker_context` are the context itself.
-- **Allowlist (22 functions).**
+- **Allowlist (23 functions).**
   - Worker functions: the eleven of §2.14.4, plus `record_reconcile_event` and `record_late_published`.
   - Refusing while bound: `resolve_session`, `memberships_for_user`, `resolve_user_by_email_hash`,
     `resolve_invitation`, `resolve_external_link`, `operator_locate_publish_job`, `resolve_unknown_publish_job`,
