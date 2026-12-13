@@ -159,6 +159,21 @@ Things a test can no longer do, and what replaced it: a worker cannot bind to an
 write twice out of a leased state in one transaction (the first state change releases the lease, B15-F2w: AC-42 re-binds); a worker cannot bind to a queued generic job
 (AC-12, AC-47: claim it, then do fixture surgery inside the transaction); a dual (app + worker) login is a worker session (AC-32: bound by the fixture, still refused by class).
 
+### Round 8 (SPEC §2.14, PR #3 fresh reviews F1 to F4): AC-88 to AC-93
+
+Written blind from the spec (c13b796, before the migration was merged), then adapted. Against afc9ad5 + 4ac114f + 438ccd8: **116 tests, 115 pass, 1 fails (AC-89, below)**.
+
+- AC-88 (F1): the migrator, and 0001a as the migrator or an app role (BP900), every route to `brandpilot_audit_owner` (SET ROLE, SET SESSION AUTHORIZATION, GRANT, ALTER ROLE, DROP ROLE, DISABLE TRIGGER, DROP, TRUNCATE, replacing functions): 42501, with and without a record, the record byte-identical, self-check and re-up fine; a pre-existing membership (two roles) is revoked by 0001a run as `postgres`.
+- AC-89 (F1): self-check raises BP901 for membership (every option), a transitive membership, LOGIN, SUPERUSER, BYPASSRLS, CREATEROLE, CREATEDB, and a disabled or dropped `schema_rollback_events_only_with_down`; passes again when undone.
+- AC-90 (F4): a record without a completed down is refused at COMMIT (BP900), ROLLBACK leaves none, argument checks (22023), SET CONSTRAINTS IMMEDIATE refuses at the statement, and dropping only `security_self_check()` is not a completed down.
+- AC-91 (F2): every claim path stores `bp_lease_digest(nonce)`; a bound worker reads another job's `lease_owner` and cannot bind with it (zero rows, 0 rows updated), for `publish_jobs` and `jobs`; the real nonce binds; `record_reconcile_event` with the digest raises BP007.
+- AC-92 (F3): the five lookups raise 42501 for the worker (bound or not) and still work for the app; `resolve_connected_account` works unbound and raises BP007 bound (tA and tB accounts); self-check item 13 names a granted lookup and a superuser-owned definer function in any schema.
+- AC-93: after an acknowledged down and a new up, the self-check passes, a claim writes the digest, a bind with the nonce returns one row.
+
+**Known failing: AC-89 (disabled or dropped `schema_rollback_events_only_with_down`).** The spec says the BP901 message names `brandpilot_audit_owner` for each listed change; for this one the message is "the rollback audit in schema bp_audit is not intact". Check and refusal are correct, only the message text deviates. The test keeps the spec's wording.
+
+Adapted for round 8, with no assertion weakened: lease comparisons use `bp_lease_digest(nonce)` (AC-01, 02, 04, 05, 06, 07, 08, 10, 11, 13, 16, 19, 39, 42, 72, 74, 75, 78, SEC-F2, D5-race); the context column is `owner_digest` (AC-65, 69, 70, 72, 75, 78, D5-context_cleanup, D5-internal); the fixtures store `bp_lease_digest('synthetic-owner-...')`; `bp_test.wb(id [, nonce])` binds with the given nonce or puts a digest lease on the job (and `wb_end` restores the previous lease); 0001a is loaded as `postgres` (`run.sh`, `bp_audit_up`); AC-80 and AC-84 expect three audit triggers and no membership at all; AC-81 and D7-writer no longer commit a writer record (the deferred trigger refuses it), so AC-81 places its fixture record as the superuser and D7-writer reads inside a rolled-back transaction. The harness's SECURITY DEFINER helpers are no longer executable by `brandpilot_worker` or PUBLIC (self-check item 13 would otherwise fail on them); the bp_test_* logins hold them.
+
 ### Mutation proof (scratch copies of the migration, not committed)
 
 Each row: one protection removed in a copy of `db/migrations/` passed through `BP_MIGRATIONS_DIR`, and the tests that then fail (all of them pass on the real migration).
@@ -178,6 +193,12 @@ off in the copy as well, so the row shows the tests catch the missing protection
 | M6 | the no-mutation triggers removed from the audit table (self-check item 12 off) | AC-80, 81, 84 |
 | M7 | the audit table and schema granted to app, worker and operator (self-check item 12 off) | AC-80, 81 |
 | M8 | edge E23 (held `failed_terminal` to `queued`) open to the worker and the app, not only the operator | AC-33, 87 |
+| R1 | the migrator is a member of the audit owner again (item 12 off) | AC-80, 81, 88 (and 89) |
+| R2 | 0001a no longer requires a superuser | AC-88 |
+| R3 | `lease_owner` back to the raw nonce (`bp_lease_digest` returns its input) | AC-91, 93 |
+| R4 | `memberships_for_user` executable by the worker again (item 13 off) | AC-92 |
+| R5 | the BP007 check removed from `resolve_connected_account` | AC-92 |
+| R6 | the completed-down guard of the deferred trigger removed | AC-90 |
 
 ### Spec ambiguities found while writing these tests
 
