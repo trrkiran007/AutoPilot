@@ -89,7 +89,7 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 
 ## Gaps raised by D-016 (B-15), 2026-12-13
 
-Found while checking `contracts/schema.sql` against B-15, and in review round 1 of PR #2 (G-B15-4 to G-B15-8). They
+Found while checking `contracts/schema.sql` against B-15, and in review round 1 of PR #2 (G-B15-4 to G-B15-8) and round 2 (G-B15-9 to G-B15-12). They
 need a schema or API contract change, which story BP-B13-15 does not make. **All of them are closed by one follow-up
 story, BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which must merge before any worker story. Until each is closed,
 `contracts/connector-interface.md` §5 says what the worker does instead (fail closed).
@@ -105,8 +105,15 @@ story, BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which must merge before a
 | G-B15-7 | **The lookup role's grants are broader than the claim needs.** `GRANT UPDATE ON publish_jobs TO brandpilot_lookup` (`schema.sql` line 1423) covers every column. Narrow it to the claim columns (`lease_owner`, `lease_until`, and `state`, `updated_at`, `version` if the claim also moves `rate_limited`/`failed_retryable` to `queued`). Also `REVOKE TEMP ON DATABASE` from `brandpilot_app` and `brandpilot_worker`. | Architect + Security | The grants are narrowed in `schema.sql` and the migration. |
 | G-B15-8 | **`openapi.yaml` still states a 60-second pause target.** The pause operation's description (`openapi.yaml` line 1447) says "Target effect under 60 seconds (SLO, Proposed)". `CLAUDE.md` §4.8, NFR-PAUSE-01, acceptance A-11 and connector-interface §5.4 require 5 s. Change the description to 5 s. Interim: the 5 s rule governs; the OpenAPI text is descriptive only. | Architect | `openapi.yaml` says 5 s. |
 
-No new column is needed for the R1 retry fix: the clean-reconcile marker uses the existing `reconciliation_events`
-table (connector-interface §5.1).
+| G-B15-9 | **The generic `jobs` table has no lease.** `jobs` (`schema.sql` lines 1108–1132) has no `lease_owner`, `lease_until`, `next_attempt_at` or `scheduled_for`, so the Proposed `claim_job` below cannot set a lease or check a schedule, and connector-interface §5.7's lease rules cannot hold. Add the four columns (with the `publish_jobs_lease_ck`-style pairing check) and build `claim_job` on them. Interim: a `jobs` claim is the conditional `queued` → `running` transition, a `running` job is never re-run automatically (a sweep marks it `failed`/`interrupted`), and no `jobs` worker story merges before BP-SCHEMA-B15. | Architect + Security | Columns and `claim_job` in `schema.sql`. |
+| G-B15-10 | **The retry marker and the attempt start can be changed after the fact.** `brandpilot_app` and `brandpilot_worker` hold `UPDATE` on `reconciliation_events` and `publish_attempts` (`schema.sql` line 1403), and neither table is append-only. A changed `checked_at` or `result`, or a changed `started_at`, could make a clean-reconcile marker valid when it is not. Make `reconciliation_events` insert-only (REVOKE UPDATE, DELETE, TRUNCATE; no-mutation trigger like `capability_snapshots`); write `missing_on_platform` rows only through a reconciler definer function and a `:resolve-unknown` definer function; make `publish_attempts.started_at` (and `call_deadline_at`, G-B15-11) immutable by trigger. Interim: connector-interface §5.1 trust rule; an untrusted marker sends the job to `unknown_needs_review`. | Architect + Security | Grants, triggers and functions in `schema.sql`. |
+| G-B15-11 | **`maxCallSeconds` is not recorded per attempt.** The reconciler's wait and the marker's timing depend on the value in force when the attempt started, but only adapter code holds it, so a deploy that lowers it would shorten the wait for an attempt already running. Add `publish_attempts.call_deadline_at timestamptz NOT NULL`, set in step 7 as `started_at + maxCallSeconds`, immutable. Interim: every deadline uses the fixed `MAX_CALL_SECONDS_CEILING` (Proposed 900 s). | Architect | Column in `schema.sql`; §5.1 and §5.6 read it. |
+| G-B15-12 | **Nothing blocks leaving `failed_terminal`.** `brandpilot_app` can `UPDATE publish_jobs.state` and no trigger checks transitions, and `openapi.yaml` `:retry` (line 2425) and `:resolve-unknown` do not say they refuse `failed_terminal` (where an interim `tenant_mismatch` job sits) or `quarantined`. Add a transition trigger that allows leaving those states only through the operator path and the late-`Published` correction, and document `409 conflict` for both in `openapi.yaml`. Interim: the API returns `409 conflict` for them, and an alert fires on any state change of a job whose `last_error.code = 'tenant_mismatch'`. | Architect + Security | Trigger in `schema.sql`; `openapi.yaml` documents the `409`. |
+
+**Columns needed (corrected in round 2).** Round 1 said the R1 retry fix needs no new column. That holds for the marker
+itself, which uses `reconciliation_events`, but the security review showed that a trustworthy marker also needs the
+per-attempt deadline (`publish_attempts.call_deadline_at`, G-B15-11) and append-only rows (G-B15-10). The generic `jobs`
+table needs lease columns (G-B15-9).
 
 ### G-B15-1 Proposed resolution (for BP-SCHEMA-B15)
 
@@ -114,7 +121,7 @@ table (connector-interface §5.1).
 
 - **One narrow by-ID claim function per claimable table**, for example
   `claim_publish_job(p_job_id uuid, p_owner text, p_lease_seconds int)` and `claim_job(p_job_id text, p_owner text,
-  p_lease_seconds int)`. `LANGUAGE plpgsql SECURITY DEFINER`, owned by `brandpilot_lookup`, `SET search_path =
+  p_lease_seconds int)` (the latter needs the `jobs` lease columns, G-B15-9). `LANGUAGE plpgsql SECURITY DEFINER`, owned by `brandpilot_lookup`, `SET search_path =
   pg_catalog, public, pg_temp` (G-B15-6), `REVOKE ALL … FROM PUBLIC`, and `GRANT EXECUTE` to `brandpilot_worker`
   **only**: the API never claims.
 - **Body: a single `UPDATE`** that sets `lease_owner` and `lease_until` (and moves `rate_limited`/`failed_retryable` to
@@ -122,8 +129,11 @@ table (connector-interface §5.1).
   (scheduled_for IS NULL OR scheduled_for <= now()) AND (lease_until IS NULL OR lease_until < now())`, `RETURNING id,
   tenant_id, workspace_id`. `p_lease_seconds` is checked against a fixed range (for example 30–600) and `p_owner`'s
   length is checked; `p_owner` is a fresh random nonce per claim. A `FOR UPDATE SKIP LOCKED` CTE form avoids queueing
-  on the row lock under concurrent deliveries. The reconciler needs the same for `reconciling` jobs (a state set
-  parameterised by caller, or a second function).
+  on the row lock under concurrent deliveries.
+- **The reconciler gets its own fixed function**, `claim_reconcile_job(p_job_id uuid, p_owner text, p_lease_seconds
+  int)`, which leases only `reconciling` jobs and `sending` jobs whose lease has expired. The state set is fixed inside
+  each function body and is never a caller parameter, so a caller cannot widen what a BYPASSRLS function will lease
+  (review round 2, L5).
 - **Returns only `(job_id, tenant_id, workspace_id)` or zero rows.** Zero rows look the same for a job that does not
   exist, another tenant's job that is not due, a job already claimed and a finished job, so a forged or guessed ID is
   no existence oracle. A guessed ID that matches a due job only dispatches that job as its own tenant would have. The

@@ -114,9 +114,10 @@ source of truth in every case.
   - reconcile first: a job whose latest attempt has no fresh clean reconcile goes `queued` → `reconciling`, never
     straight to `sending`; one clean reconcile (`reconciliation_events` `missing_on_platform` for the latest attempt)
     allows exactly one more send, through the same pre-call checks (§5.1, §5.5 step 5);
-  - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), sized above the adapter's `maxCallSeconds` plus
-    a margin and renewed during long sends, so it cannot expire while a call is in flight, and a crashed send is
-    recovered through `reconciling` when it does expire (§5.6);
+  - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), set at step 7 to the attempt's call deadline
+    (`started_at + maxCallSeconds`, on the database clock) plus a margin and confirmed by heartbeat, so it cannot expire
+    while a call is in flight, and a crashed send is recovered through `reconciling` when it does expire (§5.6);
+  - a late `Published` result is always recorded, even after the lease was lost or the job moved on (§5.3);
   - the `attempt_count` increment and the `publish_attempts` intent row written when `sending` starts, before the
     platform call.
 
@@ -126,7 +127,8 @@ source of truth in every case.
   (`capability_probe`, `connection_disconnect`, `webhook_resubscribe`, `knowledge_ingest`, and `asset_scan` when the
   scanner is external). The list is `contracts/connector-interface.md` §5.7. A worker cannot yet load a job by ID alone
   under forced RLS: the by-ID claim functions are Gap G-B15-1 in `docs/DECISIONS.md`, with a Proposed design, to be
-  built in story BP-SCHEMA-B15.
+  built in story BP-SCHEMA-B15. The `jobs` table also lacks lease columns (Gap G-B15-9): until they exist, a `jobs`
+  claim is the conditional `queued` → `running` transition and a `running` job is never re-run automatically (§5.7).
 - **The scheduler re-enqueues from Postgres.** It selects due rows (`SKIP LOCKED`) and enqueues them by row ID. It does
   not rely on Redis to know whether a job exists: completed BullMQ jobs are usually removed from Redis, so "the BullMQ
   job is missing" can never on its own be a reason to dispatch. The conditional claim above is what prevents a second
