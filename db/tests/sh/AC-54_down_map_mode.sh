@@ -19,7 +19,9 @@ neutralise() {  # DB FLAGS  (a flag listed here is REMOVED from the data)
 # AC-54 Down in map mode (SPEC §3.7, §5.5 step 2). The fixture database minus its future-scheduled and
 # leased jobs rows. A3-style note: version/updated_at/state of mapped jobs are not specified, so mapped
 # jobs are compared on every other column.
-MAPCMD() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_mode = 'map'" -f "$BP_MIG/0002_schema_b15.down.sql"; }
+# Security R2-1: with tenant data (the fixtures have it) map mode also needs the acknowledgement, so MAPCMD sets it.
+# That map mode alone is refused is tested in sh/SEC-R2-1_map_mode_ack.sh.
+MAPCMD() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_mode = 'map'" -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:$1'" -f "$BP_MIG/0002_schema_b15.down.sql"; }
 DROPPED='{"publish_attempts": ["call_deadline_at"], "jobs": ["lease_owner", "lease_until", "next_attempt_at", "scheduled_for"]}'
 bp_newdb map bp_template; D="$BP_LAST_DB"
 neutralise "$D" fl
