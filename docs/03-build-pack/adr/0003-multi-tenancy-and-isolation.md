@@ -50,19 +50,26 @@ Option **A**, with these rules:
    named list reviewed by the Architect. A CI check fails if a tenant table has no RLS and is not on the list.
 3. The application connects as a **non-owner role without BYPASSRLS**. Migrations run under a separate owner role that
    cannot be the application role. A migration test asserts RLS is still forced after each migration.
-4. Tenant context is set **per transaction** with `SET LOCAL app.tenant_id` (and `app.workspace_id`). It is never a
-   session variable, so it is safe behind a transaction-mode pooler. The request-context wrapper refuses to change the
-   tenant mid-transaction.
+4. Tenant context is set **per transaction**. It is never a session variable, so it is safe behind a
+   transaction-mode pooler.
+   - **API (app role):** `SET LOCAL app.tenant_id` (and `app.workspace_id`). The request-context wrapper refuses to
+     change the tenant mid-transaction.
+   - **Workers (BP-SCHEMA-B15 §2.12, B15-D-5):** the database ignores `app.tenant_id` for a worker session. The
+     context is a database-owned execution context created by the claim function itself, or in a later transaction by
+     `bind_publish_job`/`bind_job` with the claim's nonce. It confines the transaction to the job's tenant and to the
+     claimed job, and cannot be switched or forged; a mismatching `app.tenant_id` raises `BP007`.
 5. **Fail closed:** with no context set, `SELECT` returns zero rows and `INSERT` is rejected.
 6. **Jobs** carry only the job ID (B-15, D-016, decided 2026-12-13; this replaces the earlier "tenant and workspace in
    the payload" rule). The worker resolves the tenant through a `SECURITY DEFINER` claim function owned by
-   `brandpilot_lookup`, sets context before any other read, and verifies that the job and the rows it touches belong to
+   `brandpilot_lookup`; the claim binds the transaction to the job's tenant and the job before any other read (rule
+   4; every later transaction on the job starts with a bind), and the worker verifies that the job and the rows it touches belong to
    that tenant and workspace before acting (ADR-0002; publish: `contracts/connector-interface.md` §5.5). A job whose
    tenant cannot be resolved or confirmed is not acted on. A job whose ownership check fails is **quarantined**, not
    held: no external call, release by a platform operator only, an audit row, an escalation `tenant_mismatch`, and an
    on-call page (`contracts/connector-interface.md` §5.3; the state and reason code are Gaps G-B15-4 and G-B15-2). The
-   by-ID claim functions are Gap G-B15-1; the Proposed design (one narrow `SECURITY DEFINER` function per table, worker
-   only, pinned `search_path` ending in `pg_temp`) is in `docs/DECISIONS.md` and rejects a BYPASSRLS worker role.
+   by-ID claim functions (Gap G-B15-1) are implemented by BP-SCHEMA-B15: one narrow `SECURITY DEFINER` function per
+   table, worker only, pinned `search_path` ending in `pg_temp`; the worker role itself has no BYPASSRLS
+   (`docs/DECISIONS.md`).
 7. **Other layers** (catalogued in critical-risk-tests §2.1, L1–L10):
    - cache keys prefixed `t:{tenant_id}:`;
    - pgvector queries filter by tenant before ranking (filter-then-rank, verified with `EXPLAIN`);
