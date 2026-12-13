@@ -41,6 +41,11 @@ That entry is stale against the report, which marks the choice as a Gap (Q-007, 
 
 ## Decision
 
+> **Superseded in part by delivery option D (2026-12-13).** If Claude Code agents write the code,
+> the skills check below no longer applies. Choose the language the **human reviewer reads fluently**:
+> TypeScript / NestJS is proposed. See `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` §8.
+> The rule below still applies to a human team (options A–C).
+
 Make the choice in week 1 with a timeboxed skills check. This is a rule, not a guess.
 
 1. **The check:** each backend/AI engineer builds the same thin slice in the candidate framework, timeboxed to three

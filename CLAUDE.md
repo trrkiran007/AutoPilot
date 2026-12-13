@@ -1,0 +1,100 @@
+# BrandPilot AI ("AutoPilot") — rules for Claude Code
+
+BrandPilot AI is multi-tenant SaaS for AI-assisted, human-governed social media operations,
+aimed at Indian SMEs. Claude Code agents build it under human review. Read
+`docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` for how the team works and
+`docs/04-delivery/SPRINT-PLAYBOOK.md` for the day-to-day flow.
+
+## 1. Sources of truth, in order of precedence
+
+1. `docs/DECISIONS.md`: what business has decided
+2. `docs/02-report/CROSS-FUNCTIONAL-REVIEW.md`: settled conflicts X-01 to X-25
+3. `docs/03-build-pack/`: PRD, backlog, ADRs, contracts, Definition of Done
+4. `docs/01-discovery/`: background. **Never** build from a seat document where it conflicts with 1–3.
+
+**Scope is Governed v1** (report §4). If a story or idea isn't in it, don't build it. Ask instead.
+
+## 2. Stack
+
+- **Pending B-12** (`docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` §8). The proposal is
+  TypeScript end to end: NestJS API, BullMQ workers, React + Vite + Tailwind + shadcn web,
+  PostgreSQL 16 with pgvector, Redis.
+- **Until B-12 is recorded in `docs/DECISIONS.md`, do not scaffold `apps/api` or `apps/worker`.**
+- The API contract is `docs/03-build-pack/contracts/openapi.yaml`, and the database is
+  `docs/03-build-pack/contracts/schema.sql`. Code is generated from these and must not drift from
+  them.
+- AI calls go only through the model gateway (ADR-0004). Model IDs are `claude-haiku-5-5`,
+  `claude-sonnet-5-5` and `claude-opus-5-5`. When working on the gateway or any Claude API code,
+  load the `claude-api` skill first.
+
+## 3. Repository layout and ownership
+
+One writer per area at a time. An agent writes only inside its own areas.
+
+| Path | Owner agent |
+|---|---|
+| `docs/03-build-pack/adr/`, `docs/03-build-pack/contracts/`, `packages/contracts/` | `bp-architect` |
+| `packages/db/` (migrations) | `bp-architect` writes; `bp-backend` proposes |
+| `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}` | `bp-backend` |
+| `apps/api/src/modules/{gateway,generation,quality}`, `evals/` | `bp-ai-engineer` |
+| `apps/api/src/modules/{connectors,publishing,webhooks,publish-kit}`, `apps/worker/` | `bp-integrations` |
+| `apps/web/src/features/{home,calendar,editor,approvals,publishing,pause,audit}` | `bp-frontend-content` |
+| `apps/web/src/{app,features/{auth,onboarding,brands,channels,settings,usage}}` | `bp-frontend-platform` |
+| `apps/web/src/ui/` (shared components), `design/` | `bp-ux` specifies; a frontend agent builds |
+| `tests/`, `apps/*/test/`, `e2e/` | `bp-qa` |
+| `infra/`, `.github/workflows/`, `ops/runbooks/` | `bp-devops` |
+| `docs/04-delivery/STATUS.md` | the main session (delivery lead) |
+
+## 4. Rules for every agent
+
+1. **One story per branch, worktree and PR.** The branch is named `bp/<story-id>-<slug>`. Fill in
+   the PR template from the playbook §3.
+2. **Never merge, never push to `main`, never force-push.** A human merges.
+3. **Never use production credentials, real customer tokens or real personal data.** Use test
+   accounts and synthetic data, labelled `SYNTHETIC`.
+4. **Never submit anything to Meta, Google, LinkedIn, customers or counsel.** Prepare drafts in
+   `docs/` for a person to send.
+5. **Platform APIs are never coded from memory.** Cite the docs URL and the date you checked it in
+   the PR, and test against recorded fixtures.
+6. **Don't edit a test to make code pass.** Changing a test needs a stated reason and `bp-qa`
+   agreement.
+7. **Tenant safety:**
+   - every tenant table has `tenant_id` and forced RLS
+   - every request sets `app.tenant_id` in the transaction
+   - caches, vector search and object-storage keys are scoped by tenant
+8. **Publishing safety:**
+   - every publish carries a job key
+   - reconcile before any retry
+   - pause is checked at dispatch and takes effect within 5 seconds
+9. **Every screen handles Loading, Success, Empty, Error and Offline/disconnected**, using the
+   shared state primitives.
+10. **If you're unsure, stop and ask.** Return the question to the delivery lead. Don't guess a
+    product, design or legal decision.
+11. **Update the story's state** in your final report: done, blocked (with the question), or needs
+    review.
+
+## 5. PRs that also need `bp-security` and line-by-line human review
+
+Any change to:
+
+- auth, sessions, invitations, roles
+- tenancy, RLS, migrations
+- the token vault or OAuth
+- connectors, webhooks
+- publishing, reconciliation, the outbox
+- the policy engine, pause, approvals, audit
+- URL or file ingestion (SSRF)
+- prompts or the model gateway
+- metering or quotas
+
+## 6. Commands
+
+*To be filled in by `bp-devops` in sprint 0, once the scaffold exists:* install, lint, typecheck,
+unit, integration, contract check, isolation suite, e2e, eval gate.
+
+## 7. Stop conditions: tell the human immediately
+
+- Any cross-tenant data access, in a test or anywhere else.
+- Any duplicate or wrong-account publish in a test.
+- A pause that doesn't stop dispatch.
+- A secret or credential committed or printed in a log.

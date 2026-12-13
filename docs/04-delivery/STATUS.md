@@ -1,0 +1,38 @@
+# Delivery status
+
+The delivery lead (the main Claude Code session) keeps this file current. It shows one sprint at
+a time and records every story's state.
+
+**States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
+(see `SPRINT-PLAYBOOK.md` §2).
+
+## Current state: not started
+
+The build is waiting for a business Go. These items block sprint 0:
+
+| Blocker | Decision | Owner |
+|---|---|---|
+| Go on Governed v1 and delivery option D | B-01, B-04 | Product owner |
+| Backend language (proposal: TypeScript / NestJS) | B-12 | Product owner + human lead |
+| Human tech lead named, with time committed | D-01 | Product owner |
+| Product name, before Meta verification is filed | B-02 | Product owner + counsel |
+| Private GitHub repo under BlueMount | D-03 | Product owner |
+
+## Sprint 0: set-up (planned)
+
+| Story | Agent | State | Depends on |
+|---|---|---|---|
+| Monorepo scaffold, tooling, CI skeleton | bp-devops | Ready once B-12 is decided | B-12, D-03 |
+| Contract and codegen pipeline from openapi.yaml | bp-architect | Ready once B-12 is decided | Scaffold |
+| Migrations from schema.sql, plus the RLS self-check in CI | bp-architect | Ready once B-12 is decided | Scaffold |
+| Isolation suite skeleton (tests first) | bp-qa | Ready once B-12 is decided | Migrations |
+| Meta business verification, app, test accounts | **Human** | Not started | B-02 |
+
+## G-CAL measurements (filled in at the end of week 2)
+
+| Metric | Value |
+|---|---|
+| PRs merged per human-review hour | — |
+| Rework rate | — |
+| Escaped defects | — |
+| Cost per merged story | — |

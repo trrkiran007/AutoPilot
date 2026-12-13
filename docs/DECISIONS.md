@@ -38,6 +38,11 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
   keep the frontend contractor for weeks 5–12, and make DevOps 1 FTE. That is about 10 FTE, with
   Governed v1 at about week 22–24. *This replaces the earlier proposal of one extra frontend
   engineer only.*
+- **P-008 (2026-12-13):** **Delivery option D**: Claude Code agents (`.claude/agents/bp-*`) build
+  under one human tech lead and merger, following `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md`.
+  The schedule is a hypothesis until G-CAL in week 2. Under option D, B-12 is proposed as
+  TypeScript / NestJS, because review is the limit and you review NestJS daily. ADR-0002's queue
+  becomes BullMQ.
 - **P-007:** Pause takes effect within 5 seconds. v1 uses polling, and server-sent events come
   after the pilot.
 

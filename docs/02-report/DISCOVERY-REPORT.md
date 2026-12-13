@@ -360,6 +360,7 @@ engineering-lead time is not included.
 | **A. Hold 16 weeks** | ≈ 12–13 FTE: +3 backend/AI and +2 frontend from week 3, plus the contractor | Week 16 | Week 10–11 | Five hires in three weeks, onboarding during the build, and the costliest option. **Not recommended.** |
 | **B. Recommended** | **≈ 10 FTE**: +1 backend/AI and +1 frontend from week 3, the frontend contractor for weeks 5–12, DevOps at 1 FTE | **About week 22–24** | **About week 12–14** on the publish kit, with the pilot slice built first | Meta's Advanced Access (about weeks 9–13) lands before the connector is needed. Early pilot evidence survives. |
 | C. Keep the blueprint team | 7.5–8 FTE, with DevOps at 1 | About week 30–32 | About week 16–18 | Lowest cost. Evidence arrives late, and competitors have time to catch up. |
+| **D. Claude Code team** *(added 2026-12-13)* | You as product owner, plus **one human tech lead and merger (0.5–1 FTE)**, plus 11 Claude Code agents (one per seat, a reviewer and a security reviewer), plus external counsel, CA and pen tester | **Hypothesis:** about week 12 code-complete, about week 14 release, gated by the pen test and Meta | **Hypothesis:** about week 7–8 on the publish kit | Human review becomes the limit, and the external calendar becomes the critical path. **Re-forecast at G-CAL (week 2) from measured throughput.** See `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md`. |
 
 **In every option, the engineering lead re-sizes the top 30 backend and integration stories in
 week 1 before any hiring commitment (G-R1).** An LLM-assisted first pass is a planning input, not a
@@ -418,7 +419,7 @@ Sources: `product/pricing-and-unit-economics.md`, `ai/ai-cost-model.md`, `devops
 | B-01 | Go/No-go on **Governed v1** instead of the full blueprint | Go | Week 0 |
 | B-02 | Product name (AutoPilot or BrandPilot AI). Commission a trademark and domain search. | BrandPilot AI if cleared. Drop "AutoPilot". | **Before Meta verification is filed** |
 | B-03 | Start Meta Business Verification, the Meta app, LinkedIn and Google Cloud apps, and the privacy, terms and deletion pages **now** | Yes, this week | Week 0 |
-| B-04 | **Staffing and timeline**: option A (16 weeks, about 12–13 FTE), B (22–24 weeks, about 10 FTE) or C (30–32 weeks, the blueprint team). See §9. | **Option B**, after the week-1 re-size | Week 0, confirmed in week 1 |
+| B-04 | **Staffing and timeline**: option A (16 weeks, about 12–13 FTE), B (22–24 weeks, about 10 FTE), C (30–32 weeks, the blueprint team) or **D (Claude Code agents plus a 0.5–1 FTE human lead)**. See §9. | Option B for a human team. **Option D if building with Claude Code**, calibrated at G-CAL. | Week 0 |
 | B-05 | DevOps at 1 FTE from week 1 | Approve | Week 0 |
 | B-06 | Launch claim wording and the customer-facing autonomy labels | §2 and §7 | Week 2 |
 | B-07 | SME first, agencies in v1.1 | Approve, subject to interviews | Week 2 |
