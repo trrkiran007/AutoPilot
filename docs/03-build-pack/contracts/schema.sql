@@ -1,6 +1,7 @@
 -- =============================================================================
 -- BrandPilot AI, Governed v1 schema (PostgreSQL 16 + pgvector)
--- Status: Proposed. Source: docs/01-discovery/integrations/data-model.md,
+-- Status: Proposed. Includes BP-SCHEMA-B15 (db/migrations/0002_schema_b15.*.sql; spec
+--         docs/03-build-pack/SCHEMA-B15-SPEC.md). Source: docs/01-discovery/integrations/data-model.md,
 --         ai/policy-engine.md, integrations/connector-adapter-design.md,
 --         contracts/openapi.yaml (Governed v1 only).
 --
@@ -21,7 +22,10 @@
 --     webhook_events, audit_events and usage_ledger. Partition keys must sit in every unique
 --     constraint, so v1 keeps these tables unpartitioned and sized for the pilot.
 --
--- Run as the migration owner (brandpilot_migrator), never as brandpilot_app.
+-- Run as the migration owner (brandpilot_migrator), never as brandpilot_app. The migrator must own the database
+-- (section 16 revokes TEMPORARY from PUBLIC) and be a member of brandpilot_lookup and brandpilot_guard.
+-- This file is the state after db/migrations/0001_baseline.sql plus every later migration; the drift check
+-- (spec AC-58) proves both routes build the same database.
 -- The owner is subject to FORCE RLS. Migrations must set app.tenant_id for tenant data.
 -- =============================================================================
 
@@ -44,6 +48,17 @@ BEGIN
     CREATE ROLE brandpilot_lookup NOLOGIN BYPASSRLS;
   END IF;
 END $$;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'brandpilot_guard') THEN
+    -- Owns the tenant-context SECURITY DEFINER writers. NOBYPASSRLS: they run under the caller's app.tenant_id.
+    CREATE ROLE brandpilot_guard NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'brandpilot_operator') THEN
+    -- Platform on-call. Granted to named staff logins by DevOps. Only the three operator functions.
+    CREATE ROLE brandpilot_operator NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END $$;
 
 -- ----------------------------------------------------------------------------
 -- Tenant context helper. Missing or empty setting returns NULL, so the policy matches no rows.
@@ -61,6 +76,47 @@ BEGIN
   RAISE EXCEPTION 'append-only or immutable table: % not permitted on %', TG_OP, TG_TABLE_NAME
     USING ERRCODE = 'insufficient_privilege';
 END $$;
+
+-- Caller class for the guard triggers (BP-SCHEMA-B15, spec section 2.2). Inside a SECURITY DEFINER function
+-- current_user is the function's owner, so guard-owned functions are recognised as 'guard' and nothing else can
+-- claim to be one. A login role must belong to exactly one of app, worker and operator; a role in two of them
+-- (or a superuser, which is a member of every role) is 'ambiguous', and every guarded write by it is refused.
+CREATE OR REPLACE FUNCTION bp_caller_class() RETURNS text
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT CASE
+    WHEN current_user = 'brandpilot_guard' THEN 'guard'
+    WHEN current_user = 'brandpilot_lookup' THEN 'lookup'
+    ELSE (SELECT CASE count(*) WHEN 0 THEN 'other' WHEN 1 THEN max(v.cls) ELSE 'ambiguous' END
+            FROM (VALUES ('brandpilot_app', 'app'), ('brandpilot_worker', 'worker'),
+                         ('brandpilot_operator', 'operator')) AS v (rol, cls)
+           WHERE pg_has_role(current_user, v.rol, 'MEMBER'))
+  END
+$$;
+
+-- Propagation delay after an attempt's call deadline (Proposed 60 s, Gaps G-A3 and G7). The judge time of an
+-- attempt is J = call_deadline_at + bp_publish_propagation_delay(). Changing it is a migration.
+CREATE OR REPLACE FUNCTION bp_publish_propagation_delay() RETURNS interval
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$ SELECT interval '60 seconds' $$;
+
+-- The v1 capability keys (connector-interface.md section 6.1). A snapshot may store no other key.
+CREATE OR REPLACE FUNCTION bp_capability_keys_known(p_capabilities jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT CASE
+    WHEN p_capabilities IS NULL THEN true
+    WHEN jsonb_typeof(p_capabilities) <> 'object' THEN false
+    ELSE NOT EXISTS (
+      SELECT 1
+        FROM jsonb_object_keys(p_capabilities) AS k (key)
+       WHERE k.key NOT IN ('publish.image', 'publish.carousel', 'publish.reel', 'publish.story', 'publish.video',
+                           'publish.text', 'insights.read'))
+  END
+$$;
 
 -- =============================================================================
 -- 1. Identity and tenancy (global tables first, then tenant-scoped)
@@ -418,7 +474,8 @@ CREATE TABLE capability_snapshots (
   CONSTRAINT capability_snapshots_tenant_id_id_key UNIQUE (tenant_id, id),
   CONSTRAINT capability_snapshots_captured_uq UNIQUE (connected_account_id, captured_at),
   CONSTRAINT capability_snapshots_expiry_ck CHECK (expires_at > captured_at),
-  CONSTRAINT capability_snapshots_account_fk FOREIGN KEY (tenant_id, connected_account_id) REFERENCES connected_accounts (tenant_id, id)
+  CONSTRAINT capability_snapshots_account_fk FOREIGN KEY (tenant_id, connected_account_id) REFERENCES connected_accounts (tenant_id, id),
+  CONSTRAINT capability_snapshots_keys_ck CHECK (bp_capability_keys_known(capabilities))   -- v1 keys only (G-B15-3)
 );
 CREATE INDEX capability_snapshots_latest_idx ON capability_snapshots (connected_account_id, captured_at DESC);
 
@@ -806,8 +863,9 @@ CREATE TABLE escalation_events (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id       uuid NOT NULL REFERENCES tenants (id),
   workspace_id    uuid NOT NULL,
-  reason_code     text NOT NULL CHECK (reason_code IN ('dead_letter', 'capability_blocked', 'budget_exhausted',
-                                                       'quality_escalate', 'override_rate_alarm', 'unknown_outcome')),
+  reason_code     text NOT NULL CONSTRAINT escalation_events_reason_code_ck
+                    CHECK (reason_code IN ('dead_letter', 'capability_blocked', 'budget_exhausted', 'quality_escalate',
+                                           'override_rate_alarm', 'unknown_outcome', 'tenant_mismatch')),
   subject_type    text NOT NULL,
   subject_id      uuid,
   state           text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'acknowledged', 'resolved')),
@@ -856,10 +914,10 @@ CREATE TABLE publish_jobs (
   approval_request_id   uuid NOT NULL,
   connected_account_id  uuid NOT NULL,
   format                text NOT NULL CHECK (format IN ('image', 'carousel', 'reel', 'story', 'video', 'text')),
-  state                 text NOT NULL DEFAULT 'queued' CHECK (state IN (
+  state                 text NOT NULL DEFAULT 'queued' CONSTRAINT publish_jobs_state_ck CHECK (state IN (
                           'queued', 'paused', 'held', 'rate_limited', 'needs_reauth', 'sending', 'reconciling',
                           'published', 'failed_retryable', 'failed_terminal', 'unknown_needs_review',
-                          'assisted_pending', 'cancelled')),
+                          'assisted_pending', 'cancelled', 'quarantined')),   -- quarantined: G-B15-4
   scheduled_for         timestamptz,
   next_attempt_at       timestamptz,
   attempt_count         integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
@@ -892,6 +950,8 @@ CREATE INDEX publish_jobs_queue_idx ON publish_jobs (tenant_id, state, scheduled
 -- Per-account rate window.
 CREATE INDEX publish_jobs_account_window_idx ON publish_jobs (tenant_id, connected_account_id, scheduled_for);
 CREATE INDEX publish_jobs_request_idx ON publish_jobs (tenant_id, publish_request_id);
+-- Reconciler scheduler: sending jobs whose lease expired, and reconciling jobs.
+CREATE INDEX publish_jobs_reconcile_due_idx ON publish_jobs (lease_until) WHERE state IN ('sending', 'reconciling');
 
 -- Intent is written as 'sending' BEFORE the platform call. Attempts are never updated to erase history.
 CREATE TABLE publish_attempts (
@@ -905,7 +965,10 @@ CREATE TABLE publish_attempts (
   request_fingerprint bytea,
   started_at          timestamptz NOT NULL DEFAULT now(),
   finished_at         timestamptz,
+  call_deadline_at    timestamptz NOT NULL,        -- started_at + maxCallSeconds in force (G-B15-11); immutable
   CONSTRAINT publish_attempts_tenant_id_id_key UNIQUE (tenant_id, id),
+  CONSTRAINT publish_attempts_call_deadline_ck
+    CHECK (call_deadline_at > started_at AND call_deadline_at <= started_at + interval '900 seconds'),
   CONSTRAINT publish_attempts_attempt_uq UNIQUE (publish_job_id, attempt_no),
   CONSTRAINT publish_attempts_job_fk FOREIGN KEY (tenant_id, publish_job_id) REFERENCES publish_jobs (tenant_id, id)
 );
@@ -1018,12 +1081,12 @@ ALTER TABLE publish_jobs
 
 CREATE OR REPLACE FUNCTION resolve_user_by_email_hash(p_email_hash bytea)
 RETURNS uuid
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$ SELECT id FROM users WHERE email_hash = p_email_hash AND status = 'active' $$;
 
 CREATE OR REPLACE FUNCTION resolve_session(p_token_hash bytea)
 RETURNS TABLE (session_id uuid, tenant_id uuid, user_id uuid, csrf_hash bytea, expires_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT s.id, s.tenant_id, s.user_id, s.csrf_hash, s.expires_at
   FROM auth_sessions s
@@ -1033,7 +1096,7 @@ $$;
 -- Memberships across all tenants for the signed-in user (drives /me and the workspace picker).
 CREATE OR REPLACE FUNCTION memberships_for_user(p_user_id uuid)
 RETURNS TABLE (tenant_id uuid, membership_id uuid, workspace_id uuid, workspace_slug text, role text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT m.tenant_id, m.id, m.workspace_id, w.slug, m.role
   FROM memberships m
@@ -1044,7 +1107,7 @@ $$;
 -- Webhook routing. The payload gives only the platform account id, so the tenant must be found here.
 CREATE OR REPLACE FUNCTION resolve_connected_account(p_platform text, p_external_account_id text)
 RETURNS TABLE (tenant_id uuid, connected_account_id uuid, connection_id uuid, workspace_id uuid)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT ca.tenant_id, ca.id, ca.connection_id, ca.workspace_id
   FROM connected_accounts ca
@@ -1056,7 +1119,7 @@ $$;
 CREATE OR REPLACE FUNCTION resolve_invitation(p_token_hash bytea)
 RETURNS TABLE (invitation_id uuid, tenant_id uuid, workspace_id uuid, role text, email_hash bytea,
                expires_at timestamptz, accepted_at timestamptz, revoked_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT i.id, i.tenant_id, i.workspace_id, i.role, i.email_hash, i.expires_at, i.accepted_at, i.revoked_at
   FROM invitations i
@@ -1067,26 +1130,39 @@ $$;
 CREATE OR REPLACE FUNCTION resolve_external_link(p_token_hash bytea)
 RETURNS TABLE (link_id uuid, tenant_id uuid, approval_request_id uuid, expires_at timestamptz,
                used_at timestamptz, revoked_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT l.id, l.tenant_id, l.approval_request_id, l.expires_at, l.used_at, l.revoked_at
   FROM external_approval_links l
   WHERE l.token_hash = p_token_hash
 $$;
 
--- Worker dispatch. Leases due publish jobs across tenants with SKIP LOCKED.
+-- Worker dispatch: the scheduler's safety-net sweep. Leases due publish jobs across tenants with SKIP LOCKED,
+-- with the same claimable predicate and effect as claim_publish_job (BP-SCHEMA-B15, spec section 2.4.4).
 -- The worker sets app.tenant_id per job before any other read or write.
 CREATE OR REPLACE FUNCTION lease_due_publish_jobs(p_limit integer, p_owner text, p_lease_seconds integer)
 RETURNS TABLE (job_id uuid, tenant_id uuid, workspace_id uuid)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+#variable_conflict use_column
 BEGIN
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'invalid argument: p_limit must be between 1 and 100' USING ERRCODE = '22023';
+  END IF;
+  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9_-]{22,128}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_owner must be a nonce of 22 to 128 characters [A-Za-z0-9_-]' USING ERRCODE = '22023';
+  END IF;
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 600 THEN
+    RAISE EXCEPTION 'invalid argument: p_lease_seconds must be between 30 and 600' USING ERRCODE = '22023';
+  END IF;
   RETURN QUERY
   WITH due AS (
     SELECT pj.id
     FROM publish_jobs pj
-    WHERE pj.state IN ('queued', 'rate_limited', 'failed_retryable')
+    WHERE (pj.state IN ('queued', 'rate_limited')
+           OR (pj.state = 'failed_retryable' AND pj.attempt_count < pj.max_attempts))
       AND (pj.next_attempt_at IS NULL OR pj.next_attempt_at <= now())
+      AND (pj.scheduled_for IS NULL OR pj.scheduled_for <= now())
       AND (pj.lease_until IS NULL OR pj.lease_until < now())
     ORDER BY pj.scheduled_for NULLS FIRST, pj.created_at
     LIMIT p_limit
@@ -1094,7 +1170,9 @@ BEGIN
   )
   UPDATE publish_jobs pj
      SET lease_owner = p_owner,
-         lease_until = now() + make_interval(secs => p_lease_seconds)
+         lease_until = now() + make_interval(secs => p_lease_seconds),
+         state = 'queued',
+         version = CASE WHEN pj.state = 'queued' THEN pj.version ELSE pj.version + 1 END
    FROM due
    WHERE pj.id = due.id
   RETURNING pj.id, pj.tenant_id, pj.workspace_id;
@@ -1127,9 +1205,16 @@ CREATE TABLE jobs (
   updated_at          timestamptz NOT NULL DEFAULT now(),
   expires_at          timestamptz NOT NULL DEFAULT (now() + interval '30 days'),
   version             integer NOT NULL DEFAULT 1,
+  lease_owner         text,                        -- claim nonce (G-B15-9); set only by claim_job
+  lease_until         timestamptz,
+  next_attempt_at     timestamptz,
+  scheduled_for       timestamptz,
   CONSTRAINT jobs_tenant_id_id_key UNIQUE (tenant_id, id),
-  CONSTRAINT jobs_workspace_fk FOREIGN KEY (tenant_id, workspace_id) REFERENCES workspaces (tenant_id, id)
+  CONSTRAINT jobs_workspace_fk FOREIGN KEY (tenant_id, workspace_id) REFERENCES workspaces (tenant_id, id),
+  CONSTRAINT jobs_lease_ck CHECK ((lease_owner IS NULL) = (lease_until IS NULL))
 );
+CREATE INDEX jobs_due_idx ON jobs (scheduled_for, next_attempt_at) WHERE state = 'queued';
+CREATE INDEX jobs_running_lease_idx ON jobs (lease_until) WHERE state = 'running';
 CREATE INDEX jobs_tenant_created_idx ON jobs (tenant_id, created_at DESC);
 
 -- Replay protection for Idempotency-Key. Same key + different body = 409 idempotency_conflict.
@@ -1423,6 +1508,9 @@ GRANT SELECT ON users, auth_sessions, memberships, workspaces, connected_account
 GRANT UPDATE ON publish_jobs TO brandpilot_lookup;
 
 -- Functions: owned by the lookup role (so they run with its BYPASSRLS), executable by app and worker only.
+-- ALTER ... OWNER TO needs the new owner to hold CREATE on the schema (PostgreSQL 15+, finding F-2); it is
+-- revoked again at the end of section 16.6.
+GRANT CREATE ON SCHEMA public TO brandpilot_lookup;
 ALTER FUNCTION resolve_user_by_email_hash(bytea) OWNER TO brandpilot_lookup;
 ALTER FUNCTION resolve_session(bytea) OWNER TO brandpilot_lookup;
 ALTER FUNCTION memberships_for_user(uuid) OWNER TO brandpilot_lookup;
@@ -1448,6 +1536,1336 @@ COMMENT ON TABLE token_vault_refs IS 'Vault path only. No secret value is stored
 COMMENT ON TABLE users IS 'GLOBAL (no tenant_id, no RLS, by design). Holds no tenant data. App role reads and writes; worker has no access.';
 COMMENT ON TABLE knowledge_chunks IS 'pgvector. Embedding dimension 1536 is a Gap until the embedding model is chosen.';
 COMMENT ON FUNCTION app_tenant_id() IS 'Tenant context for RLS. Set per transaction with SET LOCAL app.tenant_id.';
+
+-- =============================================================================
+-- 16. BP-SCHEMA-B15: claims, guards, append-only retry records, state machine (spec SCHEMA-B15-SPEC.md)
+--     Identical to db/migrations/0002_schema_b15.up.sql step 8b.
+-- =============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 16.1 Claim and scheduler functions (owner brandpilot_lookup; spec section 2.4).
+--      The state sets are fixed here and are never a parameter. Zero rows look the same for every reason.
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION claim_publish_job(p_job_id uuid, p_owner text, p_lease_seconds integer)
+RETURNS TABLE (job_id uuid, tenant_id uuid, workspace_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF p_job_id IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: p_job_id is null' USING ERRCODE = '22023';
+  END IF;
+  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9_-]{22,128}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_owner must be a nonce of 22 to 128 characters [A-Za-z0-9_-]' USING ERRCODE = '22023';
+  END IF;
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 600 THEN
+    RAISE EXCEPTION 'invalid argument: p_lease_seconds must be between 30 and 600' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  WITH due AS (
+    SELECT pj.id
+    FROM publish_jobs pj
+    WHERE pj.id = p_job_id
+      AND (pj.state IN ('queued', 'rate_limited')
+           OR (pj.state = 'failed_retryable' AND pj.attempt_count < pj.max_attempts))
+      AND (pj.next_attempt_at IS NULL OR pj.next_attempt_at <= now())
+      AND (pj.scheduled_for IS NULL OR pj.scheduled_for <= now())
+      AND (pj.lease_until IS NULL OR pj.lease_until < now())
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE publish_jobs pj
+     SET lease_owner = p_owner,
+         lease_until = now() + make_interval(secs => p_lease_seconds),
+         state = 'queued',
+         version = CASE WHEN pj.state = 'queued' THEN pj.version ELSE pj.version + 1 END
+   FROM due
+   WHERE pj.id = due.id
+  RETURNING pj.id, pj.tenant_id, pj.workspace_id;
+END $$;
+
+CREATE OR REPLACE FUNCTION claim_reconcile_job(p_job_id uuid, p_owner text, p_lease_seconds integer)
+RETURNS TABLE (job_id uuid, tenant_id uuid, workspace_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF p_job_id IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: p_job_id is null' USING ERRCODE = '22023';
+  END IF;
+  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9_-]{22,128}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_owner must be a nonce of 22 to 128 characters [A-Za-z0-9_-]' USING ERRCODE = '22023';
+  END IF;
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 600 THEN
+    RAISE EXCEPTION 'invalid argument: p_lease_seconds must be between 30 and 600' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  WITH due AS (
+    SELECT pj.id
+    FROM publish_jobs pj
+    WHERE pj.id = p_job_id
+      AND ((pj.state = 'reconciling'
+            AND (pj.lease_until IS NULL OR pj.lease_until < now())
+            AND (pj.next_attempt_at IS NULL OR pj.next_attempt_at <= now()))
+        OR (pj.state = 'sending' AND pj.lease_until < now()))
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE publish_jobs pj
+     SET lease_owner = p_owner,
+         lease_until = now() + make_interval(secs => p_lease_seconds),
+         state = 'reconciling',
+         version = CASE WHEN pj.state = 'reconciling' THEN pj.version ELSE pj.version + 1 END
+   FROM due
+   WHERE pj.id = due.id
+  RETURNING pj.id, pj.tenant_id, pj.workspace_id;
+END $$;
+
+CREATE OR REPLACE FUNCTION claim_job(p_job_id text, p_owner text, p_lease_seconds integer)
+RETURNS TABLE (job_id text, tenant_id uuid, workspace_id uuid, kind text, claimed_version integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF p_job_id IS NULL OR p_job_id !~ '^job_[0-9A-Za-z]{10,40}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_job_id must be a job_ id' USING ERRCODE = '22023';
+  END IF;
+  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9_-]{22,128}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_owner must be a nonce of 22 to 128 characters [A-Za-z0-9_-]' USING ERRCODE = '22023';
+  END IF;
+  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 600 THEN
+    RAISE EXCEPTION 'invalid argument: p_lease_seconds must be between 30 and 600' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  WITH due AS (
+    SELECT j.id
+    FROM jobs j
+    WHERE j.id = p_job_id
+      AND j.state = 'queued'
+      AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= now())
+      AND (j.scheduled_for IS NULL OR j.scheduled_for <= now())
+      AND (j.lease_until IS NULL OR j.lease_until < now())
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE jobs j
+     SET state = 'running',
+         started_at = now(),
+         lease_owner = p_owner,
+         lease_until = now() + make_interval(secs => p_lease_seconds),
+         version = j.version + 1
+   FROM due
+   WHERE j.id = due.id
+  RETURNING j.id, j.tenant_id, j.workspace_id, j.kind, j.version;
+END $$;
+
+CREATE OR REPLACE FUNCTION sweep_expired_job_leases(p_limit integer)
+RETURNS TABLE (job_id text, tenant_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'invalid argument: p_limit must be between 1 and 500' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  WITH due AS (
+    SELECT j.id
+    FROM jobs j
+    WHERE j.state = 'running' AND j.lease_until < now()
+    ORDER BY j.lease_until
+    LIMIT p_limit
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE jobs j
+     SET state = 'failed',
+         error = '{"code": "interrupted"}'::jsonb,
+         finished_at = now(),
+         lease_owner = NULL,
+         lease_until = NULL,
+         version = j.version + 1
+   FROM due
+   WHERE j.id = due.id
+  RETURNING j.id, j.tenant_id;
+END $$;
+
+CREATE OR REPLACE FUNCTION due_reconcile_job_ids(p_limit integer)
+RETURNS SETOF uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'invalid argument: p_limit must be between 1 and 500' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  SELECT pj.id
+  FROM publish_jobs pj
+  WHERE (pj.state = 'reconciling'
+         AND (pj.lease_until IS NULL OR pj.lease_until < now())
+         AND (pj.next_attempt_at IS NULL OR pj.next_attempt_at <= now()))
+     OR (pj.state = 'sending' AND pj.lease_until < now())
+  ORDER BY pj.lease_until NULLS FIRST, pj.id
+  LIMIT p_limit;
+END $$;
+
+-- Platform operators find a held job's tenant here, then SET LOCAL app.tenant_id and call an operator function.
+CREATE OR REPLACE FUNCTION operator_locate_publish_job(p_job_id uuid)
+RETURNS TABLE (job_id uuid, tenant_id uuid, workspace_id uuid, state text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF p_job_id IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: p_job_id is null' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  SELECT pj.id, pj.tenant_id, pj.workspace_id, pj.state
+  FROM publish_jobs pj
+  WHERE pj.id = p_job_id
+    AND pj.state IN ('quarantined', 'unknown_needs_review', 'failed_terminal');
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 16.2 Trigger functions (spec section 2.7). All SECURITY INVOKER except the tenant-mismatch watch:
+--      they identify the writer from current_user, which a definer function would replace with its owner.
+-- ----------------------------------------------------------------------------
+
+-- publish_jobs state machine (connector-interface.md section 5.3; spec section 2.6).
+CREATE OR REPLACE FUNCTION publish_jobs_transition_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class    text := bp_caller_class();
+  v_path     text := '';
+  v_who      text;
+  v_edge     text;
+  v_allowed  text[];
+  v_locked   boolean;
+  v_latest   uuid;
+  v_deadline timestamptz;
+BEGIN
+  IF v_class = 'guard' THEN
+    v_path := coalesce(current_setting('brandpilot.transition_path', true), '');
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.state NOT IN ('queued', 'assisted_pending') THEN
+      RAISE EXCEPTION 'illegal_transition: a publish job cannot start in state %', NEW.state USING ERRCODE = 'BP001';
+    END IF;
+    IF v_class NOT IN ('app', 'worker') THEN
+      RAISE EXCEPTION 'transition_not_permitted: caller class % may not create publish jobs', v_class USING ERRCODE = 'BP002';
+    END IF;
+    IF NEW.attempt_count <> 0 OR NEW.lease_owner IS NOT NULL OR NEW.lease_until IS NOT NULL
+       OR NEW.platform_post_id IS NOT NULL OR NEW.last_error IS NOT NULL THEN
+      RAISE EXCEPTION 'transition_guard_failed: a new publish job has no attempts, lease, post or error' USING ERRCODE = 'BP003';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Tenant-mismatch lock (G-B15-14). Warn first: a WARNING reaches the server log even if the statement fails.
+  v_locked := coalesce(OLD.last_error ->> 'code', '') = 'tenant_mismatch'
+              AND NOT (v_class = 'guard' AND OLD.state = 'quarantined'
+                       AND ((v_path = 'operator_release' AND NEW.state = 'queued')
+                         OR (v_path = 'operator_cancel' AND NEW.state = 'cancelled')));
+  IF v_locked THEN
+    RAISE WARNING 'BP_SECURITY_ALERT tenant_mismatch_change job=% tenant=% caller=% attempted_state=%',
+      OLD.id, OLD.tenant_id, v_class, NEW.state;
+  END IF;
+
+  -- BP004: columns that never change, or change only on one edge.
+  IF (NEW.id, NEW.tenant_id, NEW.workspace_id, NEW.publish_request_id, NEW.content_item_id, NEW.content_version_id,
+      NEW.content_hash, NEW.approval_request_id, NEW.connected_account_id, NEW.format, NEW.idempotency_key,
+      NEW.max_attempts, NEW.scheduled_for, NEW.created_at)
+     IS DISTINCT FROM
+     (OLD.id, OLD.tenant_id, OLD.workspace_id, OLD.publish_request_id, OLD.content_item_id, OLD.content_version_id,
+      OLD.content_hash, OLD.approval_request_id, OLD.connected_account_id, OLD.format, OLD.idempotency_key,
+      OLD.max_attempts, OLD.scheduled_for, OLD.created_at) THEN
+    RAISE EXCEPTION 'immutable_column: a publish job''s identity, target, slot and limits never change' USING ERRCODE = 'BP004';
+  END IF;
+  IF NEW.attempt_count IS DISTINCT FROM OLD.attempt_count AND NOT (OLD.state = 'queued' AND NEW.state = 'sending') THEN
+    RAISE EXCEPTION 'immutable_column: attempt_count changes only on queued -> sending' USING ERRCODE = 'BP004';
+  END IF;
+  IF NEW.platform_post_id IS DISTINCT FROM OLD.platform_post_id
+     AND NOT (OLD.platform_post_id IS NULL AND NEW.state = 'published' AND OLD.state <> 'published') THEN
+    RAISE EXCEPTION 'immutable_column: platform_post_id is set once, on the edge into published' USING ERRCODE = 'BP004';
+  END IF;
+
+  IF v_locked THEN
+    RAISE EXCEPTION 'tenant_mismatch_locked: job % is held for a tenant-ownership mismatch', OLD.id USING ERRCODE = 'BP005';
+  END IF;
+
+  v_who := CASE v_class WHEN 'worker' THEN 'W' WHEN 'app' THEN 'A' WHEN 'lookup' THEN 'L'
+                        WHEN 'guard' THEN 'G:' || v_path ELSE '?' END;
+
+  -- Same-state updates.
+  IF NEW.state = OLD.state THEN
+    IF OLD.state IN ('published', 'cancelled', 'failed_terminal', 'quarantined') THEN
+      RAISE EXCEPTION 'transition_not_permitted: a % job is not updated', OLD.state USING ERRCODE = 'BP002';
+    END IF;
+    IF v_who IN ('A', 'W') THEN
+      RETURN NEW;
+    END IF;
+    IF v_who = 'L'
+       AND (NEW.version, NEW.attempt_count, NEW.next_attempt_at, NEW.last_error, NEW.policy_decision_id,
+            NEW.assisted_task_id, NEW.platform_post_id)
+           IS NOT DISTINCT FROM
+           (OLD.version, OLD.attempt_count, OLD.next_attempt_at, OLD.last_error, OLD.policy_decision_id,
+            OLD.assisted_task_id, OLD.platform_post_id) THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'transition_not_permitted: caller class % may not make this update', v_class USING ERRCODE = 'BP002';
+  END IF;
+
+  v_edge := CASE
+    WHEN OLD.state = 'queued' AND NEW.state = 'sending' THEN 'E01'
+    WHEN OLD.state = 'queued' AND NEW.state = 'reconciling' THEN 'E02'
+    WHEN OLD.state IN ('queued', 'reconciling') AND NEW.state = 'quarantined' THEN 'E03'
+    WHEN OLD.state = 'queued' AND NEW.state IN ('paused', 'held', 'rate_limited', 'needs_reauth', 'assisted_pending') THEN 'E04'
+    WHEN OLD.state IN ('paused', 'held', 'needs_reauth') AND NEW.state = 'queued' THEN 'E05'
+    WHEN OLD.state IN ('rate_limited', 'failed_retryable') AND NEW.state = 'queued' THEN 'E06'
+    WHEN OLD.state = 'held' AND NEW.state = 'assisted_pending' THEN 'E07'
+    WHEN OLD.state IN ('queued', 'paused', 'held', 'rate_limited', 'needs_reauth') AND NEW.state = 'cancelled' THEN 'E08'
+    WHEN OLD.state = 'sending' AND NEW.state = 'published' THEN 'E09'
+    WHEN OLD.state = 'sending' AND NEW.state IN ('failed_retryable', 'rate_limited', 'failed_terminal', 'needs_reauth',
+                                                 'assisted_pending') THEN 'E10'
+    WHEN OLD.state = 'sending' AND NEW.state = 'reconciling' THEN 'E11'
+    WHEN OLD.state = 'reconciling' AND NEW.state = 'published' THEN 'E12'
+    WHEN OLD.state = 'reconciling' AND NEW.state = 'unknown_needs_review' THEN 'E13'
+    WHEN OLD.state = 'failed_retryable' AND NEW.state = 'failed_terminal' THEN 'E14'
+    WHEN OLD.state = 'unknown_needs_review' AND NEW.state = 'published' THEN 'E15'
+    WHEN OLD.state = 'unknown_needs_review' AND NEW.state = 'queued' THEN 'E16'
+    WHEN OLD.state = 'unknown_needs_review' AND NEW.state = 'cancelled' THEN 'E17'
+    WHEN OLD.state = 'failed_terminal' AND NEW.state = 'published' THEN 'E18'
+    WHEN OLD.state = 'quarantined' AND NEW.state IN ('queued', 'cancelled') THEN 'E19'
+    WHEN OLD.state = 'assisted_pending' AND NEW.state = 'published' THEN 'E20'
+    WHEN OLD.state = 'assisted_pending' AND NEW.state = 'cancelled' THEN 'E21'
+    WHEN OLD.state IN ('queued', 'paused', 'held', 'rate_limited', 'needs_reauth', 'failed_retryable')
+         AND NEW.state = 'published' THEN 'E22'
+  END;
+  IF v_edge IS NULL THEN
+    RAISE EXCEPTION 'illegal_transition: % -> % is not an edge of the publish state machine', OLD.state, NEW.state
+      USING ERRCODE = 'BP001';
+  END IF;
+
+  v_allowed := CASE v_edge
+    WHEN 'E01' THEN ARRAY['W']
+    WHEN 'E02' THEN ARRAY['W']
+    WHEN 'E03' THEN ARRAY['W']
+    WHEN 'E04' THEN ARRAY['A', 'W']
+    WHEN 'E05' THEN ARRAY['A', 'W']
+    WHEN 'E06' THEN ARRAY['L', 'W']
+    WHEN 'E07' THEN ARRAY['A', 'W']
+    WHEN 'E08' THEN ARRAY['A', 'W']
+    WHEN 'E09' THEN ARRAY['W', 'G:late_published']
+    WHEN 'E10' THEN ARRAY['W']
+    WHEN 'E11' THEN ARRAY['W', 'L']
+    WHEN 'E12' THEN ARRAY['W', 'G:late_published']
+    WHEN 'E13' THEN ARRAY['W']
+    WHEN 'E14' THEN ARRAY['W']
+    WHEN 'E15' THEN ARRAY['G:resolve_published', 'G:late_published']
+    WHEN 'E16' THEN ARRAY['G:resolve_not_published']
+    WHEN 'E17' THEN ARRAY['G:cancel_unknown', 'G:operator_cancel']
+    WHEN 'E18' THEN ARRAY['G:late_published']
+    WHEN 'E19' THEN CASE NEW.state WHEN 'queued' THEN ARRAY['G:operator_release'] ELSE ARRAY['G:operator_cancel'] END
+    WHEN 'E20' THEN ARRAY['A']
+    WHEN 'E21' THEN ARRAY['A', 'W']
+    WHEN 'E22' THEN ARRAY['G:late_published']
+  END;
+  IF NOT (v_who = ANY (v_allowed)) THEN
+    RAISE EXCEPTION 'transition_not_permitted: % (% -> %) is not permitted for caller class % path %',
+      v_edge, OLD.state, NEW.state, v_class, nullif(v_path, '') USING ERRCODE = 'BP002';
+  END IF;
+
+  -- BP003: conditions the database can check.
+  IF v_edge = 'E01' THEN
+    IF OLD.lease_owner IS NULL OR OLD.lease_until IS NULL OR OLD.lease_until <= now() THEN
+      RAISE EXCEPTION 'transition_guard_failed: E01 needs a live claim lease' USING ERRCODE = 'BP003';
+    END IF;
+    IF NEW.lease_owner IS NULL OR NEW.lease_until IS NULL OR NEW.lease_until <= now() THEN
+      RAISE EXCEPTION 'transition_guard_failed: E01 must set the call lease' USING ERRCODE = 'BP003';
+    END IF;
+    IF OLD.scheduled_for IS NOT NULL AND OLD.scheduled_for > now() THEN
+      RAISE EXCEPTION 'transition_guard_failed: E01 before the scheduled slot' USING ERRCODE = 'BP003';
+    END IF;
+    IF NEW.attempt_count <> OLD.attempt_count + 1 OR NEW.attempt_count > NEW.max_attempts THEN
+      RAISE EXCEPTION 'transition_guard_failed: E01 raises attempt_count by exactly one, up to max_attempts' USING ERRCODE = 'BP003';
+    END IF;
+    IF OLD.platform_post_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM platform_posts pp WHERE pp.tenant_id = OLD.tenant_id AND pp.publish_job_id = OLD.id) THEN
+      RAISE EXCEPTION 'transition_guard_failed: a post is already recorded for this job' USING ERRCODE = 'BP003';
+    END IF;
+    IF OLD.attempt_count > 0 THEN
+      -- v1: after an attempt, only a person's not_published resolution for the latest attempt, recorded at or after
+      -- its judge time J = call_deadline_at + propagation delay, allows a send.
+      -- No reconciliation_events row of any result counts (connector-interface.md section 5.8 is not active).
+      SELECT pa.id, pa.call_deadline_at INTO v_latest, v_deadline
+        FROM publish_attempts pa
+       WHERE pa.tenant_id = OLD.tenant_id AND pa.publish_job_id = OLD.id AND pa.attempt_no = OLD.attempt_count;
+      IF v_latest IS NULL OR NOT EXISTS (
+           SELECT 1 FROM audit_events ae
+            WHERE ae.tenant_id = OLD.tenant_id
+              AND ae.event_type = 'publish_job.unknown_resolved'
+              AND ae.entity_type = 'publish_job'
+              AND ae.entity_id = OLD.id
+              AND ae.detail ->> 'outcome' = 'not_published'
+              AND ae.detail ->> 'publish_attempt_id' = v_latest::text
+              AND ae.occurred_at >= v_deadline + bp_publish_propagation_delay()) THEN
+        RAISE EXCEPTION 'transition_guard_failed: no human re-send authorisation refers to the latest attempt'
+          USING ERRCODE = 'BP003';
+      END IF;
+    END IF;
+  ELSIF v_edge IN ('E02', 'E13') THEN
+    IF OLD.attempt_count = 0 THEN
+      RAISE EXCEPTION 'transition_guard_failed: % needs an attempt to reconcile', v_edge USING ERRCODE = 'BP003';
+    END IF;
+  ELSIF v_edge = 'E03' THEN
+    IF coalesce(NEW.last_error ->> 'code', '') <> 'tenant_mismatch' THEN
+      RAISE EXCEPTION 'transition_guard_failed: quarantine needs last_error.code = tenant_mismatch' USING ERRCODE = 'BP003';
+    END IF;
+  ELSIF v_edge = 'E06' THEN
+    IF OLD.state = 'failed_retryable' AND OLD.attempt_count >= OLD.max_attempts THEN
+      RAISE EXCEPTION 'transition_guard_failed: attempts exhausted' USING ERRCODE = 'BP003';
+    END IF;
+  ELSIF v_edge = 'E11' THEN
+    IF v_who = 'L' AND NOT (OLD.lease_until < now()) THEN
+      RAISE EXCEPTION 'transition_guard_failed: the send lease has not expired' USING ERRCODE = 'BP003';
+    END IF;
+  ELSIF v_edge = 'E16' THEN
+    IF OLD.attempt_count >= OLD.max_attempts THEN
+      RAISE EXCEPTION 'transition_guard_failed: attempts exhausted' USING ERRCODE = 'BP003';
+    END IF;
+  ELSIF v_edge = 'E19' THEN
+    IF NEW.state = 'queued' AND NEW.last_error IS NOT NULL THEN
+      RAISE EXCEPTION 'transition_guard_failed: a released job has its error cleared' USING ERRCODE = 'BP003';
+    END IF;
+  END IF;
+
+  -- Post rule P: an edge into published needs this job's post, of the right source, recorded first.
+  IF v_edge IN ('E09', 'E12', 'E15', 'E18', 'E20', 'E22') THEN
+    IF NEW.platform_post_id IS NULL OR NOT EXISTS (
+         SELECT 1 FROM platform_posts pp
+          WHERE pp.id = NEW.platform_post_id AND pp.tenant_id = NEW.tenant_id AND pp.publish_job_id = NEW.id
+            AND pp.source = CASE WHEN v_edge = 'E20' THEN 'assisted' ELSE 'automated' END) THEN
+      RAISE EXCEPTION 'transition_guard_failed: published needs this job''s platform post recorded first' USING ERRCODE = 'BP003';
+    END IF;
+  END IF;
+
+  -- These edges release the lease (connector-interface.md section 5.3).
+  IF v_edge IN ('E03', 'E04', 'E08') THEN
+    NEW.lease_owner := NULL;
+    NEW.lease_until := NULL;
+  END IF;
+
+  RETURN NEW;
+END $$;
+
+-- Commit-time half of E01: the intent row is written in the same transaction as queued -> sending.
+CREATE OR REPLACE FUNCTION publish_jobs_sending_has_intent() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF NOT EXISTS (
+       SELECT 1 FROM publish_attempts pa
+        WHERE pa.tenant_id = NEW.tenant_id AND pa.publish_job_id = NEW.id AND pa.attempt_no = NEW.attempt_count
+          AND pa.status = 'sending' AND pa.started_at = now()) THEN
+    RAISE EXCEPTION 'transition_guard_failed: job % entered sending without its intent row in the same transaction', NEW.id
+      USING ERRCODE = 'BP003';
+  END IF;
+  RETURN NULL;
+END $$;
+
+-- G-B15-14: a permitted change to a tenant_mismatch job is audited and raises an alert. SECURITY DEFINER (owner
+-- brandpilot_guard) so it may write the reserved audit type; it runs under the caller's app.tenant_id, so a
+-- context that does not match the job fails RLS and the whole update rolls back.
+CREATE OR REPLACE FUNCTION publish_jobs_tenant_mismatch_watch() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_path text := coalesce(current_setting('brandpilot.transition_path', true), '');
+BEGIN
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (NEW.tenant_id, NEW.workspace_id, 'publish_job.tenant_mismatch_changed', 'system', NULL, 'publish_job', NEW.id,
+          'State or error of a job held for a tenant mismatch changed',
+          jsonb_build_object('old_state', OLD.state, 'new_state', NEW.state,
+                             'old_error_code', OLD.last_error ->> 'code', 'new_error_code', NEW.last_error ->> 'code',
+                             'path', v_path, 'db_session_user', session_user));
+  PERFORM pg_notify('bp_security_alert',
+                    jsonb_build_object('kind', 'tenant_mismatch_change', 'job_id', NEW.id, 'tenant_id', NEW.tenant_id,
+                                       'old_state', OLD.state, 'new_state', NEW.state, 'path', v_path)::text);
+  RETURN NULL;
+END $$;
+
+-- publish_attempts: history. Intent rows come from the worker; the start time is the database's.
+CREATE OR REPLACE FUNCTION publish_attempts_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class text := bp_caller_class();
+  v_state text;
+  v_count integer;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF v_class <> 'worker' THEN
+      RAISE EXCEPTION 'transition_not_permitted: only the worker writes attempt intent rows' USING ERRCODE = 'BP002';
+    END IF;
+    NEW.started_at := now();
+    IF NEW.status <> 'sending' OR NEW.finished_at IS NOT NULL THEN
+      RAISE EXCEPTION 'transition_guard_failed: an attempt starts as sending, unfinished' USING ERRCODE = 'BP003';
+    END IF;
+    SELECT pj.state, pj.attempt_count INTO v_state, v_count
+      FROM publish_jobs pj
+     WHERE pj.tenant_id = NEW.tenant_id AND pj.id = NEW.publish_job_id;
+    IF v_state IS DISTINCT FROM 'sending' OR v_count IS DISTINCT FROM NEW.attempt_no THEN
+      RAISE EXCEPTION 'transition_guard_failed: the attempt must follow queued -> sending with attempt_no = attempt_count'
+        USING ERRCODE = 'BP003';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF (NEW.id, NEW.tenant_id, NEW.publish_job_id, NEW.attempt_no, NEW.started_at, NEW.call_deadline_at)
+     IS DISTINCT FROM (OLD.id, OLD.tenant_id, OLD.publish_job_id, OLD.attempt_no, OLD.started_at, OLD.call_deadline_at)
+     OR (OLD.request_fingerprint IS NOT NULL AND NEW.request_fingerprint IS DISTINCT FROM OLD.request_fingerprint)
+     OR (OLD.finished_at IS NOT NULL AND NEW.finished_at IS DISTINCT FROM OLD.finished_at) THEN
+    RAISE EXCEPTION 'immutable_column: an attempt''s identity, start and deadline never change' USING ERRCODE = 'BP004';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'sending' AND NEW.status IN ('accepted', 'published', 'failed', 'unknown'))
+    OR (OLD.status = 'accepted' AND NEW.status IN ('published', 'failed', 'unknown'))
+    OR (OLD.status IN ('unknown', 'failed') AND NEW.status = 'published')) THEN
+    RAISE EXCEPTION 'illegal_transition: attempt status % -> % is not allowed', OLD.status, NEW.status USING ERRCODE = 'BP001';
+  END IF;
+  IF v_class NOT IN ('worker', 'guard') THEN
+    RAISE EXCEPTION 'transition_not_permitted: caller class % may not update attempts', v_class USING ERRCODE = 'BP002';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- platform_posts: an automated post comes only from the worker or a guard function; an assisted post from the app.
+CREATE OR REPLACE FUNCTION platform_posts_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class text := bp_caller_class();
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF (NEW.source = 'automated' AND v_class NOT IN ('worker', 'guard'))
+       OR (NEW.source = 'assisted' AND v_class <> 'app') THEN
+      RAISE EXCEPTION 'forged_record: caller class % may not record a % post', v_class, NEW.source USING ERRCODE = 'BP006';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF (NEW.tenant_id, NEW.workspace_id, NEW.connected_account_id, NEW.publish_job_id, NEW.content_version_id, NEW.source,
+      NEW.published_at)
+     IS DISTINCT FROM
+     (OLD.tenant_id, OLD.workspace_id, OLD.connected_account_id, OLD.publish_job_id, OLD.content_version_id, OLD.source,
+      OLD.published_at)
+     OR (OLD.platform_post_ref IS NOT NULL AND NEW.platform_post_ref IS DISTINCT FROM OLD.platform_post_ref) THEN
+    RAISE EXCEPTION 'immutable_column: a recorded post''s identity, source and time never change' USING ERRCODE = 'BP004';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- audit_events (L-1): occurred_at is the database's; actor_kind is limited by caller class; the authorisation and
+-- the other reserved types are written only by guard functions. Fires before audit_events_chain (name order).
+CREATE OR REPLACE FUNCTION audit_events_authz() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class text := bp_caller_class();
+BEGIN
+  NEW.occurred_at := now();
+  -- F-1: INSERT ... OVERRIDING SYSTEM VALUE would let a writer choose seq and reorder the hash chain.
+  NEW.seq := nextval(pg_get_serial_sequence('public.audit_events', 'seq'));
+  IF v_class = 'guard' THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.event_type IN ('publish_job.unknown_resolved', 'publish_job.unknown_cancelled', 'publish_job.late_published',
+                        'publish_job.operator_released', 'publish_job.operator_cancelled',
+                        'publish_job.tenant_mismatch_changed', 'publish_job.duplicate_post_detected') THEN
+    RAISE EXCEPTION 'forged_record: % is written only by a guard function', NEW.event_type USING ERRCODE = 'BP006';
+  END IF;
+  IF v_class = 'app' AND NEW.actor_kind IN ('user', 'system', 'external') THEN
+    IF NEW.actor_kind = 'user' AND (NEW.actor_ref IS NULL OR NOT EXISTS (
+         SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.actor_ref AND m.revoked_at IS NULL
+            AND u.status = 'active')) THEN
+      RAISE EXCEPTION 'forged_record: actor_ref is not an active member of the tenant' USING ERRCODE = 'BP006';
+    END IF;
+    RETURN NEW;
+  ELSIF v_class = 'worker' AND NEW.actor_kind IN ('agent', 'system') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'forged_record: actor_kind % is not allowed for caller class %', NEW.actor_kind, v_class
+    USING ERRCODE = 'BP006';
+END $$;
+
+-- approval_events: only the app records decisions; occurred_at is the database's; the actor must fit.
+CREATE OR REPLACE FUNCTION approval_events_authz() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class text := bp_caller_class();
+BEGIN
+  NEW.occurred_at := now();
+  IF v_class <> 'app' THEN
+    RAISE EXCEPTION 'forged_record: caller class % may not record approval events', v_class USING ERRCODE = 'BP006';
+  END IF;
+  IF NEW.actor_kind = 'user' AND (NEW.actor_ref IS NULL OR NOT EXISTS (
+       SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.actor_ref AND m.revoked_at IS NULL
+          AND u.status = 'active')) THEN
+    RAISE EXCEPTION 'forged_record: actor_ref is not an active member of the tenant' USING ERRCODE = 'BP006';
+  END IF;
+  IF NEW.actor_kind = 'external' AND (NEW.external_link_id IS NULL OR NOT EXISTS (
+       SELECT 1 FROM external_approval_links l
+        WHERE l.tenant_id = NEW.tenant_id AND l.id = NEW.external_link_id
+          AND l.approval_request_id = NEW.approval_request_id)) THEN
+    RAISE EXCEPTION 'forged_record: the external link does not belong to this approval request' USING ERRCODE = 'BP006';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- approval_requests: the binding to the exact approved text never changes; decided requests stay decided.
+CREATE OR REPLACE FUNCTION approval_requests_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF (NEW.tenant_id, NEW.workspace_id, NEW.content_item_id, NEW.content_version_id, NEW.content_hash, NEW.requested_at,
+      NEW.requested_by)
+     IS DISTINCT FROM
+     (OLD.tenant_id, OLD.workspace_id, OLD.content_item_id, OLD.content_version_id, OLD.content_hash, OLD.requested_at,
+      OLD.requested_by) THEN
+    RAISE EXCEPTION 'immutable_column: an approval request''s binding never changes' USING ERRCODE = 'BP004';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status
+     AND NOT (OLD.status = 'pending' OR (OLD.status = 'approved' AND NEW.status IN ('superseded', 'withdrawn'))) THEN
+    RAISE EXCEPTION 'illegal_transition: approval status % -> % is not allowed', OLD.status, NEW.status USING ERRCODE = 'BP001';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- jobs (generic): claimed only through claim_job; version moves with the state and only with it (spec 2.7).
+CREATE OR REPLACE FUNCTION jobs_transition_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  v_class text := bp_caller_class();
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.state <> 'queued' THEN
+      RAISE EXCEPTION 'illegal_transition: a job cannot start in state %', NEW.state USING ERRCODE = 'BP001';
+    END IF;
+    IF v_class NOT IN ('app', 'worker') THEN
+      RAISE EXCEPTION 'transition_not_permitted: caller class % may not create jobs', v_class USING ERRCODE = 'BP002';
+    END IF;
+    IF NEW.lease_owner IS NOT NULL OR NEW.lease_until IS NOT NULL OR NEW.started_at IS NOT NULL
+       OR NEW.finished_at IS NOT NULL OR NEW.version <> 1 THEN
+      RAISE EXCEPTION 'transition_guard_failed: a new job has no lease, start, finish, and version 1' USING ERRCODE = 'BP003';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF (NEW.id, NEW.tenant_id, NEW.workspace_id, NEW.kind, NEW.created_by_kind, NEW.created_by_ref, NEW.correlation_id,
+      NEW.created_at, NEW.expires_at, NEW.scheduled_for)
+     IS DISTINCT FROM
+     (OLD.id, OLD.tenant_id, OLD.workspace_id, OLD.kind, OLD.created_by_kind, OLD.created_by_ref, OLD.correlation_id,
+      OLD.created_at, OLD.expires_at, OLD.scheduled_for)
+     OR (NEW.started_at IS DISTINCT FROM OLD.started_at AND NOT (OLD.state = 'queued' AND NEW.state = 'running')) THEN
+    RAISE EXCEPTION 'immutable_column: a job''s identity, kind, schedule and start never change' USING ERRCODE = 'BP004';
+  END IF;
+
+  IF NEW.state = OLD.state THEN
+    IF OLD.state NOT IN ('queued', 'running') OR v_class NOT IN ('app', 'worker') THEN
+      RAISE EXCEPTION 'transition_not_permitted: caller class % may not update a % job', v_class, OLD.state
+        USING ERRCODE = 'BP002';
+    END IF;
+    IF NEW.version <> OLD.version THEN
+      RAISE EXCEPTION 'transition_guard_failed: version changes only with the state' USING ERRCODE = 'BP003';
+    END IF;
+    IF OLD.state = 'running'
+       AND (NEW.lease_owner IS DISTINCT FROM OLD.lease_owner
+            OR (NEW.lease_until IS DISTINCT FROM OLD.lease_until AND OLD.lease_owner IS NULL)) THEN
+      RAISE EXCEPTION 'transition_guard_failed: only the lease holder extends a running job''s lease' USING ERRCODE = 'BP003';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NOT ((OLD.state = 'queued' AND NEW.state IN ('running', 'cancelled'))
+       OR (OLD.state = 'running' AND NEW.state IN ('succeeded', 'failed', 'partially_succeeded', 'cancelled'))) THEN
+    RAISE EXCEPTION 'illegal_transition: job % -> % is not allowed', OLD.state, NEW.state USING ERRCODE = 'BP001';
+  END IF;
+  IF (OLD.state = 'queued' AND NEW.state = 'running' AND v_class <> 'lookup')
+     OR (OLD.state = 'queued' AND NEW.state = 'cancelled' AND v_class NOT IN ('app', 'worker'))
+     OR (OLD.state = 'running' AND NOT (v_class = 'worker' OR (v_class = 'lookup' AND NEW.state = 'failed'))) THEN
+    RAISE EXCEPTION 'transition_not_permitted: job % -> % is not permitted for caller class %', OLD.state, NEW.state, v_class
+      USING ERRCODE = 'BP002';
+  END IF;
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'transition_guard_failed: a state change raises version by exactly one' USING ERRCODE = 'BP003';
+  END IF;
+  IF OLD.state = 'queued' AND NEW.state = 'running'
+     AND (NEW.lease_owner IS NULL OR NEW.lease_until IS NULL OR NEW.started_at IS DISTINCT FROM now()) THEN
+    RAISE EXCEPTION 'transition_guard_failed: a claim sets the lease and the start time' USING ERRCODE = 'BP003';
+  END IF;
+  IF OLD.state = 'running' AND (NEW.lease_owner IS NOT NULL OR NEW.lease_until IS NOT NULL) THEN
+    RAISE EXCEPTION 'transition_guard_failed: leaving running clears the lease' USING ERRCODE = 'BP003';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 16.3 Guard functions (owner brandpilot_guard, NOBYPASSRLS; spec section 2.8). They run under RLS with the
+--      caller's app.tenant_id, so a job of another tenant is simply not visible (zero rows).
+-- ----------------------------------------------------------------------------
+
+-- The resolve-unknown authorisation writer (L-1, L-2). not_published authorises exactly one re-send.
+CREATE OR REPLACE FUNCTION resolve_unknown_publish_job(p_job_id uuid, p_expected_attempt_count integer,
+                                                       p_actor_user_id uuid, p_outcome text,
+                                                       p_platform_post_url text, p_note text)
+RETURNS TABLE (job_id uuid, state text, publish_attempt_id uuid, audit_event_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  j         publish_jobs%ROWTYPE;
+  a         publish_attempts%ROWTYPE;
+  v_audit   uuid;
+  v_post    uuid;
+  v_state   text;
+BEGIN
+  IF p_job_id IS NULL OR p_expected_attempt_count IS NULL OR p_actor_user_id IS NULL OR p_outcome IS NULL
+     OR p_note IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: required argument is null' USING ERRCODE = '22023';
+  END IF;
+  IF p_outcome NOT IN ('published', 'not_published') THEN
+    RAISE EXCEPTION 'invalid argument: outcome must be published or not_published' USING ERRCODE = '22023';
+  END IF;
+  IF length(p_note) NOT BETWEEN 3 AND 1000 THEN
+    RAISE EXCEPTION 'invalid argument: note must be 3 to 1000 characters' USING ERRCODE = '22023';
+  END IF;
+  IF p_outcome = 'published'
+     AND (p_platform_post_url IS NULL OR length(p_platform_post_url) > 2048 OR p_platform_post_url !~ '^https://') THEN
+    RAISE EXCEPTION 'invalid argument: published needs an https platform post URL' USING ERRCODE = '22023';
+  END IF;
+  IF p_outcome = 'not_published' AND p_platform_post_url IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid argument: not_published takes no URL' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF j.state <> 'unknown_needs_review' OR j.attempt_count <> p_expected_attempt_count
+     OR coalesce(j.last_error ->> 'code', '') = 'tenant_mismatch'
+     OR (p_outcome = 'not_published' AND j.attempt_count >= j.max_attempts) THEN
+    RAISE EXCEPTION 'state_conflict: job % cannot be resolved in its current state', j.id USING ERRCODE = 'BP409';
+  END IF;
+  -- Resolver set (decision D-3, Proposed): tenant_owner, or workspace_admin or approver of the job's workspace.
+  IF NOT EXISTS (
+       SELECT 1 FROM users u JOIN memberships m ON m.user_id = u.id
+        WHERE u.id = p_actor_user_id AND u.status = 'active' AND m.tenant_id = j.tenant_id AND m.revoked_at IS NULL
+          AND (m.role = 'tenant_owner' OR (m.workspace_id = j.workspace_id AND m.role IN ('workspace_admin', 'approver')))) THEN
+    RAISE EXCEPTION 'actor_not_authorised: the user may not resolve this job' USING ERRCODE = 'BP403';
+  END IF;
+  SELECT * INTO a FROM publish_attempts pa
+   WHERE pa.tenant_id = j.tenant_id AND pa.publish_job_id = j.id AND pa.attempt_no = j.attempt_count;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'state_conflict: job % has no latest attempt to resolve', j.id USING ERRCODE = 'BP409';
+  END IF;
+
+  PERFORM set_config('brandpilot.transition_path',
+                     CASE p_outcome WHEN 'published' THEN 'resolve_published' ELSE 'resolve_not_published' END, true);
+
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.unknown_resolved', 'user', p_actor_user_id, 'publish_job', j.id,
+          'Unknown publish outcome resolved: ' || p_outcome,
+          jsonb_build_object('outcome', p_outcome, 'publish_attempt_id', a.id, 'attempt_no', a.attempt_no,
+                             'note', p_note))
+  RETURNING id INTO v_audit;
+
+  IF p_outcome = 'published' THEN
+    INSERT INTO platform_posts (tenant_id, workspace_id, connected_account_id, publish_job_id, content_version_id,
+                                source, platform_url, published_at)
+    VALUES (j.tenant_id, j.workspace_id, j.connected_account_id, j.id, j.content_version_id, 'automated',
+            p_platform_post_url, a.started_at)
+    RETURNING id INTO v_post;
+    UPDATE publish_attempts pa SET status = 'published', finished_at = coalesce(pa.finished_at, now())
+     WHERE pa.id = a.id AND pa.status <> 'published';
+    UPDATE publish_jobs pj
+       SET state = 'published', platform_post_id = v_post, lease_owner = NULL, lease_until = NULL,
+           version = pj.version + 1
+     WHERE pj.id = j.id;
+    v_state := 'published';
+  ELSE
+    UPDATE publish_jobs pj
+       SET state = 'queued', lease_owner = NULL, lease_until = NULL, next_attempt_at = NULL, version = pj.version + 1
+     WHERE pj.id = j.id;
+    v_state := 'queued';
+  END IF;
+
+  INSERT INTO reconciliation_events (tenant_id, publish_job_id, publish_attempt_id, platform_post_id, result, detail)
+  VALUES (j.tenant_id, j.id, a.id, v_post, 'resolved', jsonb_build_object('outcome', p_outcome, 'audit_event_id', v_audit));
+
+  UPDATE escalation_events e
+     SET state = 'resolved', resolved_at = now(), resolved_by = p_actor_user_id
+   WHERE e.tenant_id = j.tenant_id AND e.subject_type = 'publish_job' AND e.subject_id = j.id
+     AND e.reason_code IN ('unknown_outcome', 'dead_letter') AND e.state <> 'resolved';
+
+  INSERT INTO outbox_events (tenant_id, workspace_id, event_type, aggregate_type, aggregate_id, payload)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.state_changed', 'publish_job', j.id,
+          jsonb_build_object('publish_job_id', j.id, 'publish_request_id', j.publish_request_id,
+                             'previous_state', j.state, 'state', v_state, 'attempt_no', j.attempt_count,
+                             'reason_code', 'human_resolution', 'version', j.version + 1));
+
+  PERFORM set_config('brandpilot.transition_path', '', true);
+  RETURN QUERY SELECT j.id, v_state, a.id, v_audit;
+END $$;
+
+-- Outcome (c) of a human resolution, by a tenant admin (L-4). Not called by the API until the contract PR.
+CREATE OR REPLACE FUNCTION cancel_unknown_publish_job(p_job_id uuid, p_expected_attempt_count integer,
+                                                      p_actor_user_id uuid, p_reason text)
+RETURNS TABLE (job_id uuid, state text, audit_event_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  j       publish_jobs%ROWTYPE;
+  v_audit uuid;
+BEGIN
+  IF p_job_id IS NULL OR p_expected_attempt_count IS NULL OR p_actor_user_id IS NULL OR p_reason IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: required argument is null' USING ERRCODE = '22023';
+  END IF;
+  IF length(p_reason) NOT BETWEEN 3 AND 500 THEN
+    RAISE EXCEPTION 'invalid argument: reason must be 3 to 500 characters' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF j.state <> 'unknown_needs_review' OR j.attempt_count <> p_expected_attempt_count
+     OR coalesce(j.last_error ->> 'code', '') = 'tenant_mismatch' THEN
+    RAISE EXCEPTION 'state_conflict: job % cannot be cancelled in its current state', j.id USING ERRCODE = 'BP409';
+  END IF;
+  -- Cancel set (decision D-3, Proposed): tenant_owner, or workspace_admin of the job's workspace.
+  IF NOT EXISTS (
+       SELECT 1 FROM users u JOIN memberships m ON m.user_id = u.id
+        WHERE u.id = p_actor_user_id AND u.status = 'active' AND m.tenant_id = j.tenant_id AND m.revoked_at IS NULL
+          AND (m.role = 'tenant_owner' OR (m.workspace_id = j.workspace_id AND m.role = 'workspace_admin'))) THEN
+    RAISE EXCEPTION 'actor_not_authorised: the user may not cancel this job' USING ERRCODE = 'BP403';
+  END IF;
+
+  PERFORM set_config('brandpilot.transition_path', 'cancel_unknown', true);
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.unknown_cancelled', 'user', p_actor_user_id, 'publish_job', j.id,
+          'Unknown publish outcome cancelled',
+          jsonb_build_object('reason', p_reason, 'attempt_no', j.attempt_count))
+  RETURNING id INTO v_audit;
+  UPDATE publish_jobs pj SET state = 'cancelled', version = pj.version + 1 WHERE pj.id = j.id;
+  UPDATE escalation_events e
+     SET state = 'resolved', resolved_at = now(), resolved_by = p_actor_user_id
+   WHERE e.tenant_id = j.tenant_id AND e.subject_type = 'publish_job' AND e.subject_id = j.id
+     AND e.reason_code IN ('unknown_outcome', 'dead_letter') AND e.state <> 'resolved';
+  INSERT INTO outbox_events (tenant_id, workspace_id, event_type, aggregate_type, aggregate_id, payload)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.state_changed', 'publish_job', j.id,
+          jsonb_build_object('publish_job_id', j.id, 'publish_request_id', j.publish_request_id,
+                             'previous_state', j.state, 'state', 'cancelled', 'attempt_no', j.attempt_count,
+                             'reason_code', 'human_cancel', 'version', j.version + 1));
+  PERFORM set_config('brandpilot.transition_path', '', true);
+  RETURN QUERY SELECT j.id, 'cancelled'::text, v_audit;
+END $$;
+
+-- The reconciler's only writer of reconciliation_events (G-B15-10). It changes no state. Nothing reads a
+-- missing_on_platform row to permit a send (connector-interface.md section 5.8 is not active).
+CREATE OR REPLACE FUNCTION record_reconcile_event(p_job_id uuid, p_owner text, p_result text,
+                                                  p_search_started_at timestamptz, p_platform_post_id uuid,
+                                                  p_detail jsonb)
+RETURNS TABLE (reconciliation_event_id uuid, checked_at timestamptz)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  j         publish_jobs%ROWTYPE;
+  a         publish_attempts%ROWTYPE;
+  v_checked timestamptz;
+  v_post    uuid;
+  v_id      uuid;
+BEGIN
+  IF p_job_id IS NULL OR p_result IS NULL OR p_detail IS NULL THEN
+    RAISE EXCEPTION 'invalid argument: required argument is null' USING ERRCODE = '22023';
+  END IF;
+  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9_-]{22,128}$' THEN
+    RAISE EXCEPTION 'invalid argument: p_owner must be a nonce of 22 to 128 characters [A-Za-z0-9_-]' USING ERRCODE = '22023';
+  END IF;
+  IF p_result NOT IN ('matched', 'missing_on_platform', 'drift', 'needs_human') THEN
+    RAISE EXCEPTION 'invalid argument: result % is not written by the reconciler', p_result USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_typeof(p_detail) <> 'object' OR octet_length(p_detail::text) > 4096 THEN
+    RAISE EXCEPTION 'invalid argument: detail must be a JSON object of at most 4096 bytes' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
+  IF NOT FOUND OR j.state <> 'reconciling' OR j.lease_owner IS DISTINCT FROM p_owner
+     OR j.lease_until IS NULL OR j.lease_until <= now() THEN
+    RETURN;
+  END IF;
+  SELECT * INTO a FROM publish_attempts pa
+   WHERE pa.tenant_id = j.tenant_id AND pa.publish_job_id = j.id AND pa.attempt_no = j.attempt_count;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF p_result = 'missing_on_platform' THEN
+    IF p_search_started_at IS NULL THEN
+      RAISE EXCEPTION 'invalid argument: missing_on_platform needs the search start time' USING ERRCODE = '22023';
+    END IF;
+    IF p_search_started_at < a.call_deadline_at + bp_publish_propagation_delay() THEN
+      RAISE EXCEPTION 'search started before judge time' USING ERRCODE = '22023';
+    END IF;
+    IF p_search_started_at > clock_timestamp() THEN
+      RAISE EXCEPTION 'search start in the future' USING ERRCODE = '22023';
+    END IF;
+    v_checked := p_search_started_at;
+  ELSE
+    v_checked := now();
+  END IF;
+  IF p_result IN ('matched', 'drift') THEN
+    IF p_platform_post_id IS NULL OR NOT EXISTS (
+         SELECT 1 FROM platform_posts pp
+          WHERE pp.id = p_platform_post_id AND pp.tenant_id = j.tenant_id AND pp.publish_job_id = j.id) THEN
+      RAISE EXCEPTION 'invalid argument: % needs a post recorded for this job', p_result USING ERRCODE = '22023';
+    END IF;
+    v_post := p_platform_post_id;
+  END IF;
+
+  INSERT INTO reconciliation_events (tenant_id, publish_job_id, publish_attempt_id, platform_post_id, result, detail,
+                                     checked_at)
+  VALUES (j.tenant_id, j.id, a.id, v_post, p_result, p_detail, v_checked)
+  RETURNING id INTO v_id;
+  RETURN QUERY SELECT v_id, v_checked;
+END $$;
+
+-- A late Published is always recorded (round 2 L3, L-3). Jobs held for a tenant mismatch, cancelled jobs and
+-- assisted jobs keep their state; the post and attempt outcome are still recorded.
+CREATE OR REPLACE FUNCTION record_late_published(p_attempt_id uuid, p_platform_post_ref text, p_platform_url text)
+RETURNS TABLE (job_id uuid, outcome text, platform_post_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  a        publish_attempts%ROWTYPE;
+  j        publish_jobs%ROWTYPE;
+  pp       platform_posts%ROWTYPE;
+  v_post   uuid;
+  v_locked boolean;
+  v_kept   boolean;
+BEGIN
+  IF p_attempt_id IS NULL OR p_platform_post_ref IS NULL OR length(p_platform_post_ref) NOT BETWEEN 1 AND 256 THEN
+    RAISE EXCEPTION 'invalid argument: attempt id and platform post ref are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_platform_url IS NOT NULL AND (length(p_platform_url) > 2048 OR p_platform_url !~ '^https://') THEN
+    RAISE EXCEPTION 'invalid argument: platform URL must be https' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO a FROM publish_attempts x WHERE x.id = p_attempt_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.tenant_id = a.tenant_id AND pj.id = a.publish_job_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  PERFORM set_config('brandpilot.transition_path', 'late_published', true);
+
+  SELECT * INTO pp FROM platform_posts x WHERE x.tenant_id = j.tenant_id AND x.publish_job_id = j.id;
+  IF FOUND THEN
+    IF pp.platform_post_ref IS NOT DISTINCT FROM p_platform_post_ref THEN
+      PERFORM set_config('brandpilot.transition_path', '', true);
+      RETURN QUERY SELECT j.id, 'already_recorded'::text, pp.id;
+      RETURN;
+    END IF;
+    -- Two posts for one job: a CLAUDE.md section 7 stop condition.
+    INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                              summary, detail)
+    VALUES (j.tenant_id, j.workspace_id, 'publish_job.duplicate_post_detected', 'system', NULL, 'publish_job', j.id,
+            'A second platform post was reported for one publish job',
+            jsonb_build_object('publish_attempt_id', a.id, 'existing_platform_post_id', pp.id,
+                               'existing_ref', pp.platform_post_ref, 'new_ref', p_platform_post_ref));
+    INSERT INTO escalation_events (tenant_id, workspace_id, reason_code, subject_type, subject_id)
+    VALUES (j.tenant_id, j.workspace_id, 'dead_letter', 'publish_job', j.id);
+    RAISE WARNING 'BP_SECURITY_ALERT duplicate_post job=% tenant=%', j.id, j.tenant_id;
+    PERFORM set_config('brandpilot.transition_path', '', true);
+    RETURN QUERY SELECT j.id, 'duplicate_post'::text, pp.id;
+    RETURN;
+  END IF;
+
+  INSERT INTO platform_posts (tenant_id, workspace_id, connected_account_id, publish_job_id, content_version_id,
+                              source, platform_post_ref, platform_url, published_at)
+  VALUES (j.tenant_id, j.workspace_id, j.connected_account_id, j.id, j.content_version_id, 'automated',
+          p_platform_post_ref, p_platform_url, now())
+  RETURNING id INTO v_post;
+  UPDATE publish_attempts x SET status = 'published', finished_at = coalesce(x.finished_at, now())
+   WHERE x.id = a.id AND x.status <> 'published';
+
+  v_locked := coalesce(j.last_error ->> 'code', '') = 'tenant_mismatch';
+  v_kept := v_locked OR j.state IN ('quarantined', 'cancelled', 'assisted_pending', 'published');
+
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.late_published', 'system', NULL, 'publish_job', j.id,
+          'A late Published result was recorded',
+          jsonb_build_object('publish_attempt_id', a.id, 'platform_post_id', v_post, 'job_state', j.state,
+                             'state_kept', v_kept));
+
+  IF v_kept THEN
+    IF v_locked THEN
+      RAISE WARNING 'BP_SECURITY_ALERT late_published_on_mismatch job=% tenant=%', j.id, j.tenant_id;
+    END IF;
+    PERFORM set_config('brandpilot.transition_path', '', true);
+    RETURN QUERY SELECT j.id, 'recorded_state_kept'::text, v_post;
+    RETURN;
+  END IF;
+
+  UPDATE publish_jobs pj
+     SET state = 'published', platform_post_id = v_post, lease_owner = NULL, lease_until = NULL,
+         version = pj.version + 1
+   WHERE pj.id = j.id;
+  UPDATE escalation_events e
+     SET state = 'resolved', resolved_at = now()
+   WHERE e.tenant_id = j.tenant_id AND e.subject_type = 'publish_job' AND e.subject_id = j.id
+     AND e.reason_code IN ('unknown_outcome', 'dead_letter') AND e.state <> 'resolved';
+  INSERT INTO outbox_events (tenant_id, workspace_id, event_type, aggregate_type, aggregate_id, payload)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.state_changed', 'publish_job', j.id,
+          jsonb_build_object('publish_job_id', j.id, 'publish_request_id', j.publish_request_id,
+                             'previous_state', j.state, 'state', 'published', 'attempt_no', a.attempt_no,
+                             'reason_code', 'late_published', 'version', j.version + 1));
+  PERFORM set_config('brandpilot.transition_path', '', true);
+  RETURN QUERY SELECT j.id, 'published'::text, v_post;
+END $$;
+
+-- Platform operator: release a quarantined job after investigation (G-B15-4). Audited; alerts through the watch.
+CREATE OR REPLACE FUNCTION operator_release_quarantined_job(p_job_id uuid, p_operator_ref text, p_reason text)
+RETURNS TABLE (job_id uuid, state text, audit_event_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  j       publish_jobs%ROWTYPE;
+  v_audit uuid;
+BEGIN
+  IF p_job_id IS NULL OR p_operator_ref IS NULL OR length(p_operator_ref) NOT BETWEEN 2 AND 128
+     OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 3 AND 500 THEN
+    RAISE EXCEPTION 'invalid argument: job id, operator ref (2-128) and reason (3-500) are required' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF j.state <> 'quarantined' THEN
+    RAISE EXCEPTION 'state_conflict: job % is not quarantined', j.id USING ERRCODE = 'BP409';
+  END IF;
+  PERFORM set_config('brandpilot.transition_path', 'operator_release', true);
+  UPDATE publish_jobs pj
+     SET state = 'queued', last_error = NULL, lease_owner = NULL, lease_until = NULL, next_attempt_at = NULL,
+         version = pj.version + 1
+   WHERE pj.id = j.id;
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.operator_released', 'system', NULL, 'publish_job', j.id,
+          'Platform operator released a quarantined job',
+          jsonb_build_object('operator_ref', p_operator_ref, 'reason', p_reason, 'db_session_user', session_user))
+  RETURNING id INTO v_audit;
+  INSERT INTO outbox_events (tenant_id, workspace_id, event_type, aggregate_type, aggregate_id, payload)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.state_changed', 'publish_job', j.id,
+          jsonb_build_object('publish_job_id', j.id, 'publish_request_id', j.publish_request_id,
+                             'previous_state', j.state, 'state', 'queued', 'attempt_no', j.attempt_count,
+                             'reason_code', 'operator_release', 'version', j.version + 1));
+  PERFORM set_config('brandpilot.transition_path', '', true);
+  RETURN QUERY SELECT j.id, 'queued'::text, v_audit;
+END $$;
+
+-- Platform operator: cancel a quarantined job, or an unknown outcome (the interim runbook path).
+CREATE OR REPLACE FUNCTION operator_cancel_publish_job(p_job_id uuid, p_operator_ref text, p_reason text)
+RETURNS TABLE (job_id uuid, state text, audit_event_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  j       publish_jobs%ROWTYPE;
+  v_audit uuid;
+BEGIN
+  IF p_job_id IS NULL OR p_operator_ref IS NULL OR length(p_operator_ref) NOT BETWEEN 2 AND 128
+     OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 3 AND 500 THEN
+    RAISE EXCEPTION 'invalid argument: job id, operator ref (2-128) and reason (3-500) are required' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO j FROM publish_jobs pj WHERE pj.id = p_job_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF j.state NOT IN ('quarantined', 'unknown_needs_review') THEN
+    RAISE EXCEPTION 'state_conflict: job % is not quarantined or awaiting review', j.id USING ERRCODE = 'BP409';
+  END IF;
+  PERFORM set_config('brandpilot.transition_path', 'operator_cancel', true);
+  UPDATE publish_jobs pj
+     SET state = 'cancelled', lease_owner = NULL, lease_until = NULL, version = pj.version + 1
+   WHERE pj.id = j.id;
+  INSERT INTO audit_events (tenant_id, workspace_id, event_type, actor_kind, actor_ref, entity_type, entity_id,
+                            summary, detail)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.operator_cancelled', 'system', NULL, 'publish_job', j.id,
+          'Platform operator cancelled a job',
+          jsonb_build_object('operator_ref', p_operator_ref, 'reason', p_reason, 'previous_state', j.state,
+                             'db_session_user', session_user))
+  RETURNING id INTO v_audit;
+  UPDATE escalation_events e
+     SET state = 'resolved', resolved_at = now()
+   WHERE e.tenant_id = j.tenant_id AND e.subject_type = 'publish_job' AND e.subject_id = j.id
+     AND e.reason_code IN ('unknown_outcome', 'dead_letter') AND e.state <> 'resolved';
+  INSERT INTO outbox_events (tenant_id, workspace_id, event_type, aggregate_type, aggregate_id, payload)
+  VALUES (j.tenant_id, j.workspace_id, 'publish_job.state_changed', 'publish_job', j.id,
+          jsonb_build_object('publish_job_id', j.id, 'publish_request_id', j.publish_request_id,
+                             'previous_state', j.state, 'state', 'cancelled', 'attempt_no', j.attempt_count,
+                             'reason_code', 'operator_cancel', 'version', j.version + 1));
+  PERFORM set_config('brandpilot.transition_path', '', true);
+  RETURN QUERY SELECT j.id, 'cancelled'::text, v_audit;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 16.4 Security self-check (spec section 2.10). Runs at the end of every migration. Raises BP901.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION security_self_check() RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  r record;
+BEGIN
+  -- 1. Forced RLS and a policy on every tenant table.
+  FOR r IN
+    SELECT c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+    WHERE n.nspname = 'public' AND c.relkind = 'r'
+  LOOP
+    IF NOT (r.relrowsecurity AND r.relforcerowsecurity) THEN
+      RAISE EXCEPTION 'security_self_check_failed: RLS not forced on table %', r.relname USING ERRCODE = 'BP901';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = r.oid) THEN
+      RAISE EXCEPTION 'security_self_check_failed: no RLS policy on table %', r.relname USING ERRCODE = 'BP901';
+    END IF;
+  END LOOP;
+
+  -- 2-4. SECURITY DEFINER functions: pinned search_path, not PUBLIC, owned by lookup or guard.
+  FOR r IN
+    SELECT p.oid::regprocedure AS fn, p.proconfig, p.proacl, pg_get_userbyid(p.proowner) AS owner
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.prosecdef
+  LOOP
+    IF r.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, public, pg_temp'] THEN
+      RAISE EXCEPTION 'security_self_check_failed: definer function % has no pinned search_path', r.fn USING ERRCODE = 'BP901';
+    END IF;
+    IF r.proacl IS NULL OR EXISTS (SELECT 1 FROM aclexplode(r.proacl) x
+                                    WHERE x.grantee = 0 AND x.privilege_type = 'EXECUTE') THEN
+      RAISE EXCEPTION 'security_self_check_failed: definer function % is executable by PUBLIC', r.fn USING ERRCODE = 'BP901';
+    END IF;
+    IF r.owner NOT IN ('brandpilot_lookup', 'brandpilot_guard') THEN
+      RAISE EXCEPTION 'security_self_check_failed: definer function % is owned by %', r.fn, r.owner USING ERRCODE = 'BP901';
+    END IF;
+  END LOOP;
+
+  -- 5-6. No CREATE on public and no TEMPORARY, except for the migrator (which owns the database).
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'brandpilot\_%' AND rolname <> 'brandpilot_migrator' LOOP
+    IF has_schema_privilege(r.rolname, 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'security_self_check_failed: % holds CREATE on schema public', r.rolname USING ERRCODE = 'BP901';
+    END IF;
+    IF has_database_privilege(r.rolname, current_database(), 'TEMPORARY') THEN
+      RAISE EXCEPTION 'security_self_check_failed: % holds TEMPORARY on the database', r.rolname USING ERRCODE = 'BP901';
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) x
+              WHERE d.datname = current_database() AND x.grantee = 0 AND x.privilege_type = 'TEMPORARY') THEN
+    RAISE EXCEPTION 'security_self_check_failed: PUBLIC holds TEMPORARY on the database' USING ERRCODE = 'BP901';
+  END IF;
+
+  -- 7. App and worker never bypass RLS and never own a table.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('brandpilot_app', 'brandpilot_worker') AND rolbypassrls) THEN
+    RAISE EXCEPTION 'security_self_check_failed: app or worker role has BYPASSRLS' USING ERRCODE = 'BP901';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND pg_get_userbyid(c.relowner) IN ('brandpilot_app', 'brandpilot_worker')) THEN
+    RAISE EXCEPTION 'security_self_check_failed: app or worker role owns a relation' USING ERRCODE = 'BP901';
+  END IF;
+
+  -- 8. Guard and operator roles: no login, no superuser, no BYPASSRLS.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('brandpilot_guard', 'brandpilot_operator')
+                                      AND (rolbypassrls OR rolcanlogin OR rolsuper)) THEN
+    RAISE EXCEPTION 'security_self_check_failed: guard or operator role has LOGIN, SUPERUSER or BYPASSRLS'
+      USING ERRCODE = 'BP901';
+  END IF;
+
+  -- 9. Trigger functions that identify the caller must be SECURITY INVOKER.
+  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public' AND p.prosecdef
+                AND p.proname IN ('publish_jobs_transition_guard', 'publish_jobs_sending_has_intent',
+                                  'publish_attempts_guard', 'platform_posts_guard', 'audit_events_authz',
+                                  'approval_events_authz', 'approval_requests_guard', 'jobs_transition_guard',
+                                  'bp_caller_class')) THEN
+    RAISE EXCEPTION 'security_self_check_failed: a caller-identifying trigger function is SECURITY DEFINER'
+      USING ERRCODE = 'BP901';
+  END IF;
+END $$;
+
+-- ----------------------------------------------------------------------------
+-- 16.5 Triggers (spec section 2.7)
+-- ----------------------------------------------------------------------------
+CREATE TRIGGER publish_jobs_transition_guard BEFORE INSERT OR UPDATE ON publish_jobs
+  FOR EACH ROW EXECUTE FUNCTION publish_jobs_transition_guard();
+CREATE CONSTRAINT TRIGGER publish_jobs_sending_has_intent AFTER UPDATE ON publish_jobs
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.state = 'sending' AND OLD.state <> 'sending')
+  EXECUTE FUNCTION publish_jobs_sending_has_intent();
+CREATE TRIGGER publish_jobs_tenant_mismatch_watch AFTER UPDATE ON publish_jobs
+  FOR EACH ROW WHEN ((OLD.state IS DISTINCT FROM NEW.state OR OLD.last_error IS DISTINCT FROM NEW.last_error)
+                     AND ((OLD.last_error ->> 'code') = 'tenant_mismatch' OR (NEW.last_error ->> 'code') = 'tenant_mismatch'))
+  EXECUTE FUNCTION publish_jobs_tenant_mismatch_watch();
+CREATE TRIGGER publish_attempts_guard BEFORE INSERT OR UPDATE ON publish_attempts
+  FOR EACH ROW EXECUTE FUNCTION publish_attempts_guard();
+CREATE TRIGGER publish_attempts_no_delete BEFORE DELETE ON publish_attempts
+  FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER publish_attempts_no_truncate BEFORE TRUNCATE ON publish_attempts
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER reconciliation_events_no_mutation BEFORE UPDATE OR DELETE ON reconciliation_events
+  FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER reconciliation_events_no_truncate BEFORE TRUNCATE ON reconciliation_events
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER platform_posts_guard BEFORE INSERT OR UPDATE ON platform_posts
+  FOR EACH ROW EXECUTE FUNCTION platform_posts_guard();
+CREATE TRIGGER audit_events_authz BEFORE INSERT ON audit_events
+  FOR EACH ROW EXECUTE FUNCTION audit_events_authz();
+CREATE TRIGGER approval_events_authz BEFORE INSERT ON approval_events
+  FOR EACH ROW EXECUTE FUNCTION approval_events_authz();
+CREATE TRIGGER approval_events_no_truncate BEFORE TRUNCATE ON approval_events
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER approval_requests_guard BEFORE UPDATE ON approval_requests
+  FOR EACH ROW EXECUTE FUNCTION approval_requests_guard();
+CREATE TRIGGER jobs_transition_guard BEFORE INSERT OR UPDATE ON jobs
+  FOR EACH ROW EXECUTE FUNCTION jobs_transition_guard();
+
+-- ----------------------------------------------------------------------------
+-- 16.6 Ownership. ALTER ... OWNER TO needs the new owner to hold CREATE on the schema (PostgreSQL 15+, finding
+--      F-2), so it is granted for these statements only and revoked straight after.
+-- ----------------------------------------------------------------------------
+GRANT CREATE ON SCHEMA public TO brandpilot_lookup, brandpilot_guard;
+ALTER FUNCTION claim_publish_job(uuid, text, integer) OWNER TO brandpilot_lookup;
+ALTER FUNCTION claim_reconcile_job(uuid, text, integer) OWNER TO brandpilot_lookup;
+ALTER FUNCTION claim_job(text, text, integer) OWNER TO brandpilot_lookup;
+ALTER FUNCTION sweep_expired_job_leases(integer) OWNER TO brandpilot_lookup;
+ALTER FUNCTION due_reconcile_job_ids(integer) OWNER TO brandpilot_lookup;
+ALTER FUNCTION operator_locate_publish_job(uuid) OWNER TO brandpilot_lookup;
+ALTER FUNCTION publish_jobs_tenant_mismatch_watch() OWNER TO brandpilot_guard;
+ALTER FUNCTION resolve_unknown_publish_job(uuid, integer, uuid, text, text, text) OWNER TO brandpilot_guard;
+ALTER FUNCTION cancel_unknown_publish_job(uuid, integer, uuid, text) OWNER TO brandpilot_guard;
+ALTER FUNCTION record_reconcile_event(uuid, text, text, timestamptz, uuid, jsonb) OWNER TO brandpilot_guard;
+ALTER FUNCTION record_late_published(uuid, text, text) OWNER TO brandpilot_guard;
+ALTER FUNCTION operator_release_quarantined_job(uuid, text, text) OWNER TO brandpilot_guard;
+ALTER FUNCTION operator_cancel_publish_job(uuid, text, text) OWNER TO brandpilot_guard;
+REVOKE CREATE ON SCHEMA public FROM brandpilot_lookup, brandpilot_guard;
+
+-- ----------------------------------------------------------------------------
+-- 16.7 Grants (spec section 2.9). Table-level UPDATE becomes column-level; DELETE goes from history tables.
+-- ----------------------------------------------------------------------------
+DO $$
+BEGIN
+  -- TEMPORARY comes from PUBLIC by default, so it is revoked there (finding F-3).
+  EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END $$;
+
+GRANT USAGE ON SCHEMA public TO brandpilot_operator;
+
+REVOKE UPDATE, DELETE ON publish_jobs FROM brandpilot_app, brandpilot_worker;
+GRANT UPDATE (state, version, next_attempt_at, last_error, policy_decision_id, assisted_task_id, platform_post_id)
+  ON publish_jobs TO brandpilot_app;
+GRANT UPDATE (state, version, attempt_count, next_attempt_at, last_error, policy_decision_id, assisted_task_id,
+              platform_post_id, lease_owner, lease_until)
+  ON publish_jobs TO brandpilot_worker;
+GRANT SELECT ON publish_jobs TO brandpilot_guard;
+GRANT UPDATE (state, version, last_error, lease_owner, lease_until, next_attempt_at, platform_post_id)
+  ON publish_jobs TO brandpilot_guard;
+
+REVOKE INSERT, UPDATE, DELETE ON publish_attempts FROM brandpilot_app;
+REVOKE UPDATE, DELETE ON publish_attempts FROM brandpilot_worker;
+GRANT UPDATE (status, error_class, platform_code, finished_at, request_fingerprint) ON publish_attempts TO brandpilot_worker;
+GRANT SELECT ON publish_attempts TO brandpilot_guard;
+GRANT UPDATE (status, finished_at) ON publish_attempts TO brandpilot_guard;
+
+REVOKE UPDATE, DELETE ON platform_posts FROM brandpilot_app, brandpilot_worker;
+GRANT UPDATE (state, last_reconciled_at, platform_url, platform_post_ref) ON platform_posts TO brandpilot_worker;
+GRANT SELECT, INSERT ON platform_posts TO brandpilot_guard;
+
+REVOKE INSERT, UPDATE, DELETE ON reconciliation_events FROM brandpilot_app, brandpilot_worker;
+GRANT SELECT, INSERT ON reconciliation_events TO brandpilot_guard;
+
+GRANT SELECT, INSERT ON audit_events TO brandpilot_guard;
+
+REVOKE UPDATE, DELETE ON approval_requests FROM brandpilot_app;
+REVOKE INSERT, UPDATE, DELETE ON approval_requests FROM brandpilot_worker;
+GRANT UPDATE (status, reviewers, decided_at, decided_by, policy_decision_id, version) ON approval_requests TO brandpilot_app;
+
+REVOKE INSERT ON approval_events FROM brandpilot_worker;
+
+REVOKE UPDATE, DELETE ON escalation_events FROM brandpilot_app, brandpilot_worker;
+GRANT UPDATE (state, resolved_at, resolved_by) ON escalation_events TO brandpilot_app, brandpilot_worker;
+GRANT SELECT, INSERT ON escalation_events TO brandpilot_guard;
+GRANT UPDATE (state, resolved_at, resolved_by) ON escalation_events TO brandpilot_guard;
+
+REVOKE UPDATE ON jobs FROM brandpilot_app, brandpilot_worker;
+GRANT UPDATE (state, version, error, finished_at) ON jobs TO brandpilot_app;
+GRANT UPDATE (state, version, progress_done, progress_total, result, error, finished_at, lease_owner, lease_until,
+              next_attempt_at)
+  ON jobs TO brandpilot_worker;
+
+GRANT INSERT ON outbox_events TO brandpilot_guard;
+GRANT SELECT ON memberships, users TO brandpilot_guard;
+GRANT USAGE ON SEQUENCE audit_events_seq_seq, outbox_events_id_seq TO brandpilot_guard;
+
+REVOKE UPDATE ON publish_jobs FROM brandpilot_lookup;
+GRANT UPDATE (lease_owner, lease_until, state, version, updated_at) ON publish_jobs TO brandpilot_lookup;
+GRANT SELECT ON jobs TO brandpilot_lookup;
+GRANT UPDATE (lease_owner, lease_until, state, version, started_at, finished_at, error) ON jobs TO brandpilot_lookup;
+
+-- Function privileges. Definer functions are never executable by PUBLIC (self-check item 3).
+REVOKE ALL ON FUNCTION claim_publish_job(uuid, text, integer), claim_reconcile_job(uuid, text, integer),
+  claim_job(text, text, integer), sweep_expired_job_leases(integer), due_reconcile_job_ids(integer),
+  operator_locate_publish_job(uuid), publish_jobs_tenant_mismatch_watch(),
+  resolve_unknown_publish_job(uuid, integer, uuid, text, text, text), cancel_unknown_publish_job(uuid, integer, uuid, text),
+  record_reconcile_event(uuid, text, text, timestamptz, uuid, jsonb), record_late_published(uuid, text, text),
+  operator_release_quarantined_job(uuid, text, text), operator_cancel_publish_job(uuid, text, text),
+  security_self_check()
+  FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION lease_due_publish_jobs(integer, text, integer) FROM brandpilot_app;
+GRANT EXECUTE ON FUNCTION claim_publish_job(uuid, text, integer), claim_reconcile_job(uuid, text, integer),
+  claim_job(text, text, integer), sweep_expired_job_leases(integer), due_reconcile_job_ids(integer),
+  record_reconcile_event(uuid, text, text, timestamptz, uuid, jsonb), record_late_published(uuid, text, text)
+  TO brandpilot_worker;
+GRANT EXECUTE ON FUNCTION resolve_unknown_publish_job(uuid, integer, uuid, text, text, text),
+  cancel_unknown_publish_job(uuid, integer, uuid, text)
+  TO brandpilot_app;
+GRANT EXECUTE ON FUNCTION operator_locate_publish_job(uuid), operator_release_quarantined_job(uuid, text, text),
+  operator_cancel_publish_job(uuid, text, text)
+  TO brandpilot_operator;
+
+SELECT security_self_check();
 
 -- =============================================================================
 -- OUT OF GOVERNED v1 (not created here; listed so nobody adds them by accident)
