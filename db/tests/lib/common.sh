@@ -31,6 +31,21 @@ bp_psql() {
   docker exec -i "$BP_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$role" -d "$db" "$@"
 }
 
+# bp_run NAME ROLE DB [psql args...] < sql   one session; stdout -> $BP_OUT/NAME.out, stderr (notices, warnings, errors) ->
+# $BP_OUT/NAME.err. Returns psql's exit code. Verbose errors, so the SQLSTATE is in the text.
+bp_run() {
+  local name="$1" role="$2" db="$3"
+  shift 3
+  bp_psql "$role" "$db" -v VERBOSITY=verbose "$@" >"$BP_OUT/$name.out" 2>"$BP_OUT/$name.err"
+}
+
+# bp_run_ok NAME ROLE DB [psql args...] < sql   as bp_run, but fails the test (showing the session's output) unless psql exits 0.
+# The SQL carries its own assertions (bp_test.assert_*), which abort the session with ON_ERROR_STOP.
+bp_run_ok() {
+  local name="$1"
+  bp_run "$@" || { echo "--- session $name: stdout" >&2; cat "$BP_OUT/$name.out" >&2; echo "--- session $name: stderr" >&2; tail -30 "$BP_OUT/$name.err" >&2; bp_fail "session $name failed"; }
+}
+
 # bp_su DB [psql args...]   as the superuser
 bp_su() {
   local db="$1"
@@ -199,6 +214,34 @@ bp_race_results() {
 # ---------------------------------------------------------------------------
 # Migration helpers
 # ---------------------------------------------------------------------------
+# Round 7 (SPEC §2.13.1): the forward-only audit migration. run.sh loads it into bp_baseline; tests that build a
+# database from nothing use this.
+bp_audit_up() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"; }
+# bp_mk_noaudit NAME  -> a database with the frozen baseline and the harness fixtures but WITHOUT 0001a (SPEC §2.13.1).
+# Built as run.sh builds bp_baseline, minus the audit migration.
+bp_mk_noaudit() {
+  local name="$1"
+  bp_psql postgres postgres -c "CREATE DATABASE \"$name\" OWNER brandpilot_migrator" || bp_fail "cannot create $name"
+  BP_EXTRA_DBS+=("$name")
+  bp_psql postgres "$name" -c 'CREATE EXTENSION IF NOT EXISTS vector' -c 'GRANT CREATE ON SCHEMA public TO brandpilot_lookup' || bp_fail "$name prerequisites"
+  bp_psql brandpilot_migrator "$name" -f "$BP_MIG/0001_baseline.sql" >/dev/null 2>"$BP_OUT/noaudit.err" || { cat "$BP_OUT/noaudit.err" >&2; bp_fail "$name baseline"; }
+  bp_psql postgres "$name" -c 'REVOKE CREATE ON SCHEMA public FROM brandpilot_lookup' -f "$BP_TESTS/lib/10_helpers.sql" || bp_fail "$name helpers"
+}
+
+# bp_audit_count DB -> number of rows in bp_audit.schema_rollback_events
+bp_audit_count() { bp_scalar "$1" "SELECT count(*) FROM bp_audit.schema_rollback_events"; }
+
+# bp_clear_blockers DB -> removes the rows that make down refuse before the tenant-data acknowledgement (as SEC-F3 does)
+bp_clear_blockers() {
+  bp_su_replica "$1" "UPDATE publish_jobs SET state = 'failed_terminal' WHERE state = 'quarantined';
+                      UPDATE escalation_events SET reason_code = 'dead_letter' WHERE reason_code = 'tenant_mismatch';
+                      UPDATE jobs SET scheduled_for = NULL, next_attempt_at = NULL WHERE scheduled_for > now() OR next_attempt_at > now();
+                      UPDATE jobs SET lease_owner = NULL, lease_until = NULL WHERE state = 'running';"
+}
+
+# bp_down_ack_as ROLE DB  -> the down file, acknowledged for DB, run as ROLE; output on stdout+stderr
+bp_down_ack_as() { bp_psql "$1" "$2" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:$2'" -f "$BP_MIG/0002_schema_b15.down.sql" 2>&1; }
+
 bp_up()       { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.up.sql"; }
 bp_validate() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.validate.sql"; }
 bp_down()     { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.down.sql"; }

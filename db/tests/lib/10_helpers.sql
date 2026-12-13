@@ -194,6 +194,69 @@ BEGIN
   RETURN n;
 END $$;
 
+-- -----------------------------------------------------------------------------
+-- Round 7 (D-5, D-7) helpers. A worker session sees nothing until it claims or binds, so a test that acts as the
+-- worker cannot also look at the whole database. These two superuser-owned definer helpers let it ask the question
+-- "what is really in the table" from inside its own transaction (an uncommitted claim is visible to them).
+-- They exist ONLY in schema bp_test. No assertion about a protection is ever made through them as the actor.
+--   su(select)        first column of the first row of a SELECT, as text (null when no row)
+--   su_exec(dml)      runs a statement with session_replication_role = replica (fixture surgery); returns the rows touched
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.su(p_sql text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE r text;
+BEGIN
+  IF p_sql !~* '^\s*select' THEN RAISE EXCEPTION 'bp_test.su runs SELECT statements only'; END IF;
+  EXECUTE p_sql INTO r;
+  RETURN r;
+END $$;
+
+CREATE FUNCTION bp_test.su_exec(p_sql text) RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE n bigint;
+BEGIN
+  PERFORM set_config('session_replication_role', 'replica', true);
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM set_config('session_replication_role', 'origin', true);
+  RETURN n;
+END $$;
+
+-- The whole row, as superuser, as text: "unchanged" from inside a worker transaction.
+CREATE FUNCTION bp_test.pj_json(p_id uuid) RETURNS text
+LANGUAGE sql AS $$ SELECT bp_test.su(format('SELECT to_jsonb(t)::text FROM publish_jobs t WHERE id = %L', p_id)) $$;
+CREATE FUNCTION bp_test.job_json(p_id text) RETURNS text
+LANGUAGE sql AS $$ SELECT bp_test.su(format('SELECT to_jsonb(t)::text FROM jobs t WHERE id = %L', p_id)) $$;
+-- The contexts of the current transaction, as 'kind:job:nonce:tenant' (one per line, sorted), as superuser.
+CREATE FUNCTION bp_test.my_ctx() RETURNS text
+LANGUAGE sql AS $$
+  SELECT bp_test.su($q$SELECT string_agg(kind || ':' || coalesce(publish_job_id::text, job_id) || ':' || owner_nonce || ':' || tenant_id, ',' ORDER BY publish_job_id, job_id)
+                         FROM worker_execution_contexts WHERE xact_id = pg_current_xact_id()$q$)
+$$;
+
+-- E04 as the caller: queued -> paused (the lease is cleared by the database). Rows touched.
+CREATE FUNCTION bp_test.e04(p_job uuid) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+  UPDATE publish_jobs SET state = 'paused', version = version + 1 WHERE id = p_job;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+
+-- Run as superuser: copies fixture job p_src to a new job p_dst of the same tenant (a second due job, for
+-- confinement tests). No attempts, no lease. `u(p_dst)` is its id.
+CREATE FUNCTION bp_test.clone_pj(p_src text, p_dst text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('session_replication_role', 'replica', true);
+  EXECUTE format($q$INSERT INTO publish_jobs
+      SELECT (jsonb_populate_record(NULL::publish_jobs, to_jsonb(j) || jsonb_build_object('id', %L::text, 'idempotency_key', %L::text,
+              'lease_owner', NULL, 'lease_until', NULL))).* FROM publish_jobs j WHERE j.id = %L$q$,
+    bp_test.u(p_dst), md5(p_dst) || md5('k:' || p_dst), bp_test.u(p_src));
+  PERFORM set_config('session_replication_role', 'origin', true);
+END $$;
+
 CREATE FUNCTION bp_test.pass(p_ac text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN

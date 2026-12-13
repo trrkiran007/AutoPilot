@@ -94,6 +94,50 @@ A test passes when it exits 0 **and** prints `BP_TEST_PASS AC-NN` for every AC i
 | AC-62 | `SEC-F4_late_after_resolve.sql` (security F-4, plus the `platform_post.recorded` outbox row) |
 | AC-63 | `SEC-R2-3_backoff_only_later.sql` (security R2-3) |
 | AC-64 | `SEC-R2-4_search_path_all_functions.sql` (round 6) |
+| AC-65 | `AC-65_claim_binds_atomically.sql` (round 7, D-5) |
+| AC-66 | `AC-66_no_context_sees_nothing.sql` |
+| AC-67 | `AC-67_tenant_switch_in_transaction.sh` (four ways to set the GUC, stderr alert) |
+| AC-68 | `AC-68_tenant_switch_across_transactions.sql` |
+| AC-69 | `AC-69_rollback_ends_context.sql` |
+| AC-70 | `AC-70_nobody_forges_a_context.sql` |
+| AC-71 | `AC-71_one_context_per_transaction.sql` |
+| AC-72 | `AC-72_new_claim_new_context.sql` (includes DISCARD ALL) |
+| AC-73 | `AC-73_bind_needs_live_lease.sh` (31 s real wait, empty stderr) |
+| AC-74 | `AC-74_concurrent_claim.sh`, `AC-74_lock_while_bound.sh` (gates; lease expires for real) |
+| AC-75 | `AC-75_stale_workers.sh` ((a) takeover with every GUC setting, (b) expiry while bound), `AC-75_stale_owner_check.sql` ((c)) |
+| AC-76 | `AC-76_guard_functions_context.sql` |
+| AC-77 | `AC-77_writes_stay_on_bound_job.sql` |
+| AC-78 | `AC-78_generic_jobs.sql` |
+| AC-79 | `AC-79_other_sessions_unaffected.sql` (self-check items 11 and 12 broken seven ways, each must raise BP901) |
+| AC-80 | `AC-80_audit_migration.sh` (D-7, 0001a) |
+| AC-81 | `AC-81_nobody_forges_or_removes_a_record.sql` |
+| AC-82 | `AC-82_refused_down_leaves_no_record.sh` |
+| AC-83 | `AC-83_committed_down_leaves_one_record.sh` |
+| AC-84 | `AC-84_record_survives_down_and_reup.sh` |
+| AC-85 | `AC-85_only_the_migrators_session_acknowledges.sh` |
+| AC-86 | `AC-86_record_iff_down_commits.sh` |
+| AC-87 | `AC-87_release_held_failed_terminal.sql` (D-6, edge E23) |
+
+## Owner conditions on D-5 and D-7 (round 7): independent tests
+
+Written from SPEC §2.12, §2.13 and AC-65..AC-87 (commit 49e1a76, then the spec-only change dcef3cb) **before** the migration was read.
+`run.sh` loads `0001a_rollback_audit.up.sql` after the baseline (§4.3), and also runs `D5-*` and `D7-*` files.
+Harness additions: `bp_test.su` / `su_exec` (superuser-owned definer helpers in schema bp_test, used only to look at the context table and to do
+fixture surgery from inside a worker transaction), `bp_test.e04`, `clone_pj`, `pj_json`, `job_json`, `my_ctx`; `common.sh`: `bp_run`, `bp_run_ok`,
+`bp_audit_up`, `bp_mk_noaudit`, `bp_audit_count`, `bp_clear_blockers`, `bp_down_ack_as`.
+
+| Test | Adversarial case |
+|---|---|
+| `sql/D5-session_escape_attempts.sql` | SET ROLE / SET SESSION AUTHORIZATION to lookup, guard, app, operator, migrator, postgres; replica role; row_security off; replace or drop the context functions; the dual login switching to the app role stays a worker session |
+| `sql/D5-internal_functions_and_roles.sql` | app, operator and outsider cannot call claim, bind, sweep or `bp_worker_context`; EXECUTE matrix; owners and pinned search_path; `bp_worker_context()` content |
+| `sql/D5-guc_around_the_claim.sql` | GUC set before the claim, set to a non-uuid, set with no context |
+| `sql/D5-temp_function_shadow.sql` | defence in depth (beyond the spec): with TEMP regranted, pg_temp shadows of `bp_is_worker_session()`, `bp_bound_tenant()`, `app_tenant_id()` and `current_setting()` do not widen a worker |
+| `sql/D5-context_cleanup.sql` | dead contexts are cleaned 100 per claim, 1000 per lease_due_publish_jobs, and never bind anything |
+| `sh/D5-parallel_tenants_confined.sh` | two workers of two tenants, both transactions open at once (gates), each probes the other |
+| `sh/D5-same_job_race.sh` | 6 sessions, 3 per job of two tenants, barrier: one winner per job, only winners bound |
+| `sql/D7-writer_refusals_and_arguments.sql` | writer refuses migrator+app/worker/operator logins and superusers, argument checks, the acknowledgement cannot be passed in |
+| `sql/D7-table_constraints.sql` | CHECKs, NOT NULL and GENERATED ALWAYS on the record table |
+
 
 ## Regression tests for the bp-security and bp-reviewer findings on PR #3 (`SEC-*`)
 

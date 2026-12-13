@@ -10,6 +10,7 @@
 #          AC-pattern picks tests by file name: "AC-05" or "AC-5" = that AC exactly;
 #          anything else is a shell glob against the start of the file name (e.g. "AC-3*", "SEC-F1").
 #          SEC-* files are the regression tests for the bp-security findings of PR #3 (F-1 to F-4, SEC-CAP).
+#          D5-* and D7-* files are the extra adversarial tests for the owner conditions on D-5 and D-7 (AC-65 to AC-86 are the ACs).
 # Exit:    0 every selected test passed
 #          1 at least one test failed
 #          2 the harness itself failed (no docker, bad arguments, setup error, baseline altered)
@@ -17,7 +18,7 @@
 # Environment (all optional):
 #   BP_PG_IMAGE        image to run (default pgvector/pgvector:pg16). Pin it by digest once pulled,
 #                      e.g. BP_PG_IMAGE=pgvector/pgvector@sha256:<digest>.
-#   BP_MIGRATIONS_DIR  host directory holding 0001_baseline.sql and the 0002_* files
+#   BP_MIGRATIONS_DIR  host directory holding 0001_baseline.sql, 0001a_rollback_audit.up.sql and the 0002_* files
 #                      (default <repo>/db/migrations). A seam for testing the harness itself.
 #   BP_KEEP=1          leave the container running on exit (for debugging; stop it by name).
 #   BP_TEST_TIMEOUT    seconds allowed for one test (default 240).
@@ -84,7 +85,7 @@ command -v docker >/dev/null 2>&1 || die "docker is not installed or not on PATH
 docker info >/dev/null 2>&1 || die "the docker daemon is not reachable"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "image $IMAGE is not present locally (docker pull $IMAGE)"
 [ -f "$MIGDIR/0001_baseline.sql" ] || die "missing $MIGDIR/0001_baseline.sql"
-for f in 0002_schema_b15.up.sql 0002_schema_b15.validate.sql 0002_schema_b15.down.sql; do
+for f in 0001a_rollback_audit.up.sql 0002_schema_b15.up.sql 0002_schema_b15.validate.sql 0002_schema_b15.down.sql; do
   [ -f "$MIGDIR/$f" ] || die "missing $MIGDIR/$f (the migration is not written yet?)"
 done
 for f in lib/00_cluster_roles.sql lib/10_helpers.sql lib/15_pre_up_fixtures.sql lib/20_fixtures.sql lib/common.sh; do
@@ -156,6 +157,9 @@ step "create bp_baseline" psql_su postgres -c 'CREATE DATABASE bp_baseline OWNER
 step "bp_baseline prerequisites" psql_su bp_baseline -c 'CREATE EXTENSION IF NOT EXISTS vector' \
                     -c 'GRANT CREATE ON SCHEMA public TO brandpilot_lookup'
 step "0001_baseline.sql" bp_psql brandpilot_migrator bp_baseline -f "$BP_MIG/0001_baseline.sql"
+# Round 7 (SPEC §2.13.1, §4.3 step 2): the forward-only audit migration is part of the baseline, so that every
+# template and every dump(baseline) includes it. The harness runs it as the migrator (residual B15-F7).
+step "0001a_rollback_audit.up.sql" bp_psql brandpilot_migrator bp_baseline -v VERBOSITY=verbose -f "$BP_MIG/0001a_rollback_audit.up.sql"
 step "10_helpers" psql_su bp_baseline -c 'REVOKE CREATE ON SCHEMA public FROM brandpilot_lookup' \
                     -f "$BP_TESTS/lib/10_helpers.sql"
 step "create bp_preup" bp_mkdb bp_preup bp_baseline
@@ -239,7 +243,7 @@ run_test() {       # run_test KIND FILE
 
 select_tests() {   # select_tests KIND
   local kind="$1" f base
-  for f in "$HERE/$kind"/AC-* "$HERE/$kind"/SEC-*; do
+  for f in "$HERE/$kind"/AC-* "$HERE/$kind"/SEC-* "$HERE/$kind"/D5-* "$HERE/$kind"/D7-*; do
     [ -f "$f" ] || continue
     base="$(basename "$f")"
     if [ -n "$PATTERN" ]; then
