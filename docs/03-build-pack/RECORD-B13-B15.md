@@ -17,34 +17,34 @@
 
 | File | What changed | Why |
 |---|---|---|
-| `.claude/agents/bp-architect.md` | `model: opus` added to the frontmatter. | D-017. |
-| `.claude/agents/bp-security.md` | `model: opus` added. | D-017. |
-| `.claude/agents/bp-reviewer.md` | `model: opus` added. | D-017. |
-| `.claude/agents/bp-backend.md` | `model: sonnet` added. | D-017 (implementation agent). |
-| `.claude/agents/bp-ai-engineer.md` | `model: sonnet` added. | D-017 (implementation agent). |
-| `.claude/agents/bp-integrations.md` | `model: sonnet` added. | D-017 (implementation agent). |
-| `.claude/agents/bp-frontend-content.md` | `model: sonnet` added. | D-017 (implementation agent). |
-| `.claude/agents/bp-frontend-platform.md` | `model: sonnet` added. | D-017 (implementation agent). |
-| `.claude/agents/bp-qa.md` | `model: sonnet` added. | D-017. |
-| `.claude/agents/bp-devops.md` | `model: sonnet` added. | D-017. |
-| `.claude/agents/bp-ux.md` | `model: sonnet` added. | D-017. |
+| `.claude/agents/bp-architect.md` | `model: opus` added; `description` value double-quoted (round 1). | D-017; R2. |
+| `.claude/agents/bp-security.md` | `model: opus` added; `description` value double-quoted (round 1). | D-017; R2. |
+| `.claude/agents/bp-reviewer.md` | `model: opus` added; `description` value double-quoted (round 1). | D-017; R2. |
+| `.claude/agents/bp-backend.md` | `model: sonnet` added; `description` value double-quoted (round 1); its unquoted value contained `": "` and did not parse as YAML on `main`. | D-017 (implementation agent); R2. |
+| `.claude/agents/bp-ai-engineer.md` | `model: sonnet` added; `description` value double-quoted (round 1). | D-017 (implementation agent); R2. |
+| `.claude/agents/bp-integrations.md` | `model: sonnet` added; `description` value double-quoted (round 1). | D-017 (implementation agent); R2. |
+| `.claude/agents/bp-frontend-content.md` | `model: sonnet` added; `description` value double-quoted (round 1); its unquoted value contained `": "` and did not parse as YAML on `main`. | D-017 (implementation agent); R2. |
+| `.claude/agents/bp-frontend-platform.md` | `model: sonnet` added; `description` value double-quoted (round 1); its unquoted value contained `": "` and did not parse as YAML on `main`. | D-017 (implementation agent); R2. |
+| `.claude/agents/bp-qa.md` | `model: sonnet` added; `description` value double-quoted (round 1). | D-017; R2. |
+| `.claude/agents/bp-devops.md` | `model: sonnet` added; `description` value double-quoted (round 1). | D-017; R2. |
+| `.claude/agents/bp-ux.md` | `model: sonnet` added; `description` value double-quoted (round 1). | D-017; R2. |
 | `CLAUDE.md` | §2: P-009 "Proposed" sentence replaced by B-13, B-14, B-15 as Decided (D-014 to D-016), with a line that they do not approve scaffolding; D-013 test line notes the narrowing to Vitest; new **Models (D-017)** rule (assignments, Haiku only for explicitly delegated low-risk mechanical tasks and never for architecture, security, review, contracts, tenancy, publishing, policy or prompts, the agent `model` field is authoritative). The scaffolding block is unchanged. | Agents read `CLAUDE.md` first; it must state what is decided. |
-| `docs/DECISIONS.md` | Decided rows D-014 (B-13), D-015 (B-14), D-016 (B-15), each with the owner's wording verbatim, and D-017 (models). D-013 stack test row notes the narrowing. P-009 marked accepted and superseded, not deleted. Scaffolding note restates that B-01, B-04 and D-01 still block and that these decisions are not scaffolding approval. New section "Gaps raised by D-016" with G-B15-1 to G-B15-3. | Record the owner's decisions and the gaps they expose. |
+| `docs/DECISIONS.md` | Decided rows D-014 (B-13), D-015 (B-14), D-016 (B-15), each with the owner's wording verbatim, and D-017 (models). D-013 stack test row notes the narrowing. P-009 marked accepted and superseded, not deleted. Scaffolding note restates that B-01, B-04 and D-01 still block and that these decisions are not scaffolding approval. New section "Gaps raised by D-016" with G-B15-1 to G-B15-3. Round 1: D-017 quotes the owner verbatim with the expansion outside the quote; G-B15-4 to G-B15-7 added; "G-B15-1 Proposed resolution" (the security reviewer's recommended design) added; the gaps point at BP-SCHEMA-B15. | Record the owner's decisions and the gaps they expose. R4, S1, S4, S7, G-B15-1. |
 | `docs/03-build-pack/adr/0001-backend-language-and-framework.md` | Decision notes B-13 and B-14. Test runner section is Decided (B-14) instead of Proposed (P-009); the Jest fallback now needs an owner decision. Consequences: job claiming Decided by B-15; zod Decided by B-13 across all boundaries. Revisit trigger and links updated. | The ADR called these Proposed. |
-| `docs/03-build-pack/adr/0002-workflow-orchestration.md` | "Job identity and claiming" marked Decided (B-15) instead of Proposed. Adds that tenant and workspace are never taken from the payload, a bullet on tenant-ownership verification and the account-state re-check (principle only), and both checks in the list of steps an implementation must not skip, pointing at `connector-interface.md` §5.5. Notes Gap G-B15-1. Consequences and links updated. The executor choice stays Proposed. | B-15 is broader than P-009. The procedure itself stays in the contract and is not restated. |
-| `docs/03-build-pack/adr/0003-multi-tenancy-and-isolation.md` | Item 6 said jobs carry `tenant_id` and `workspace_id` in the payload. Now: jobs carry only the ID (B-15); the worker resolves the tenant through a `SECURITY DEFINER` claim function, sets context, and verifies ownership before acting. Link to D-016 added. | It contradicted B-15. |
+| `docs/03-build-pack/adr/0002-workflow-orchestration.md` | "Job identity and claiming" marked Decided (B-15) instead of Proposed. Adds that tenant and workspace are never taken from the payload, a bullet on tenant-ownership verification and the account-state re-check (principle only), and both checks in the list of steps an implementation must not skip, pointing at `connector-interface.md` §5.5. Notes Gap G-B15-1. Consequences and links updated. The executor choice stays Proposed. Round 1: the claim respects `scheduled_for` and uses a nonce; a tenant mismatch quarantines; clean-reconcile retry rule; lease sizing and renewal; generic `jobs` kinds that call out run the full pre-call checks. | B-15 is broader than P-009. The procedure itself stays in the contract and is not restated. R1, S1, S2, S4, S5. |
+| `docs/03-build-pack/adr/0003-multi-tenancy-and-isolation.md` | Item 6 said jobs carry `tenant_id` and `workspace_id` in the payload. Now: jobs carry only the ID (B-15); the worker resolves the tenant through a `SECURITY DEFINER` claim function, sets context, and verifies ownership before acting. Link to D-016 added. Round 1: a failed ownership check quarantines the job (not `held`); points at the Proposed G-B15-1 design. | It contradicted B-15. S1, G-B15-1. |
 | `docs/03-build-pack/adr/0004-model-gateway-and-provider-strategy.md` | Structured output: zod is Decided (B-13) instead of Proposed (P-009). Link added. | The ADR called it Proposed. |
-| `docs/03-build-pack/adr/0006-publish-idempotency-and-reconciliation.md` | Procedure step 1 notes that B-15 makes the claim by ID and adds tenant-ownership, idempotency and account-state checks, normative in `connector-interface.md` §5.5. | Its claim step predates B-15. |
+| `docs/03-build-pack/adr/0006-publish-idempotency-and-reconciliation.md` | Procedure step 1 notes that B-15 makes the claim by ID and adds tenant-ownership, idempotency and account-state checks, normative in `connector-interface.md` §5.5. Round 1: step 1 notes `scheduled_for`, the lease rule and quarantine; the "confirmed not found" retry rule is mapped to the clean reconcile. | Its claim step predates B-15. R1, S1, S2. |
 | `docs/03-build-pack/adr/0017-modular-monolith-and-api-contract.md` | API contract: runtime validation at the API boundary (and configuration, webhooks, inter-service messages) uses zod (B-13); OpenAPI stays the contract. Link added. | B-13 names API boundaries. |
 | `docs/03-build-pack/adr/README.md` | ADR-0002 index row: job identity and claiming Decided (B-15). | Index matches the ADR. |
-| `docs/03-build-pack/contracts/connector-interface.md` | §5.2: new rules for the account-state re-check and tenant ownership, pointing at §5.5. §5.3: `queued` → `sending` guard now lists the §5.5 checks; new guard rows for `queued` → `paused`, `held`, `needs_reauth`, `assisted_pending`, `rate_limited`, with the schema columns that trigger them. New **§5.5 Dispatch procedure** (normative): ID-only payload, atomic by-ID claim, tenant set and ownership confirmed, idempotency verified under the lease, reconcile before retry, policy/pause/account-state re-check, intent written with the re-check in one transaction, outcome. §9: G-B15-1 to G-B15-3. | B-15 elements missing from §5: tenant ownership, idempotency verification under the lease, and the account/connection state re-check (connection and account active, token reference usable, capability `available`) had edges in the diagram but no guards or order. |
+| `docs/03-build-pack/contracts/connector-interface.md` | §5.2: new rules for the account-state re-check and tenant ownership, pointing at §5.5. §5.3: `queued` → `sending` guard now lists the §5.5 checks; new guard rows for `queued` → `paused`, `held`, `needs_reauth`, `assisted_pending`, `rate_limited`, with the schema columns that trigger them. New **§5.5 Dispatch procedure** (normative): ID-only payload, atomic by-ID claim, tenant set and ownership confirmed, idempotency verified under the lease, reconcile before retry, policy/pause/account-state re-check, intent written with the re-check in one transaction, outcome. §9: G-B15-1 to G-B15-3. Round 1: clean-reconcile retry rule (§5.1–§5.3, §5.5), quarantine for a tenant mismatch, new §5.6 lease and call duration with `maxCallSeconds` added to the §3 interface, 5 s pause in §5.4, `scheduled_for` in the claim and step 7, new §5.7 for the generic `jobs` table, null-expiry and logging rules, §9 G7 and G-B15-4 to G-B15-7. | B-15 elements missing from §5: tenant ownership, idempotency verification under the lease, and the account/connection state re-check (connection and account active, token reference usable, capability `available`) had edges in the diagram but no guards or order. R1, R3, S1–S6. |
 | `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` | §2: one line on the model policy (D-017). | Where agents are introduced. |
 | `docs/04-delivery/SPRINT-PLAYBOOK.md` | §2 Dispatch: one line that agents run on their definition's `model` and Haiku only as `CLAUDE.md` allows. | Where agents are dispatched. |
-| `docs/04-delivery/STATUS.md` | Blocker table: B-13/B-14/B-15 and the model assignments shown as decided, noting they do not unblock scaffolding. | Decisions are listed there. |
-| `docs/03-build-pack/RECORD-B13-B15.md` | This record. | Story deliverable. |
+| `docs/04-delivery/STATUS.md` | Blocker table: B-13/B-14/B-15 and the model assignments shown as decided, noting they do not unblock scaffolding. Round 1: "Follow-up stories" table with BP-SCHEMA-B15. | Decisions are listed there. The schema Gaps need a story. |
+| `docs/03-build-pack/RECORD-B13-B15.md` | This record; §4 maps review round 1. | Story deliverable. |
 
 `docs/03-build-pack/contracts/openapi.yaml` and `docs/03-build-pack/contracts/schema.sql` are **byte-identical** to
-`bp/B-12-typescript-reconciliation`. Every column, state and function named in §5.5 was checked against `schema.sql`.
+`main` (and to `bp/B-12-typescript-reconciliation`), checked again after review round 1. Every column, state and function named in §5.5 was checked against `schema.sql`; the one state that is not there, `quarantined`, is Gap G-B15-4.
 
 ## 2. Gaps raised
 
@@ -56,8 +56,37 @@ These need a schema change, which this story does not make. Each is in `docs/DEC
 | G-B15-1 | No by-ID claim function. Under forced RLS and `NOBYPASSRLS` on `brandpilot_worker`, a worker cannot read a job from an ID-only payload. Only `lease_due_publish_jobs` (batch) exists; none for `jobs` or `approval_requests`. ADR-0002 also names `workflow_runs`, which `schema.sql` does not define. | Publish workers call `lease_due_publish_jobs` and treat the BullMQ message as a wake-up. No worker reads without RLS. |
 | G-B15-2 | `escalation_events.reason_code` has no value for a tenant-ownership mismatch. | Job moves to `held`, no adapter call, treated as a `CLAUDE.md` §7 stop condition. |
 | G-B15-3 | `publish_jobs.format` allows `video`, but §6 has no `publish.video` capability key. | A `video` job fails the capability check and goes to `assisted_pending`. |
+| G-B15-4 | No `quarantined` state in `schema.sql` or `openapi.yaml` (round 1, S1). | Tenant mismatch → `failed_terminal`, `last_error.code = 'tenant_mismatch'`, audit row, escalation, on-call page; no release. |
+| G-B15-5 | `lease_due_publish_jobs` ignores `scheduled_for` (round 1, R3/S4). | The worker checks `scheduled_for` after step 3 and releases the lease. |
+| G-B15-6 | Definer functions' `search_path` does not end with `pg_temp` (round 1, S7). | No worker code exists yet; fixed in BP-SCHEMA-B15. |
+| G-B15-7 | Lookup role has `UPDATE` on all of `publish_jobs`; app and worker can create temp tables (round 1, S7). | As G-B15-6. |
+
+All seven are closed by one follow-up story, **BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which merges before any
+worker story. No new column is needed for the R1 fix.
 
 ## 3. Not changed
 
 - `docs/01-discovery/` and `docs/02-report/`: historical.
 - `docs/03-build-pack/RECONCILIATION-B12.md`: the B-12 record; it correctly describes P-009 as Proposed at that time.
+
+## 4. Review round 1
+
+PR #2 had two "request changes" reviews: `bp-reviewer` (R1–R4) and `bp-security` (S1–S7 and a recommended design for
+G-B15-1). All were addressed in one new commit on this branch. `schema.sql` and `openapi.yaml` were not edited; every
+finding that needs them is a Gap closed by BP-SCHEMA-B15. The file list in §1 is unchanged by this round: it still
+equals `git diff --stat origin/main...HEAD` (25 files).
+
+| Finding | Resolution | Where |
+|---|---|---|
+| R1 (retry path dead: `queued` → `sending` required `attempt_count = 0`) | **Fixed.** A *clean reconcile* (a `reconciliation_events` row `missing_on_platform` for the latest attempt, fresh, and taken after that attempt's call could have finished) allows exactly one more send from `queued`, through the same step 6 and 7 re-checks as a first send. The send writes a new attempt, which consumes the marker. `:resolve-unknown` `not_published` writes the same marker. No new column, and no `reconciling` → `sending` edge, so the reconciler never sends. | `connector-interface.md` §5.1, §5.2, diagram, §5.3, §5.5 steps 4, 5, 7; ADR-0002; ADR-0006 |
+| R2 (three agent files' frontmatter not valid YAML) | **Fixed.** `description` double-quoted in all 11 `.claude/agents/bp-*.md`. All 11 frontmatter blocks parse with `js-yaml` (3 failed on `main`); each parsed description equals the original text; `model` is `opus` for bp-architect, bp-security, bp-reviewer and `sonnet` for the other 8. | `.claude/agents/` |
+| R3 (`scheduled_for` never checked) | **Fixed** in the docs (claim condition in step 2, step 7 guard, §5.3 guard). **Gap G-B15-5** for `lease_due_publish_jobs`, with an interim worker check. | §5.2, §5.3, §5.5 steps 2, 7 |
+| R4 (D-017 quote not verbatim) | **Fixed.** Quoted exactly; the expansion of "implementation agents" is outside the quote. | `docs/DECISIONS.md` D-017 |
+| S1 (tenant mismatch parked in re-queueable `held`) | **Fixed, with Gap.** New `quarantined` state: no adapter call or vault read, no retry, operator-only release, audit row, escalation `tenant_mismatch`, on-call page, no other tenant's IDs written. No existing state has operator-only exits (`unknown_needs_review` is left by a tenant user; `failed_terminal` has no exit), so `quarantined` is **Gap G-B15-4**; the interim is `failed_terminal` with `last_error.code = 'tenant_mismatch'`. The caveat that the check mostly catches workspace or RLS bugs is stated. | §5.2, diagram, §5.3, §5.5 step 3; ADR-0002; ADR-0003; ADR-0006 |
+| S2 (no lease-length rule) | **Fixed.** New §5.6: adapter `maxCallSeconds` hard timeout (added to the §3 interface), `lease_seconds >= maxCallSeconds + margin`, lease extended in the step 7 transaction, heartbeat renewal during the send, abort before any platform sub-call if the lease cannot be confirmed, the reconciler waits for `started_at + maxCallSeconds + propagation delay`, and `lease_owner` is a per-claim nonce. It explains why this prevents a lease-expiry double post. | §3, §5.5 steps 2, 7, §5.6; ADR-0002; ADR-0006 |
+| S3 (pause SLO 60 s) | **Fixed.** §5.4 requires at most 5 s from the pause commit to the last new `sending` transition, with a test. ADR-0007 line 77 still says 60 s; it is outside this round and is flagged for the next ADR-0007 edit. | §5.4 |
+| S4 (`scheduled_for`) | As R3. | |
+| S5 (generic `jobs` follow steps 1–3 only) | **Fixed.** New §5.7: steps 1–4 for every kind, and the full pre-call checks for every kind that calls an external service (`capability_probe`, `connection_disconnect`, `webhook_resubscribe`, `knowledge_ingest`, and `asset_scan` when the scanner is external), in a table per kind. | §5.7; ADR-0002 |
+| S6 (null expiry, logging) | **Fixed.** A null expiry means unknown: validate with the platform (`discoverCapabilities`) or fail closed to `needs_reauth`. Never log tokens, vault paths, `vault_path` values or token-bearing URLs. Rejected payloads log keys and size only. | §5.3, §5.5 steps 1, 6 |
+| S7 (definer `search_path`, lookup grants) | **Gaps G-B15-6 and G-B15-7.** | `docs/DECISIONS.md`; §9 |
+| G-B15-1 (claim design) | **Recorded as Proposed** in `docs/DECISIONS.md` "G-B15-1 Proposed resolution": one narrow definer claim function per table, EXECUTE for the worker only, pinned `search_path`, a single conditional `UPDATE`, returning only `(job_id, tenant_id, workspace_id)` or zero rows that look the same for forged IDs; `job_index` and a BYPASSRLS role rejected. Built in BP-SCHEMA-B15. | `docs/DECISIONS.md`; ADR-0003 |

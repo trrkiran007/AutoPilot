@@ -23,7 +23,7 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 | D-014 | 2026-12-13 | **B-13:** "Zod for runtime validation across API boundaries, configuration, model outputs, webhooks and inter-service messages." Accepts and widens the zod item of P-009 (which named the model gateway's structured output). Recorded in ADR-0001, ADR-0004 and ADR-0017. | Product owner |
 | D-015 | 2026-12-13 | **B-14:** "Vitest as the unified test runner across the TypeScript monorepo." Accepts the Vitest item of P-009 and narrows D-013's "Vitest/Jest" to Vitest; Playwright stays for end to end. Recorded in ADR-0001. | Product owner |
 | D-016 | 2026-12-13 | **B-15:** "Background job payloads carry only the job ID. Workers load and atomically claim jobs from PostgreSQL, verify idempotency and tenant ownership, re-check policy/pause/account state before external execution, and reconcile before retrying uncertain publishing operations." Accepts and widens the job-claiming item of P-009: it adds tenant-ownership verification and the account-state re-check. Recorded in ADR-0002 and ADR-0001; the normative publish procedure is `contracts/connector-interface.md` §5. Raises Gaps G-B15-1 to G-B15-3 below. | Product owner |
-| D-017 | 2026-12-13 | **Agent model assignments.** "Opus: bp-architect, bp-security, bp-reviewer. Sonnet: implementation agents (bp-backend, bp-ai-engineer, bp-integrations, bp-frontend-content, bp-frontend-platform), bp-qa, bp-devops, bp-ux. Haiku only for explicitly delegated low-risk mechanical tasks." Recorded as the `model` field in `.claude/agents/bp-*.md` (authoritative) and in `CLAUDE.md` §2 "Models". | Product owner |
+| D-017 | 2026-12-13 | **Agent model assignments.** "Opus: bp-architect, bp-security, bp-reviewer. Sonnet: implementation agents, QA, DevOps and UX. Haiku only for explicitly delegated low-risk mechanical tasks." (Quoted verbatim. The architect reads "implementation agents" as bp-backend, bp-ai-engineer, bp-integrations, bp-frontend-content and bp-frontend-platform, and "QA, DevOps and UX" as bp-qa, bp-devops and bp-ux.) Recorded as the `model` field in `.claude/agents/bp-*.md` (authoritative) and in `CLAUDE.md` §2 "Models". | Product owner |
 
 ### D-013 stack
 
@@ -89,14 +89,53 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 
 ## Gaps raised by D-016 (B-15), 2026-12-13
 
-Found while checking `contracts/schema.sql` against B-15. They need a schema change, which this story does not make.
-Until each is closed, `contracts/connector-interface.md` §5.5 says what the worker does instead (fail closed).
+Found while checking `contracts/schema.sql` against B-15, and in review round 1 of PR #2 (G-B15-4 to G-B15-7). They
+need a schema or API contract change, which story BP-B13-15 does not make. **All of them are closed by one follow-up
+story, BP-SCHEMA-B15** (`docs/04-delivery/STATUS.md`), which must merge before any worker story. Until each is closed,
+`contracts/connector-interface.md` §5 says what the worker does instead (fail closed).
 
 | ID | Gap | Owner | Closes when |
 |---|---|---|---|
-| G-B15-1 | **A worker cannot load a job from its ID alone.** Every tenant table has forced RLS, and `brandpilot_worker` is `NOBYPASSRLS`, so a read by ID returns nothing until `app.tenant_id` is set, and the BullMQ payload (ID only) does not carry the tenant. The only pre-tenant path is `lease_due_publish_jobs`, which leases a batch of due jobs, not a named one. There is no by-ID equivalent for `publish_jobs`, the generic `jobs` table or `approval_requests`, and ADR-0002 names a `workflow_runs` table that `schema.sql` does not define. Proposed fix: a `SECURITY DEFINER` function owned by `brandpilot_lookup` per claimable table (for example `lease_publish_job(p_job_id, p_owner, p_lease_seconds)` returning `job_id, tenant_id, workspace_id` only, with the same state and lease conditions as `lease_due_publish_jobs`), and a decision on `workflow_runs`. | Architect (`schema.sql` PR, merged before any worker story) | The functions are in `schema.sql` and the migration, with the RLS self-check. |
+| G-B15-1 | **A worker cannot load a job from its ID alone.** Every tenant table has forced RLS, and `brandpilot_worker` is `NOBYPASSRLS`, so a read by ID returns nothing until `app.tenant_id` is set, and the BullMQ payload (ID only) does not carry the tenant. The only pre-tenant path is `lease_due_publish_jobs`, which leases a batch of due jobs, not a named one. There is no by-ID equivalent for `publish_jobs`, the generic `jobs` table or `approval_requests`, and ADR-0002 names a `workflow_runs` table that `schema.sql` does not define. **Proposed resolution: see "G-B15-1 Proposed resolution" below** (recommended by `bp-security` in review round 1). | Architect + Security (BP-SCHEMA-B15, merged before any worker story) | The functions are in `schema.sql` and the migration, with the RLS self-check and the isolation tests below. |
 | G-B15-2 | **No escalation reason for a tenant-ownership mismatch.** `escalation_events.reason_code` allows `dead_letter`, `capability_blocked`, `budget_exhausted`, `quality_escalate`, `override_rate_alarm`, `unknown_outcome`. None describes "the job's tenant, workspace or account do not match". Proposed: add `tenant_mismatch`. | Architect + Security | The value is in `schema.sql` and in the `escalation.opened` reason list. |
 | G-B15-3 | **Format `video` has no capability key.** `publish_jobs.format` allows `video`, but connector-interface §6 defines no `publish.video` key. Fail-closed means a `video` job never passes the account-state re-check and goes to `assisted_pending`. Either add the key or drop the format for v1. | Architect + Integrations | `schema.sql` and §6 agree. |
+| G-B15-4 | **No quarantine state.** A tenant-ownership mismatch must leave the job in a state that no user action or policy re-evaluation leaves, released only by a platform operator. No existing state fits: `held` and `paused` return to `queued` through ordinary edges; `unknown_needs_review` is left by a tenant user (`:resolve-unknown`); `failed_terminal` has no exit at all. Proposed: add `quarantined` to `publish_jobs.state` (and to the `publish_jobs_queue_idx` exclusion) and to `PublishJobState` in `openapi.yaml`, with exits to `queued` and `cancelled` by an operator procedure only. Interim: `failed_terminal` with `last_error.code = 'tenant_mismatch'`, escalation `dead_letter` until G-B15-2 closes, audit row, on-call page; no release (connector-interface §5.3). | Architect + Security | The state is in `schema.sql` and `openapi.yaml` and the operator release is in a runbook. |
+| G-B15-5 | **`lease_due_publish_jobs` ignores `scheduled_for`** (`schema.sql` lines 1079–1101). A `queued` job with a future `scheduled_for` and a null `next_attempt_at` can be leased early. Add `AND (pj.scheduled_for IS NULL OR pj.scheduled_for <= now())`. Interim: the worker checks `scheduled_for` after setting tenant context and releases the lease (connector-interface §5.5 step 2). | Architect | The condition is in the function and tested. |
+| G-B15-6 | **`SECURITY DEFINER` functions do not put `pg_temp` last in `search_path`.** Every function in `schema.sql` §9 uses `SET search_path = pg_catalog, public`; with `pg_temp` unlisted, Postgres searches it first for relations, so a session's temp table can shadow `publish_jobs` inside a BYPASSRLS function. Fix: `SET search_path = pg_catalog, public, pg_temp` on every definer function (or `pg_catalog, pg_temp` with `public.`-qualified names), and extend the RLS self-check to fail any definer function without a pinned `search_path` or executable by `PUBLIC`. | Architect + Security | All definer functions pinned; self-check enforces it. |
+| G-B15-7 | **The lookup role's grants are broader than the claim needs.** `GRANT UPDATE ON publish_jobs TO brandpilot_lookup` (`schema.sql` line 1423) covers every column. Narrow it to the claim columns (`lease_owner`, `lease_until`, and `state`, `updated_at`, `version` if the claim also moves `rate_limited`/`failed_retryable` to `queued`). Also `REVOKE TEMP ON DATABASE` from `brandpilot_app` and `brandpilot_worker`. | Architect + Security | The grants are narrowed in `schema.sql` and the migration. |
+
+No new column is needed for the R1 retry fix: the clean-reconcile marker uses the existing `reconciliation_events`
+table (connector-interface §5.1).
+
+### G-B15-1 Proposed resolution (for BP-SCHEMA-B15)
+
+**Status: Proposed.** Recommended by `bp-security` in review round 1 of PR #2; to be decided and built in BP-SCHEMA-B15.
+
+- **One narrow by-ID claim function per claimable table**, for example
+  `claim_publish_job(p_job_id uuid, p_owner text, p_lease_seconds int)` and `claim_job(p_job_id text, p_owner text,
+  p_lease_seconds int)`. `LANGUAGE plpgsql SECURITY DEFINER`, owned by `brandpilot_lookup`, `SET search_path =
+  pg_catalog, public, pg_temp` (G-B15-6), `REVOKE ALL … FROM PUBLIC`, and `GRANT EXECUTE` to `brandpilot_worker`
+  **only**: the API never claims.
+- **Body: a single `UPDATE`** that sets `lease_owner` and `lease_until` (and moves `rate_limited`/`failed_retryable` to
+  `queued`) `WHERE id = p_job_id AND state IN (…) AND (next_attempt_at IS NULL OR next_attempt_at <= now()) AND
+  (scheduled_for IS NULL OR scheduled_for <= now()) AND (lease_until IS NULL OR lease_until < now())`, `RETURNING id,
+  tenant_id, workspace_id`. `p_lease_seconds` is checked against a fixed range (for example 30–600) and `p_owner`'s
+  length is checked; `p_owner` is a fresh random nonce per claim. A `FOR UPDATE SKIP LOCKED` CTE form avoids queueing
+  on the row lock under concurrent deliveries. The reconciler needs the same for `reconciling` jobs (a state set
+  parameterised by caller, or a second function).
+- **Returns only `(job_id, tenant_id, workspace_id)` or zero rows.** Zero rows look the same for a job that does not
+  exist, another tenant's job that is not due, a job already claimed and a finished job, so a forged or guessed ID is
+  no existence oracle. A guessed ID that matches a due job only dispatches that job as its own tenant would have. The
+  worker counts zero-row results and alerts on a spike (queue enumeration).
+- **After the claim** the worker sets `app.tenant_id` to the returned tenant in the same transaction and does all later
+  work as `brandpilot_worker` under forced RLS (connector-interface §5.5 step 3 onwards). The function has no side
+  effect besides the lease; the `sending` transition and the `publish_attempts` intent row are the record.
+- **Tests:** a forged ID; another tenant's due ID claimed with tenant A's context already set (the claim returns B's
+  tenant and the worker switches context); a double claim; an expired-lease takeover.
+- **Rejected:** a non-tenant `job_index (job_id, table, tenant_id)` table (a second, RLS-free copy of the tenant mapping,
+  an existence oracle, and a TOCTOU window between lookup and lease), and a BYPASSRLS worker role (violates ADR-0003
+  rule 3, DoD B2 and NFR-ISO-01).
+- **Also decide in BP-SCHEMA-B15:** `workflow_runs` (define it or drop it from ADR-0002).
 
 ## Open questions
 

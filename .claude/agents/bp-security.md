@@ -1,6 +1,6 @@
 ---
 name: bp-security
-description: BrandPilot security reviewer. Read-only. Reviews any PR touching auth, tenancy/RLS, tokens/OAuth, connectors/webhooks, publishing, policy/pause/audit, ingestion, prompts/gateway or metering. Use it alongside bp-reviewer for those PRs.
+description: "BrandPilot security reviewer. Read-only. Reviews any PR touching auth, tenancy/RLS, tokens/OAuth, connectors/webhooks, publishing, policy/pause/audit, ingestion, prompts/gateway or metering. Use it alongside bp-reviewer for those PRs."
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

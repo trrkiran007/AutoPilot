@@ -104,20 +104,29 @@ source of truth in every case.
 - **The publish claim procedure is not defined here.** It is normative in `contracts/connector-interface.md` §5
   (§5.1 Keys and intent, §5.2 Rules that shape the diagram, §5.3 Transition table, §5.5 Dispatch procedure), and this
   ADR does not restate it. That procedure includes, and an implementation must not skip:
-  - the claim by ID and the tenant-ownership check (§5.5 steps 2–3);
+  - the claim by ID, never before `scheduled_for`, with a fresh random nonce as `lease_owner`, and the
+    tenant-ownership check (§5.5 steps 2–3). A tenant mismatch **quarantines** the job (no adapter call,
+    operator-only release, audit row, escalation `tenant_mismatch`, on-call paged); it never goes to `held`;
   - idempotency verification under the lease (§5.5 step 4);
   - the policy and pause re-check at dequeue (a deny moves the job to `paused` or `held`, not `sending`);
   - the account and connection state re-check (connection and account active, token reference usable, capability
     `available`), which moves the job to `needs_reauth` or `assisted_pending` instead of `sending`;
-  - reconcile first: a job with `attempt_count > 0` goes `queued` → `reconciling`, never straight to `sending`;
-  - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), so a crashed send is recovered through
-    `reconciling` when the lease expires;
+  - reconcile first: a job whose latest attempt has no fresh clean reconcile goes `queued` → `reconciling`, never
+    straight to `sending`; one clean reconcile (`reconciliation_events` `missing_on_platform` for the latest attempt)
+    allows exactly one more send, through the same pre-call checks (§5.1, §5.5 step 5);
+  - the lease (`lease_owner`, `lease_until` in `contracts/schema.sql`), sized above the adapter's `maxCallSeconds` plus
+    a margin and renewed during long sends, so it cannot expire while a call is in flight, and a crashed send is
+    recovered through `reconciling` when it does expire (§5.6);
   - the `attempt_count` increment and the `publish_attempts` intent row written when `sending` starts, before the
     platform call.
 
   The generic `jobs` table follows the same claim principle with its own states (`queued` → `running`,
-  `contracts/schema.sql`). A worker cannot yet load a job by ID alone under forced RLS: the by-ID claim functions are
-  Gap G-B15-1 in `docs/DECISIONS.md`.
+  `contracts/schema.sql`): steps 1–4 for every kind, and the full pre-call checks (account and token state, policy and
+  pause where a checkpoint exists, intent written first) for every kind that calls an external service
+  (`capability_probe`, `connection_disconnect`, `webhook_resubscribe`, `knowledge_ingest`, and `asset_scan` when the
+  scanner is external). The list is `contracts/connector-interface.md` §5.7. A worker cannot yet load a job by ID alone
+  under forced RLS: the by-ID claim functions are Gap G-B15-1 in `docs/DECISIONS.md`, with a Proposed design, to be
+  built in story BP-SCHEMA-B15.
 - **The scheduler re-enqueues from Postgres.** It selects due rows (`SKIP LOCKED`) and enqueues them by row ID. It does
   not rely on Redis to know whether a job exists: completed BullMQ jobs are usually removed from Redis, so "the BullMQ
   job is missing" can never on its own be a reason to dispatch. The conditional claim above is what prevents a second

@@ -1,6 +1,6 @@
 ---
 name: bp-integrations
-description: BrandPilot integrations engineer. Owns the Meta adapter, publish queue and state machine, reconciliation, webhooks, the outbox relay, the publish kit and the workers. Use it for connector and publishing stories.
+description: "BrandPilot integrations engineer. Owns the Meta adapter, publish queue and state machine, reconciliation, webhooks, the outbox relay, the publish kit and the workers. Use it for connector and publishing stories."
 tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch
 model: sonnet
 ---

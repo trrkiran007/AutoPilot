@@ -1,6 +1,6 @@
 ---
 name: bp-reviewer
-description: BrandPilot independent code reviewer. Read-only. Reviews a PR against the Definition of Done, the contracts, the ADRs and the story's acceptance scenarios before a human sees it. Use it on every PR once CI is green.
+description: "BrandPilot independent code reviewer. Read-only. Reviews a PR against the Definition of Done, the contracts, the ADRs and the story's acceptance scenarios before a human sees it. Use it on every PR once CI is green."
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

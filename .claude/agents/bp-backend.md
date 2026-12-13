@@ -1,6 +1,6 @@
 ---
 name: bp-backend
-description: BrandPilot backend engineer for the core API modules: tenancy, auth, brands, campaigns, content, approvals, policy, pause, audit, metering, members. Use it for backend stories in those modules.
+description: "BrandPilot backend engineer for the core API modules: tenancy, auth, brands, campaigns, content, approvals, policy, pause, audit, metering, members. Use it for backend stories in those modules."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 ---

@@ -58,7 +58,11 @@ Option **A**, with these rules:
    the payload" rule). The worker resolves the tenant through a `SECURITY DEFINER` claim function owned by
    `brandpilot_lookup`, sets context before any other read, and verifies that the job and the rows it touches belong to
    that tenant and workspace before acting (ADR-0002; publish: `contracts/connector-interface.md` §5.5). A job whose
-   tenant cannot be resolved or confirmed is not acted on. The by-ID claim functions are Gap G-B15-1.
+   tenant cannot be resolved or confirmed is not acted on. A job whose ownership check fails is **quarantined**, not
+   held: no external call, release by a platform operator only, an audit row, an escalation `tenant_mismatch`, and an
+   on-call page (`contracts/connector-interface.md` §5.3; the state and reason code are Gaps G-B15-4 and G-B15-2). The
+   by-ID claim functions are Gap G-B15-1; the Proposed design (one narrow `SECURITY DEFINER` function per table, worker
+   only, pinned `search_path` ending in `pg_temp`) is in `docs/DECISIONS.md` and rejects a BYPASSRLS worker role.
 7. **Other layers** (catalogued in critical-risk-tests §2.1, L1–L10):
    - cache keys prefixed `t:{tenant_id}:`;
    - pgvector queries filter by tenant before ranking (filter-then-rank, verified with `EXPLAIN`);

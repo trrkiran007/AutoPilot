@@ -64,7 +64,9 @@ Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `f
 **Procedure.**
 1. Claim the job with `SKIP LOCKED`. Re-read its state. Re-run the policy check (ADR-0007, dispatch checkpoint).
    Decided by B-15 (D-016) and normative in `contracts/connector-interface.md` §5.5: the claim is by job ID, and the
-   worker also verifies tenant ownership, idempotency and account state before step 2.
+   worker also verifies tenant ownership, idempotency and account state before step 2. The claim respects
+   `scheduled_for`, the lease outlives the adapter's hard timeout and is renewed during long sends (§5.6), and a tenant
+   mismatch quarantines the job (§5.3).
 2. Write the attempt row `sending` **before** the platform call. This is the intent record.
 3. Call the platform. Pass the key where the platform supports one.
 4. On success, write `published` and the platform ref in one transaction, with the outbox row for the notification.
@@ -75,7 +77,11 @@ Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `f
 - If the platform supports lookup by external reference, use `find_by_job_key` (Gap G-A3).
 - If not, search the account's recent posts by caption hash, media hash and a time window (connector design §6).
 - Found: write `published` with the platform ref. Not found after the window: `needs_human` and a human task. Only a
-  confirmed "not found" plus a passed window allows a retry to `failed_retryable`.
+  confirmed "not found" plus a passed window allows a retry to `failed_retryable`. In the normative state machine
+  (`contracts/connector-interface.md` §5.1–§5.3) this "confirmed not found" is the **clean reconcile**: a
+  `reconciliation_events` row `missing_on_platform` for the latest attempt, written only after that attempt's
+  `started_at + maxCallSeconds + propagation delay`. It allows exactly one more send from `queued`, through the same
+  pre-call checks as a first send.
 - Reconciliation results go to `reconciliation_events` (matched, missing_on_platform, drift, resolved, needs_human).
 
 **Alarms.** Any duplicate (S3 greater than zero) is SEV-1 and pages a human (observability §4, §7).

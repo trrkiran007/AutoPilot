@@ -1,6 +1,6 @@
 ---
 name: bp-frontend-platform
-description: BrandPilot frontend engineer for the platform: app shell, auth screens, onboarding wizard, brands and brand profile, connected channels and capability badges, settings, usage meters. Use it for those web stories.
+description: "BrandPilot frontend engineer for the platform: app shell, auth screens, onboarding wizard, brands and brand profile, connected channels and capability badges, settings, usage meters. Use it for those web stories."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 ---
