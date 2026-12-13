@@ -25,23 +25,24 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 
 | Layer | Choice | Where it is recorded |
 |---|---|---|
-| Frontend | React, TypeScript (strict), Vite, Tailwind, shadcn/ui | ADR-0011, `CLAUDE.md` §2 |
-| Backend API | NestJS, TypeScript (strict) | ADR-0001, ADR-0017 |
-| Workers | TypeScript, BullMQ on Redis (executor only; Postgres is the source of truth) | ADR-0002 |
+| Frontend | React, TypeScript, Vite | ADR-0011, `CLAUDE.md` §2 |
+| Backend API | NestJS, TypeScript | ADR-0001, ADR-0017 |
+| Workers | TypeScript, BullMQ | ADR-0002 |
 | Database | PostgreSQL 16 with pgvector | `contracts/schema.sql`, ADR-0003 |
-| Cache and queue | Redis (queue hints, rate windows, short-lived locks; never the source of truth) | ADR-0002, ADR-0008 |
-| API contract | OpenAPI 3.1 (`contracts/openapi.yaml`); typed client from `openapi-typescript` and `openapi-fetch` | ADR-0017 |
-| Model output | zod schemas in the model gateway (JSON Schema export for providers) | ADR-0004 |
-| Connector port | TypeScript `SocialConnector` interface (normative) | `contracts/connector-interface.md` §3 |
+| Cache and queue | Redis | ADR-0002, ADR-0008 |
+| API contract | OpenAPI | ADR-0017, `contracts/openapi.yaml` |
 | UI components | Tailwind and shadcn/ui | ADR-0011 |
-| Unit and integration tests | Vitest for the API, web and workers (NestJS needs the SWC transform; see ADR-0001) | ADR-0001 |
-| End-to-end tests | Playwright | BACKLOG QA-001, QA-008, C-46 |
-| Infrastructure | Docker, OpenTofu; AWS Mumbai assumed (ADR-0008, D-1 still open) | ADR-0008 |
-| Observability | OpenTelemetry Node SDK | ADR-0013 |
+| Tests | Vitest/Jest, plus Playwright | ADR-0001 |
+| Infrastructure | Docker, OpenTofu | ADR-0008 |
+
+This table holds only what the product owner decided. Details the architect added while reconciling (zod, Vitest
+everywhere) are **P-009** below and are not decided. Consequences that follow from the decision without a new choice
+(BullMQ replaces Celery; the TypeScript connector interface is normative; the OpenTelemetry Node SDK; the typed client
+from `openapi-typescript`) are listed in `docs/03-build-pack/RECONCILIATION-B12.md`.
 
 **Still blocking scaffolding** (D-013 does not decide these): B-01 and B-04 (Governed v1 and delivery option D; proposed
-as P-001 and P-008), D-01 (human tech lead), and B-02 (product name, before Meta filing). `apps/` stays unscaffolded
-until B-01, B-04 and D-01 are recorded as Decided.
+as P-001 and P-008) and D-01 (human tech lead). `apps/` stays unscaffolded until B-01, B-04 and D-01 are recorded as
+Decided. B-02 (product name) is also open, but it blocks the Meta business verification filing, not scaffolding.
 
 ## Proposed by discovery (2026-12-13), waiting for business
 
@@ -67,6 +68,15 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
   The schedule is a hypothesis until G-CAL in week 2. Under option D, B-12 is proposed as
   TypeScript / NestJS, because review is the limit and you review NestJS daily. ADR-0002's queue
   becomes BullMQ. **Decided as D-013 (B-12).**
+- **P-009 (2026-12-13, architect, during the B-12 reconciliation): awaiting product-owner confirmation.** Refinements
+  to D-013 that the owner did not state:
+  - **zod** for runtime validation, including the model gateway's structured output, with JSON Schema export for
+    providers (ADR-0004, ADR-0001).
+  - **Vitest everywhere** (API, web, workers) rather than Jest for the NestJS API. NestJS needs the SWC transform
+    (`unplugin-swc`) for decorator metadata. Fallback: Jest in the API only (ADR-0001, Test runner).
+  - **ADR-0002 job identity and claiming:** the BullMQ job ID is the state-machine row ID, and the worker claims work
+    with a conditional state transition in Postgres. Delivery is at-least-once; duplicates on the platform side are
+    prevented by the job key and reconcile-before-retry (ADR-0006), not by BullMQ.
 - **P-007:** Pause takes effect within 5 seconds. v1 uses polling, and server-sent events come
   after the pilot.
 

@@ -8,7 +8,8 @@ a time and records every story's state.
 
 ## Current state: not started
 
-The build is waiting for a business Go. These items block sprint 0:
+The build is waiting for a business Go. These items block sprint 0. Scaffolding `apps/` waits only for B-01, B-04
+and D-01; B-02 blocks the Meta business verification filing, not scaffolding.
 
 | Blocker | Decision | Owner |
 |---|---|---|

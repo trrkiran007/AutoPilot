@@ -18,8 +18,9 @@ aimed at Indian SMEs. Claude Code agents build it under human review. Read
 
 - **Decided (D-013, B-12): TypeScript end to end.** NestJS API, BullMQ workers, React + Vite +
   Tailwind + shadcn/ui web, PostgreSQL 16 with pgvector, Redis, OpenAPI 3.1 contract, Docker and
-  OpenTofu. Tests: Vitest for API, web and workers; Playwright for end to end. The full table is
-  in `docs/DECISIONS.md` D-013.
+  OpenTofu. Tests: Vitest or Jest, plus Playwright for end to end. The full table is in
+  `docs/DECISIONS.md` D-013. Vitest everywhere and zod for runtime validation are **Proposed** (P-009),
+  not decided.
 - **Do not scaffold `apps/` (api, worker or web) until B-01 and B-04 (Governed v1 and delivery
   option D) and D-01 (human tech lead) are recorded as Decided in `docs/DECISIONS.md`.**
 - The API contract is `docs/03-build-pack/contracts/openapi.yaml`, and the database is

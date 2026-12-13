@@ -158,7 +158,7 @@ human lead at about 1 FTE.
 
 ## 8. Backend language under option D (B-12): decided
 
-**Decided 2026-12-13 (D-013): TypeScript end to end, with NestJS for the API and BullMQ for the
+**Decided by the product owner 2026-12-13 (D-013): TypeScript end to end, with NestJS for the API and BullMQ for the
 workers.** ADR-0001's *human skills check* no longer applies under option D. The decision rests on
 **what the human reviewer reads fluently**, because review is the limit, and on reuse of BlueMount code.
 
@@ -171,8 +171,9 @@ workers.** ADR-0001's *human skills check* no longer applies under option D. The
   - ADR-0002's queue is **BullMQ**, not Celery. Postgres stays the source of truth; only the executor changes.
   - The eval harness is written in TypeScript.
   - The Python `Protocol` in `contracts/connector-interface.md` is removed. The TypeScript interface is normative.
-- **Still blocking sprint 0 scaffolding:** B-01 and B-04 (Governed v1 and option D), D-01 (human tech
-  lead) and B-02 (product name). `apps/` is not scaffolded until they are recorded as Decided.
+- **Still blocking sprint 0 scaffolding:** B-01 and B-04 (Governed v1 and option D) and D-01 (human
+  tech lead). `apps/` is not scaffolded until they are recorded as Decided.
+- **B-02 (product name)** blocks the Meta business verification filing, not scaffolding.
 
 ---
 

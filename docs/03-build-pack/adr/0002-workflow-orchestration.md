@@ -77,14 +77,50 @@ source of truth in every case.
 - **Long waits are rows.** An approval waits as an `approval_request` in `pending`. A scheduled post waits as a
   `publish_job` in `queued` with `scheduled_for`. No worker sleeps.
 - **Queue library: BullMQ.** This follows from D-013 (TypeScript end to end). Celery is removed from the design. The team
-  must not run two queues. A BullMQ job carries only a job ID and a dedupe key; the scheduler can re-enqueue any job
-  whose row is due and whose BullMQ job is missing.
+  must not run two queues.
+
+### Job identity and claiming
+
+> **Proposed — awaiting product-owner confirmation.** This rule was added by the architect during the B-12
+> reconciliation. The owner's decision (D-013) named only the executor. Until the owner confirms it, treat this
+> section as a proposal, not as decided design.
+
+- **A BullMQ job carries only an ID.** The BullMQ `jobId` is the `publish_jobs.id` of the row it executes (or, for
+  other work, the `id` of the relevant state-machine row, such as `approval_requests.id` or `workflow_runs.id`). The
+  payload holds nothing else that the worker trusts. Because the ID is deterministic, re-enqueueing the same row is an
+  idempotent `add`: BullMQ does not create a second job while one with that ID is still held in Redis.
+- **The worker claims work in Postgres, not in Redis.** On start, the worker runs a conditional state transition, for
+  example:
+
+  ```sql
+  UPDATE publish_jobs
+     SET state = 'sending', updated_at = now()
+   WHERE id = $1 AND state = 'queued'
+  RETURNING ...;
+  ```
+
+  If zero rows come back, the row was already claimed, finished or cancelled, and the worker does nothing and
+  completes the BullMQ job. Only the worker that wins this transition may act. `publish_jobs` uses `queued` →
+  `sending` (`contracts/schema.sql`; state machine in `contracts/connector-interface.md` §5); the generic `jobs` table
+  uses `queued` → `running`. The transition is written with its transition row in the same transaction, as for every
+  state change.
+- **The scheduler re-enqueues from Postgres.** It selects due rows (`SKIP LOCKED`) and enqueues them by row ID. It does
+  not rely on Redis to know whether a job exists: completed BullMQ jobs are usually removed from Redis, so "the BullMQ
+  job is missing" can never on its own be a reason to dispatch. The conditional claim above is what prevents a second
+  execution.
+- **The guarantee is at-least-once delivery, not exactly-once.** BullMQ and the scheduler can deliver the same row
+  more than once (Redis loss, a worker crash after the claim, a re-enqueue race). A duplicate delivery is harmless
+  because of the conditional claim. A duplicate post on the platform side is prevented by the publish job key and
+  reconcile-before-retry (ADR-0006), not by BullMQ.
 
 ## Consequences
 
 - Operating Redis is required for BullMQ. It is a managed ElastiCache service (ADR-0008).
-- Redis holds queue hints, rate windows and short-lived locks only. Losing Redis delays work; it cannot lose or duplicate
-  a publish, because the scheduler re-derives due work from Postgres and the publish key guards the send (ADR-0006).
+- Redis holds queue hints, rate windows and short-lived locks only. Losing Redis delays work but does not lose it,
+  because the scheduler re-derives due work from Postgres. Delivery to workers is at-least-once, so a job may run more
+  than once. It does not publish twice only because of the conditional claim (see Job identity and claiming,
+  Proposed) together with the publish job key and reconcile-before-retry (ADR-0006). BullMQ alone gives no such
+  guarantee.
 - The chaos and kill-point tests (critical-risk-tests §1.2, K1 to K6) run against this design, and gate G3. The harness
   (INT-016) uses a real Redis and Postgres.
 - Temporal is not in the stack, so no Temporal data-residency or pricing work is needed in v1.

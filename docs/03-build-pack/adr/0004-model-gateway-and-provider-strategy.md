@@ -66,8 +66,9 @@ Option **B**. The module is `ai_gateway` (architecture §9) with these responsib
    judging, Opus for onboarding synthesis. This is a deliberate reconciliation, and the eval decides.
 
 2. **Structured output.** Every task declares a schema. The gateway validates, performs at most one repair call, then
-   fails with a reason. Callers never parse free text. Under D-013 (TypeScript) the schemas are declared with zod, and
-   the same declaration exports JSON Schema for a provider's structured-output option. No Python validator is used.
+   fails with a reason. Callers never parse free text. Under D-013 (TypeScript) no Python validator is used.
+   **Proposed — awaiting product-owner confirmation (P-009):** the schemas are declared with zod, and the same
+   declaration exports JSON Schema for a provider's structured-output option. D-013 does not name a validation library.
 3. **Prompt registry.** Prompts are versioned and immutable once used, identified by ID and hash. Every generation stores
    the prompt version and the model ID.
 4. **Cost ledger.** Every call writes a usage row with tenant, workspace, task class, model ID, input, output, cache-write

@@ -3,7 +3,9 @@
 - **Status:** Accepted (2026-12-13), by decision D-013 (product owner, B-12): **TypeScript with NestJS** across the API,
   the workers, the web app and the contracts. Closes Q-007 and the Gap G-A1 skills check for this choice.
 - **Date:** 2026-12-13 (proposed); 2026-12-13 (accepted)
-- **Owner:** Architect (`bp-architect`), with the human tech lead (D-01) as reviewer of record.
+- **Decided by:** the product owner, 2026-12-13 (B-12, recorded as D-013). The architect (`bp-architect`) authored this
+  ADR and the reconciliation only; it did not make the decision. Reviewer of record: the human tech lead (D-01), once
+  named.
 
 ## Context
 
@@ -49,16 +51,20 @@ choice as a Gap (Q-007, B-12). D-009 is now superseded for the backend language 
 
 ## Decision
 
-**TypeScript (strict) with NestJS for the API, BullMQ on Redis for workers (ADR-0002), React + Vite + Tailwind +
+**TypeScript with NestJS for the API, BullMQ on Redis for workers (ADR-0002), React + Vite + Tailwind +
 shadcn/ui for the web app, PostgreSQL 16 with pgvector, Redis, OpenAPI 3.1 as the API contract, Docker and OpenTofu for
-infrastructure, and Playwright for end-to-end tests.** The full stack table is in `docs/DECISIONS.md` D-013.
+infrastructure, and Vitest or Jest plus Playwright for tests.** This is the stack the product owner decided; the full
+table is in `docs/DECISIONS.md` D-013.
 
 The queue library is implied by this decision: BullMQ, not Celery. The state machine, the outbox and the scheduler stay
 in Postgres (ADR-0002).
 
-### Test runner
+### Test runner (Proposed — awaiting product-owner confirmation, P-009)
 
-**Vitest for the API, the web app and the workers.** Jest was the alternative, because NestJS ships a Jest preset.
+> The owner's decision (D-013) says "Vitest/Jest + Playwright". Choosing Vitest everywhere is the architect's
+> refinement, recorded as **P-009** in `docs/DECISIONS.md`. It is not decided until the owner confirms it.
+
+**Proposed: Vitest for the API, the web app and the workers.** Jest is the alternative, because NestJS ships a Jest preset.
 
 - Why Vitest: one runner and one config style across three packages; native to the Vite web app; faster in CI; one set
   of mocking and coverage conventions for the team.
@@ -71,30 +77,54 @@ in Postgres (ADR-0002).
 ### Superseded: the week-1 skills check (recorded, not applied)
 
 > **Superseded 2026-12-13 by D-013 and delivery option D.** The rule below was written for a human team that had to
-> choose a language by testing each engineer. It is kept here as a record of how the question was first framed, and
-> because a human team (options A to C in the delivery plan) would still use it.
+> choose a language by testing each engineer. It is kept here verbatim from the Proposed version of this ADR, as a
+> record of how the question was first framed, and because a human team (options A to C in the delivery plan) would
+> still use it. Under option D the skills check is not run, and the reviewer's fluency decides instead.
 
-The original rule was:
+Original context (verbatim): "Discovery could not decide this. Nobody has measured whether the two backend engineers
+can ship Python services, and the backend has never been sized (review X-14)."
 
-1. Each backend/AI engineer builds the same thin slice in the candidate framework, timeboxed to three working days: an
-   authenticated, tenant-scoped REST endpoint that writes to Postgres with `SET LOCAL app.tenant_id` (ADR-0003); a
-   background task that claims a row with `SKIP LOCKED` (ADR-0002); a model call through a gateway stub that validates
-   a response against a schema and performs one repair attempt (ADR-0004); and an OpenAPI document that generates a
-   typed TypeScript client.
-2. Choose FastAPI if both engineers complete the slice and the eval owner is one of them. Choose NestJS if either
-   engineer cannot complete the slice, or only one can ship Python. If both complete it but neither can own the eval
-   pipeline in Python, choose NestJS and build the eval harness in TypeScript.
+Original rule (verbatim):
 
-Under option D the skills check is not run, and the reviewer's fluency decides instead.
+Make the choice in week 1 with a timeboxed skills check. This is a rule, not a guess.
+
+1. **The check:** each backend/AI engineer builds the same thin slice in the candidate framework, timeboxed to three
+   working days. The slice has four parts:
+   - an authenticated, tenant-scoped REST endpoint that writes to Postgres with `SET LOCAL app.tenant_id` (ADR-0003);
+   - a background task that claims a row with `SKIP LOCKED` (ADR-0002);
+   - a model call through a gateway stub that validates a response against a schema and performs one repair attempt
+     (ADR-0004);
+   - an OpenAPI document that generates a typed TypeScript client.
+2. **Rule:**
+   - Choose **FastAPI** if both engineers complete the slice in time, and the eval and AI-pipeline owner is one of them.
+   - Choose **NestJS** if either engineer cannot complete the slice in time, or only one engineer can ship Python. The
+     team has to be able to ship both halves of the system.
+   - If both complete the slice but neither can own the eval pipeline in Python, choose **NestJS** and build the eval
+     harness in TypeScript. Record the cost as a consequence.
+3. **Record the result** in this ADR (set Status to Accepted, add the outcome and the date). The result is binding until
+   a revisit trigger fires.
+
+Until the check, the build pack assumes neither language. Everything below this line is language-neutral except where
+marked.
+
+Original language-specific consequences (verbatim; the other original consequences carry over to Consequences below):
+
+- **If FastAPI:** the Python worker stack uses Celery (ADR-0002). The typed client is generated from the OpenAPI schema
+  (ADR-0017). Import-linter enforces module boundaries.
+- **If NestJS:** the worker uses BullMQ on Redis (or the Postgres state machine with a Postgres-backed queue). The
+  Temporal TypeScript SDK is the trigger-based upgrade path. Module rules are enforced with lint, not import-linter.
 
 ## Consequences
 
 - The API is a NestJS application with one module per domain (ADR-0017). Module boundaries are enforced by lint rules
   (for example `eslint-plugin-boundaries` or `dependency-cruiser`), wired in CI by `bp-devops`. Import-linter is not used.
 - Workers are BullMQ consumers on Redis. Redis holds queue hints only. If Redis loses a job, the scheduler re-derives due
-  work from Postgres state, so no business state lives in Redis (ADR-0002).
-- The model gateway validates structured output with zod (ADR-0004). Schemas also export to JSON Schema for provider
-  structured-output options.
+  work from Postgres state, so no business state lives in Redis (ADR-0002). How a job is identified and claimed (job ID
+  = state-machine row ID, conditional claim in Postgres) is **Proposed — awaiting product-owner confirmation** in
+  ADR-0002. Delivery is at-least-once; a duplicate post is prevented by the publish job key and reconcile-before-retry
+  (ADR-0006), not by BullMQ.
+- **Proposed (P-009, awaiting product-owner confirmation):** the model gateway validates structured output with zod
+  (ADR-0004), with JSON Schema export for provider structured-output options. D-013 does not name a validation library.
 - The eval harness is written in TypeScript. The cost is fewer off-the-shelf evaluation libraries, to be recorded
   against AI-011 if it slows the week-4 baseline.
 - The typed client is generated from `contracts/openapi.yaml` with `openapi-typescript`, and drift fails CI (C-03).
@@ -109,15 +139,15 @@ Under option D the skills check is not run, and the reviewer's fluency decides i
 - A workload needs a library that is materially better in Python and cannot be reached from TypeScript without a
   second service. That would be a new ADR, not a rewrite.
 - The eval or data work moves to a team whose main language is Python.
-- The SWC test transform fails repeatedly (see Test runner).
+- The SWC test transform fails repeatedly (see Test runner, if P-009 is confirmed).
 - A BlueMount-wide platform decision changes the Node baseline.
 
 ## Links
 
-- [Decision log D-013, D-009 (superseded), Q-007 (closed)](../../DECISIONS.md)
+- [Decision log D-013, P-009 (proposed refinements), D-009 (superseded), Q-007 (closed)](../../DECISIONS.md)
 - [Delivery plan §8 (backend language under option D)](../../04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md)
 - [Reconciliation record for B-12](../RECONCILIATION-B12.md)
 - [Discovery report §8, §13 (Gap Q-007)](../../02-report/DISCOVERY-REPORT.md)
-- [Cross-functional review X-14](../../02-report/CROSS-FUNCTIONAL-REVIEW.md)
+- [Cross-functional review X-14 (backend never sized; cited in the superseded section)](../../02-report/CROSS-FUNCTIONAL-REVIEW.md)
 - [Architecture §3 (backend stack, historical)](../../01-discovery/product/architecture.md)
 - [Connector adapter design §1 (historical)](../../01-discovery/integrations/connector-adapter-design.md)
