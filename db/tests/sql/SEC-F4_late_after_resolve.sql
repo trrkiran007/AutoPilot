@@ -48,4 +48,19 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM outbox_events WHERE event_type = 
 SELECT bp_test.assert_true(payload ->> 'publish_job_id' = bp_test.u('JA_UNKNOWN')::text AND payload ? 'platform_post_id' AND payload ->> 'source' = 'automated',
                            'SEC-F4 outbox payload carries ids and source')
   FROM outbox_events WHERE event_type = 'platform_post.recorded' AND payload ->> 'publish_job_id' = bp_test.u('JA_UNKNOWN')::text;
+-- AC-62, second guard path: record_late_published (a genuinely new post) writes exactly one platform_post.recorded outbox row,
+-- for the right tenant, workspace and post. (Review round 2: the first version only covered the resolve path.)
+\c - bp_test_worker
+SELECT bp_test.as_tenant('tA');
+SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('JA_LATE_QUEUED', 1), 'ref-late-ob', 'https://www.instagram.com/p/SYNTHETICOB/')),
+                         'published', 'SEC-F4 late Published on a queued job records a new post');
+\c - postgres
+SELECT bp_test.assert_eq((SELECT count(*) FROM outbox_events WHERE event_type = 'platform_post.recorded'
+                           AND aggregate_id = (SELECT id FROM platform_posts WHERE publish_job_id = bp_test.u('JA_LATE_QUEUED'))), 1::bigint,
+                         'SEC-F4 exactly one platform_post.recorded row for the late-recorded post');
+SELECT bp_test.assert_true(o.tenant_id = bp_test.u('tA') AND o.workspace_id = bp_test.u('wsA1') AND o.aggregate_type = 'platform_post'
+                           AND o.payload ->> 'publish_job_id' = bp_test.u('JA_LATE_QUEUED')::text
+                           AND o.payload ->> 'platform_post_id' = o.aggregate_id::text AND o.payload ->> 'source' = 'automated',
+                           'SEC-F4 the late outbox row has the right tenant, workspace, post and job')
+  FROM outbox_events o WHERE o.event_type = 'platform_post.recorded' AND o.payload ->> 'publish_job_id' = bp_test.u('JA_LATE_QUEUED')::text;
 SELECT bp_test.pass('SEC-F4');
