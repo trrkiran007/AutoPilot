@@ -1,0 +1,126 @@
+# BP-SCHEMA-B15 test suite
+
+Independent tests for `docs/03-build-pack/SCHEMA-B15-SPEC.md` (spec commits 9c53025 and a12a34a). They were
+written from the spec and `contracts/schema.sql` only, without reading `db/migrations/`. 46 SQL files and
+19 shell files cover AC-1 to AC-58 (the files use two-digit numbers: AC-01 ... AC-58).
+
+## Run
+
+```
+db/tests/run.sh [all|sql|sh|drift] [AC-pattern]     # exit 0 pass, 1 test failure, 2 harness failure
+db/tests/run.sh sql AC-31          # one AC (AC-5 means AC-05_)
+db/tests/run.sh drift              # AC-58 only
+```
+
+Needs Docker and the image `pgvector/pgvector:pg16`. The script starts one container (`bp-b15-<pid>`), builds the
+templates of spec §4.3 (`bp_baseline`, `bp_preup`, `bp_template`), runs every test in its own database copied from
+the template named in its `-- template:` header, prints TAP, and removes the container on exit.
+
+| Variable | Meaning |
+|---|---|
+| `BP_PG_IMAGE` | image (default `pgvector/pgvector:pg16`) |
+| `BP_MIGRATIONS_DIR` | host directory with `0001_baseline.sql` and the `0002_schema_b15.*.sql` files (default `db/migrations`) |
+| `BP_KEEP=1` | keep the container after the run |
+| `BP_TEST_TIMEOUT` | seconds per test (default 240) |
+
+A test passes when it exits 0 **and** prints `BP_TEST_PASS AC-NN` for every AC in its `covers:` header.
+`lib/common.sh` is an extra file (not in the §4.1 layout) holding the shell helpers.
+
+## AC to file
+
+| AC | Files (in `sql/` or `sh/`) |
+|---|---|
+| AC-01 | `AC-01_claim_due_publish_job.sql` |
+| AC-02 | `AC-02_retry_states_claimable.sql` |
+| AC-03 | `AC-03_zero_rows_indistinguishable.sql`, `AC-03_zero_rows_no_messages.sh` |
+| AC-04 | `AC-04_other_tenant_claim_context.sql` |
+| AC-05 | `AC-05_claim_race.sh` |
+| AC-06 | `AC-06_twenty_way_race.sh` |
+| AC-07 | `AC-07_expired_lease_takeover.sql` |
+| AC-08 | `AC-08_argument_validation.sql` |
+| AC-09 | `AC-09_only_worker_claims.sql` |
+| AC-10 | `AC-10_reconcile_claim_state_set.sql` |
+| AC-11 | `AC-11_claim_generic_job.sql` |
+| AC-12 | `AC-12_jobs_direct_claim_refused.sql` |
+| AC-13 | `AC-13_jobs_conditional_completion.sql` |
+| AC-14 | `AC-14_sweep_expired_job_leases.sql` |
+| AC-15 | `AC-15_scheduler_listing.sql`, `AC-15_scheduler_no_locks.sh` |
+| AC-16 | `AC-16_batch_lease_respects_schedule.sql` |
+| AC-17 | `AC-17_rls_after_claim.sql` |
+| AC-18 | `AC-18_definer_functions_pinned.sql` |
+| AC-19 | `AC-19_temp_table_cannot_shadow.sql` |
+| AC-20 | `AC-20_temp_revoked.sql` |
+| AC-21 | `AC-21_lookup_grants_narrow.sql` |
+| AC-22 | `AC-22_privilege_matrix.sql` |
+| AC-23 | `AC-23_reconciliation_events_insert_only.sql` |
+| AC-24 | `AC-24_audit_append_only.sql` |
+| AC-25 | `AC-25_audit_forgery.sql` |
+| AC-26 | `AC-26_approval_events_forgery.sql` |
+| AC-27 | `AC-27_approval_requests_binding.sql` |
+| AC-28 | `AC-28_attempts_are_history.sql` |
+| AC-29 | `AC-29_call_deadline.sql`, `AC-29_deadline_backfill.sh` |
+| AC-30 | `AC-30_automated_posts_worker_only.sql` |
+| AC-31 | `AC-31_forbidden_edges.sql` |
+| AC-32 | `AC-32_allowed_edge_wrong_caller.sql` |
+| AC-33 | `AC-33_tenant_mismatch_never_leaves.sql` |
+| AC-34 | `AC-34_operator_release.sh` |
+| AC-35 | `AC-35_entering_quarantine.sql` |
+| AC-36 | `AC-36_blocked_change_alert.sh` |
+| AC-37 | `AC-37_cancel_unknown.sql`, `AC-37_cancel_unknown_paths.sh` |
+| AC-38 | `AC-38_publishing_cannot_be_forged.sql` |
+| AC-39 | `AC-39_send_edge_guarded.sql` |
+| AC-40 | `AC-40_marker_inactive.sql` |
+| AC-41 | `AC-41_not_published_authorises_one_send.sql` |
+| AC-42 | `AC-42_lease_expiry_during_resend.sh`, `AC-42_one_authorisation.sh` |
+| AC-43 | `AC-43_resolution_guards.sql`, `AC-43_resolver_roles.sh` |
+| AC-44 | `AC-44_published_resolution.sql` |
+| AC-45 | `AC-45_not_claimed_before_slot.sql` |
+| AC-46 | `AC-46_reconcile_judge_time.sql` |
+| AC-47 | `AC-47_jobs_lease_pairs.sql` |
+| AC-48 | `AC-48_tenant_mismatch_reason.sql` |
+| AC-49 | `AC-49_video_capability_key.sql` |
+| AC-50 | `AC-50_late_published_alerts.sh`, `AC-50_late_published_recorded.sql` |
+| AC-51 | `AC-51_up_on_populated.sh` |
+| AC-52 | `AC-52_up_down_up.sh` |
+| AC-53 | `AC-53_down_refuses_data_loss.sh` |
+| AC-54 | `AC-54_down_map_mode.sh` |
+| AC-55 | `AC-55_second_up_fails.sh` |
+| AC-56 | `AC-56_lock_timeout.sh` |
+| AC-57 | `AC-57_role_attributes.sql` |
+| AC-58 | `AC-58_schema_drift.sh` |
+
+## Concurrency tests (2+ psql sessions, forced overlap)
+
+- AC-05 claim race (`sh/AC-05_claim_race.sh`): holder keeps its claim open 3 s, the loser must return zero rows in under 500 ms.
+- AC-06 twenty-way barrier race on `claim_publish_job`, `claim_reconcile_job`, `claim_job` (one winner, 19 zero rows).
+- AC-42(c) two simultaneous `resolve_unknown_publish_job` (one `BP409`, one authorisation row); AC-42(b) two workers claim and also try a direct E01.
+- AC-37 resolve against cancel on the same job (exactly one wins, the other `BP409`).
+- AC-42 lease expiry during an authorised re-send (`sh/AC-42_lease_expiry_during_resend.sh`).
+- AC-15 the listing takes no row locks (`FOR UPDATE NOWAIT` succeeds while a worker transaction is open).
+
+## Spec ambiguities and untestable points (recorded, not asked)
+
+- **A1 column grants versus triggers.** AC-27, AC-28 and AC-30 say app or worker "raises BP004", but §2.9 gives
+  those roles no `UPDATE` on the columns, so PostgreSQL raises `42501` before the trigger runs. Tests accept
+  `42501` or `BP004` for those roles and require strict `BP004` from the table owner.
+- **A2 quarantined and BP005.** Every `quarantined` job carries `tenant_mismatch`, so the §0 order (BP005 before BP001)
+  makes a forbidden edge out of `quarantined` raise `BP005`, not the `BP001` AC-31 text implies. AC-31 follows §0.
+- **A3 AC-47 wording.** "lease_owner without lease_until on a running row" is ambiguous; three forms are tried (owner only on a queued row, leased running row losing `lease_until`, `lease_until` without owner), all `23514`.
+- **A4 AC-03 "stderr empty with debug5".** Not literally possible (the server prints transaction messages at debug5). Tests assert empty stderr at notice level and identical normalised debug5 streams across every zero-row case.
+- **AC-39(b)** `attempt_count + 2` is `BP003` per the AC, though §2.5.2 says "any other change" is `BP004`. The test follows the AC.
+- Whether a `publish_jobs` state change must bump `version` is not stated; tests always bump it.
+- Fixtures with times "now()+2 s" (AC-45) or "30 s ahead" (AC-46) cannot be fixed in a template; those tests restamp the rows.
+- **AC-52** a raw `datacl` comparison fails even for a perfect down; spec a12a34a fixes this with `coalesce(datacl, acldefault(...))`, which the suite uses.
+- **AC-54** "row counts equal" conflicts with the audit rows down adds; `audit_events` is compared as before + N. Version and `updated_at` of mapped jobs are unspecified, so mapped jobs are compared without `state`, `version`, `updated_at`.
+- **AC-58 / harness** the harness grants `CREATE` on `public` to `brandpilot_lookup` while loading the baseline and revokes it after; a leftover grant would trip `security_self_check`.
+- Spec §4.2 asks for a 2 s barrier; the suite waits until all N sessions are blocked on the advisory lock instead.
+- AC-25 assumes the audit hash-chain formula is unchanged from `chain_append_only_row`. F-1 (can a writer choose `audit_events.seq`) is probed and reported as a NOTICE, never failed.
+- AC-49 detects the recommended or drop-`video` variant from `bp_capability_keys_known('{"publish.video": {}}')`.
+- Spec change a12a34a (E01 needs the authorisation at or after `J`): fixture authorisations are stamped 10 min after the deadline, and AC-39(i) checks one written between deadline and `J` does not authorise.
+
+## Expected to fail before the migration exists
+
+Run against the bare baseline almost everything fails, because it calls new objects: every `claim_*`,
+`resolve_/cancel_/record_/operator_` function, `security_self_check`, `bp_capability_keys_known`, the new triggers,
+grants and columns (AC-01 to AC-23, AC-25 to AC-47, AC-49 to AC-56, AC-58 and the shell tests). Tests that touch only
+baseline behaviour can pass: AC-24 (audit append-only) and AC-57 (the roles are created by `lib/00_cluster_roles.sql`).

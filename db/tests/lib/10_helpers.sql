@@ -1,0 +1,391 @@
+-- =============================================================================
+-- lib/10_helpers.sql  (SPEC §4.4 "Assertion helpers", §4.6 "race table")
+-- Run as superuser on the BASELINE database (before up), so every database
+-- cloned from it (baseline, pre-up and test templates) has the helpers.
+-- Schema bp_test is never part of a `dump()` (SPEC §4.7 dumps schema public only).
+--
+-- Everything here is SECURITY INVOKER: it acts as the role of the test session,
+-- so privileges, RLS and the guard triggers apply to it exactly as to a caller.
+-- Nothing here references an object that only exists after the migration.
+-- =============================================================================
+\set ON_ERROR_STOP 1
+
+CREATE SCHEMA bp_test;
+GRANT USAGE ON SCHEMA bp_test TO PUBLIC;
+
+-- -----------------------------------------------------------------------------
+-- Deterministic fixture IDs. The SAME functions are used by lib/15, lib/20 and
+-- by every test, so no ID is ever typed twice.
+--   u('JA_DUE')        uuid of a fixture row (tenants, users, jobs, posts ...)
+--   jid('GA_QUEUED')   id of a generic `jobs` row ('job_' + 20 hex chars)
+--   pa('JA_UNKNOWN',1) id of attempt no. 1 of that publish job
+--                      (SPEC name PA_A_UNKNOWN_1 == pa('JA_UNKNOWN', 1),
+--                       PA_A_PUBLISHED_1 == pa('JA_PUBLISHED', 1))
+--   nonce('n1')        a valid claim owner nonce (38 chars of [A-Za-z0-9_-])
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.u(p_name text) RETURNS uuid
+LANGUAGE sql IMMUTABLE AS $$ SELECT md5('bp-b15:' || p_name)::uuid $$;
+CREATE FUNCTION bp_test.jid(p_name text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT 'job_' || substr(md5('bp-b15:job:' || p_name), 1, 20) $$;
+CREATE FUNCTION bp_test.pa(p_job text, p_no integer) RETURNS uuid
+LANGUAGE sql IMMUTABLE AS $$ SELECT md5('bp-b15:pa:' || p_job || ':' || p_no)::uuid $$;
+CREATE FUNCTION bp_test.nonce(p_label text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT 'nonce_' || md5('bp-b15:nonce:' || p_label) $$;
+
+-- -----------------------------------------------------------------------------
+-- Assertions. A failure raises P0001 with a message that starts with 'FAIL '.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.assert_true(p_cond boolean, p_label text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_cond IS NOT TRUE THEN
+    RAISE EXCEPTION 'FAIL %', p_label;
+  END IF;
+END $$;
+
+CREATE FUNCTION bp_test.assert_eq(p_actual anyelement, p_expected anyelement, p_label text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_actual IS DISTINCT FROM p_expected THEN
+    RAISE EXCEPTION 'FAIL %: expected <%> but got <%>', p_label, p_expected, p_actual;
+  END IF;
+END $$;
+
+-- Runs p_sql; passes only if it raises exactly p_sqlstate (and, optionally, a
+-- message that starts with p_msg_prefix). The statement runs in a sub-transaction,
+-- so a failed statement leaves no trace and the caller's transaction goes on.
+CREATE FUNCTION bp_test.expect_error(p_sql text, p_sqlstate text, p_label text, p_msg_prefix text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  v_state text;
+  v_msg   text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    IF v_state <> p_sqlstate THEN
+      RAISE EXCEPTION 'FAIL %: expected SQLSTATE % but got % (%)', p_label, p_sqlstate, v_state, v_msg;
+    END IF;
+    IF p_msg_prefix IS NOT NULL AND left(v_msg, length(p_msg_prefix)) <> p_msg_prefix THEN
+      RAISE EXCEPTION 'FAIL %: message should start with <%> but is <%>', p_label, p_msg_prefix, v_msg;
+    END IF;
+    RETURN;
+  END;
+  RAISE EXCEPTION 'FAIL %: expected SQLSTATE % but no error was raised', p_label, p_sqlstate;
+END $$;
+
+-- As expect_error, but any one of several SQLSTATEs is accepted. Used ONLY where the
+-- spec is internally inconsistent about which check fires first (see README, "A1").
+CREATE FUNCTION bp_test.expect_error_any(p_sql text, p_sqlstates text[], p_label text)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  v_state text;
+  v_msg   text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    IF NOT (v_state = ANY (p_sqlstates)) THEN
+      RAISE EXCEPTION 'FAIL %: expected one of % but got % (%)', p_label, p_sqlstates, v_state, v_msg;
+    END IF;
+    RETURN;
+  END;
+  RAISE EXCEPTION 'FAIL %: expected one of % but no error was raised', p_label, p_sqlstates;
+END $$;
+
+-- 'SQLSTATE|message' of the error p_sql raises, or NULL if it raises none.
+CREATE FUNCTION bp_test.error_text(p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_state text;
+  v_msg   text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    RETURN v_state || '|' || v_msg;
+  END;
+  RETURN NULL;
+END $$;
+
+-- Rows touched by a DML statement, or returned by a SELECT.
+CREATE FUNCTION bp_test.rows_affected(p_sql text) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+  EXECUTE p_sql;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+
+-- count(*) of any SELECT.
+CREATE FUNCTION bp_test.count_of(p_select text) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+  EXECUTE 'SELECT count(*) FROM (' || p_select || ') q' INTO n;
+  RETURN n;
+END $$;
+
+CREATE FUNCTION bp_test.pass(p_ac text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE NOTICE 'BP_TEST_PASS %', p_ac;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- Tenant context. SESSION-level (not SET LOCAL) so a test can issue several
+-- statements; a new `\c` always starts with no context.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.as_tenant(p_name text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('app.tenant_id', bp_test.u(p_name)::text, false);
+END $$;
+
+CREATE FUNCTION bp_test.no_tenant() RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('app.tenant_id', '', false);
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- "Unchanged" (SPEC §3): the full to_jsonb of the row, read as superuser.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.row_snapshot(p_table regclass, p_id text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE j jsonb;
+BEGIN
+  EXECUTE format('SELECT to_jsonb(t) FROM %s t WHERE t.id::text = $1', p_table) INTO j USING p_id;
+  RETURN j;
+END $$;
+
+CREATE TABLE bp_test.snap (
+  label text NOT NULL,
+  tbl   text NOT NULL,
+  id    text NOT NULL,
+  j     jsonb,
+  PRIMARY KEY (label, tbl, id)
+);
+
+CREATE FUNCTION bp_test.snap_take(p_label text, p_table regclass, p_ids text[]) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE v_id text;
+BEGIN
+  FOREACH v_id IN ARRAY p_ids LOOP
+    INSERT INTO bp_test.snap (label, tbl, id, j)
+    VALUES (p_label, p_table::text, v_id, bp_test.row_snapshot(p_table, v_id))
+    ON CONFLICT (label, tbl, id) DO UPDATE SET j = EXCLUDED.j;
+  END LOOP;
+END $$;
+
+-- Fails if any row snapshotted under p_label differs now (or has gone, or appeared).
+CREATE FUNCTION bp_test.assert_unchanged(p_label text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE r record; v_now jsonb; v_bad text := '';
+BEGIN
+  FOR r IN SELECT * FROM bp_test.snap WHERE label = p_label LOOP
+    v_now := bp_test.row_snapshot(r.tbl::regclass, r.id);
+    IF v_now IS DISTINCT FROM r.j THEN
+      v_bad := v_bad || ' ' || r.tbl || ':' || r.id;
+    END IF;
+  END LOOP;
+  IF v_bad <> '' THEN
+    RAISE EXCEPTION 'FAIL %: rows changed:%', p_label, v_bad;
+  END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- The edge table of SPEC §2.6 as (from, to) pairs. Used by AC-31 to compute the
+-- set of forbidden pairs. 44 distinct pairs; AC-31 asserts that count.
+-- -----------------------------------------------------------------------------
+CREATE TABLE bp_test.edges (
+  edge       text NOT NULL,
+  from_state text NOT NULL,
+  to_state   text NOT NULL,
+  PRIMARY KEY (from_state, to_state)
+);
+INSERT INTO bp_test.edges (edge, from_state, to_state) VALUES
+  ('E01', 'queued', 'sending'),
+  ('E02', 'queued', 'reconciling'),
+  ('E03', 'queued', 'quarantined'), ('E03', 'reconciling', 'quarantined'),
+  ('E04', 'queued', 'paused'), ('E04', 'queued', 'held'), ('E04', 'queued', 'rate_limited'),
+  ('E04', 'queued', 'needs_reauth'), ('E04', 'queued', 'assisted_pending'),
+  ('E05', 'paused', 'queued'), ('E05', 'held', 'queued'), ('E05', 'needs_reauth', 'queued'),
+  ('E06', 'rate_limited', 'queued'), ('E06', 'failed_retryable', 'queued'),
+  ('E07', 'held', 'assisted_pending'),
+  ('E08', 'queued', 'cancelled'), ('E08', 'paused', 'cancelled'), ('E08', 'held', 'cancelled'),
+  ('E08', 'rate_limited', 'cancelled'), ('E08', 'needs_reauth', 'cancelled'),
+  ('E09', 'sending', 'published'),
+  ('E10', 'sending', 'failed_retryable'), ('E10', 'sending', 'rate_limited'),
+  ('E10', 'sending', 'failed_terminal'), ('E10', 'sending', 'needs_reauth'),
+  ('E10', 'sending', 'assisted_pending'),
+  ('E11', 'sending', 'reconciling'),
+  ('E12', 'reconciling', 'published'),
+  ('E13', 'reconciling', 'unknown_needs_review'),
+  ('E14', 'failed_retryable', 'failed_terminal'),
+  ('E15', 'unknown_needs_review', 'published'),
+  ('E16', 'unknown_needs_review', 'queued'),
+  ('E17', 'unknown_needs_review', 'cancelled'),
+  ('E18', 'failed_terminal', 'published'),
+  ('E19', 'quarantined', 'queued'), ('E19', 'quarantined', 'cancelled'),
+  ('E20', 'assisted_pending', 'published'),
+  ('E21', 'assisted_pending', 'cancelled'),
+  ('E22', 'queued', 'published'), ('E22', 'paused', 'published'), ('E22', 'held', 'published'),
+  ('E22', 'rate_limited', 'published'), ('E22', 'needs_reauth', 'published'),
+  ('E22', 'failed_retryable', 'published');
+GRANT SELECT ON bp_test.edges TO PUBLIC;
+
+-- -----------------------------------------------------------------------------
+-- Valid E01 pieces (SPEC §2.6 E01 and §2.5.4). Both run as the caller (invoker).
+--   e01(job)            moves a leased `queued` job to `sending`, attempt_count + 1.
+--   attempt_insert(...) writes the intent row for that attempt in the same transaction.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.e01(p_job uuid, p_lease_secs integer DEFAULT 130) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+  UPDATE publish_jobs
+     SET state = 'sending',
+         attempt_count = attempt_count + 1,
+         version = version + 1,
+         lease_until = now() + make_interval(secs => p_lease_secs)
+   WHERE id = p_job AND state = 'queued';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+
+-- p_started NULL = leave to the default (the database must set it to now() anyway).
+CREATE FUNCTION bp_test.attempt_insert(p_job uuid, p_deadline_secs integer DEFAULT 120,
+                                       p_started timestamptz DEFAULT NULL) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+  INSERT INTO publish_attempts (tenant_id, publish_job_id, attempt_no, status, started_at, call_deadline_at)
+  SELECT j.tenant_id, j.id, j.attempt_count, 'sending', COALESCE(p_started, now()),
+         now() + make_interval(secs => p_deadline_secs)
+    FROM publish_jobs j
+   WHERE j.id = p_job;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- Concurrency (SPEC §4.6). No RLS; PUBLIC may INSERT and SELECT.
+-- -----------------------------------------------------------------------------
+CREATE TABLE bp_test.race_results (
+  test_id       text NOT NULL,
+  session       text NOT NULL,
+  rows_returned integer,
+  sqlstate      text,
+  owner_nonce   text,
+  t_start       timestamptz,
+  t_end         timestamptz
+);
+GRANT INSERT, SELECT ON bp_test.race_results TO PUBLIC;
+
+-- Runs one statement, counts the rows it returned / touched, catches its error,
+-- and records (rows, sqlstate, start, end) in race_results. Returns the row count
+-- (-1 on error). Call it as the FIRST statement of a fresh transaction when the
+-- statement is a claim (SPEC §0 "Time").
+CREATE FUNCTION bp_test.race_run(p_test text, p_session text, p_query text, p_owner text DEFAULT NULL)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  v_n  integer := -1;
+  v_st text := '00000';
+  v_rc bigint;
+  t0   timestamptz := clock_timestamp();
+BEGIN
+  BEGIN
+    EXECUTE p_query;
+    GET DIAGNOSTICS v_rc = ROW_COUNT;
+    v_n := v_rc;
+  EXCEPTION WHEN OTHERS THEN
+    v_st := SQLSTATE;
+    v_n := -1;
+  END;
+  INSERT INTO bp_test.race_results (test_id, session, rows_returned, sqlstate, owner_nonce, t_start, t_end)
+  VALUES (p_test, p_session, v_n, v_st, p_owner, t0, clock_timestamp());
+  RETURN v_n;
+END $$;
+GRANT EXECUTE ON FUNCTION bp_test.race_run(text, text, text, text) TO PUBLIC;
+
+-- -----------------------------------------------------------------------------
+-- Whole-database row comparison, for the migration tests (run as superuser).
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.row_counts() RETURNS TABLE (tbl text, n bigint)
+LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT c.relname FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+            ORDER BY c.relname
+  LOOP
+    tbl := r.relname;
+    EXECUTE format('SELECT count(*) FROM public.%I', r.relname) INTO n;
+    RETURN NEXT;
+  END LOOP;
+END $$;
+
+-- Per-table (count, md5 of every row's to_jsonb). p_skip_cols = {"table": ["col", ...]}
+-- removes columns that the down migration drops; p_skip_tables leaves tables out.
+CREATE FUNCTION bp_test.table_digests(p_skip_cols jsonb DEFAULT '{}'::jsonb, p_skip_tables text[] DEFAULT '{}')
+RETURNS TABLE (tbl text, n bigint, digest text)
+LANGUAGE plpgsql AS $$
+DECLARE
+  r      record;
+  v_cols text[];
+BEGIN
+  FOR r IN SELECT c.relname FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+            ORDER BY c.relname
+  LOOP
+    CONTINUE WHEN r.relname = ANY (p_skip_tables);
+    v_cols := ARRAY(SELECT jsonb_array_elements_text(p_skip_cols -> r.relname));
+    tbl := r.relname;
+    EXECUTE format(
+      'SELECT count(*), md5(COALESCE(string_agg(j::text, '','' ORDER BY j::text), '''')) '
+      'FROM (SELECT to_jsonb(t) - %L::text[] AS j FROM public.%I t) q', v_cols, r.relname)
+      INTO n, digest;
+    RETURN NEXT;
+  END LOOP;
+END $$;
+
+-- -----------------------------------------------------------------------------
+-- Fixtures are loaded with session_replication_role = replica, so foreign keys are
+-- NOT checked while loading. This re-checks every foreign key (single and composite,
+-- MATCH SIMPLE semantics: a null column skips the check) and fails if one is broken.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION bp_test.check_fixture_fks() RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  r     record;
+  v_bad bigint;
+  v_sql text;
+BEGIN
+  FOR r IN
+    SELECT c.conname, c.conrelid::regclass AS child, c.confrelid::regclass AS parent, c.conkey, c.confkey
+      FROM pg_constraint c
+     WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+  LOOP
+    SELECT format(
+      'SELECT count(*) FROM %s c WHERE %s AND NOT EXISTS (SELECT 1 FROM %s p WHERE %s)',
+      r.child,
+      (SELECT string_agg(format('c.%I IS NOT NULL', a.attname), ' AND ')
+         FROM unnest(r.conkey) k JOIN pg_attribute a ON a.attrelid = r.child AND a.attnum = k),
+      r.parent,
+      (SELECT string_agg(format('p.%I = c.%I', pa.attname, ca.attname), ' AND ' ORDER BY o.ord)
+         FROM unnest(r.conkey) WITH ORDINALITY AS o(ck, ord)
+         JOIN unnest(r.confkey) WITH ORDINALITY AS f(fk, ord2) ON f.ord2 = o.ord
+         JOIN pg_attribute ca ON ca.attrelid = r.child  AND ca.attnum = o.ck
+         JOIN pg_attribute pa ON pa.attrelid = r.parent AND pa.attnum = f.fk))
+      INTO v_sql;
+    EXECUTE v_sql INTO v_bad;
+    IF v_bad > 0 THEN
+      RAISE EXCEPTION 'fixtures: % row(s) break foreign key % on %', v_bad, r.conname, r.child;
+    END IF;
+  END LOOP;
+END $$;
