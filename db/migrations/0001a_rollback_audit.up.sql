@@ -61,7 +61,10 @@ CREATE TABLE bp_audit.schema_rollback_events (
   publish_attempt_count       bigint NOT NULL CHECK (publish_attempt_count >= 0),
   quarantined_jobs            bigint NOT NULL CHECK (quarantined_jobs >= 0),
   tenant_mismatch_escalations bigint NOT NULL CHECK (tenant_mismatch_escalations >= 0),
-  CONSTRAINT schema_rollback_events_ack_ck CHECK (acknowledged = (ack_value IS NOT NULL))
+  -- OIDs of the 0002 objects present when the writer ran; all must be gone at commit (spec section 2.14.6, N1).
+  b15_objects                 jsonb NOT NULL,
+  CONSTRAINT schema_rollback_events_ack_ck CHECK (acknowledged = (ack_value IS NOT NULL)),
+  CONSTRAINT schema_rollback_events_xact_uq UNIQUE (xact_id)
 );
 REVOKE ALL ON bp_audit.schema_rollback_events FROM PUBLIC;
 
@@ -79,16 +82,21 @@ CREATE TRIGGER schema_rollback_events_immutable BEFORE UPDATE OR DELETE ON bp_au
 CREATE TRIGGER schema_rollback_events_no_truncate BEFORE TRUNCATE ON bp_audit.schema_rollback_events
   FOR EACH STATEMENT EXECUTE FUNCTION bp_audit.forbid_rollback_audit_change();
 
--- A record commits only together with a completed 0002 down (spec section 2.14.2, F4).
+-- A record commits only if every 0002 object it recorded was removed in its transaction (spec sections 2.14.2 and
+-- 2.14.6, N1). Objects are compared by OID, so a rename does not count as a removal.
 CREATE FUNCTION bp_audit.require_completed_down() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, bp_audit, pg_temp
 AS $$
+DECLARE
+  o jsonb := NEW.b15_objects;
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_attribute
-              WHERE attrelid = to_regclass('public.publish_attempts') AND attname = 'call_deadline_at'
-                AND NOT attisdropped)
-     OR to_regprocedure('public.security_self_check()') IS NOT NULL THEN
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(o -> 'triggers') x JOIN pg_trigger t ON t.oid = x::oid)
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o -> 'functions') x JOIN pg_proc p ON p.oid = x::oid)
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o -> 'relations') x JOIN pg_class c ON c.oid = x::oid)
+     OR EXISTS (SELECT 1 FROM pg_attribute a
+                 WHERE a.attrelid = (o -> 'column' ->> 0)::oid AND a.attnum = (o -> 'column' ->> 1)::smallint
+                   AND NOT a.attisdropped) THEN
     RAISE EXCEPTION 'down_refused: a rollback record needs a completed 0002 down in the same transaction'
       USING ERRCODE = 'BP900';
   END IF;
@@ -99,7 +107,7 @@ CREATE CONSTRAINT TRIGGER schema_rollback_events_only_with_down AFTER INSERT ON 
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bp_audit.require_completed_down();
 
 -- The only writer. Called by 0002_schema_b15.down.sql after its pre-flight and before it removes any protection,
--- so the row exists if and only if the down commits. It reads the acknowledgement itself.
+-- so a committed down leaves exactly one row (spec section 2.14.6 N1 for the residual). It reads the acknowledgement itself.
 CREATE FUNCTION bp_audit.record_schema_rollback(p_mode text, p_counts jsonb) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, bp_audit, pg_temp
@@ -110,6 +118,12 @@ DECLARE
   v_ok     boolean;
   v_id     bigint;
   k        text;
+  v_trg    jsonb;
+  v_n      bigint;
+  v_fns    oid[];
+  v_rel    oid;
+  v_colrel oid;
+  v_colnum smallint;
 BEGIN
   IF NOT pg_has_role(session_user, 'brandpilot_migrator', 'MEMBER')
      OR pg_has_role(session_user, 'brandpilot_app', 'MEMBER')
@@ -145,10 +159,36 @@ BEGIN
     v_source := 'session';
   END IF;
 
+  -- 0002 must be applied now: record its objects by OID; the deferred trigger requires them gone at commit
+  -- (spec section 2.14.6, N1).
+  SELECT coalesce(jsonb_agg(t.oid::bigint ORDER BY t.oid), '[]'::jsonb), count(*)
+    INTO v_trg, v_n
+    FROM pg_trigger t
+    JOIN (VALUES ('publish_jobs', 'publish_jobs_transition_guard'), ('publish_jobs', 'publish_jobs_sending_has_intent'),
+                 ('publish_jobs', 'publish_jobs_tenant_mismatch_watch'), ('publish_attempts', 'publish_attempts_guard'),
+                 ('publish_attempts', 'publish_attempts_set_call_lease'), ('publish_attempts', 'publish_attempts_no_delete'),
+                 ('publish_attempts', 'publish_attempts_no_truncate'),
+                 ('reconciliation_events', 'reconciliation_events_no_mutation'),
+                 ('reconciliation_events', 'reconciliation_events_no_truncate'), ('platform_posts', 'platform_posts_guard'),
+                 ('audit_events', 'audit_events_authz'), ('approval_events', 'approval_events_authz'),
+                 ('approval_events', 'approval_events_no_truncate'), ('approval_requests', 'approval_requests_guard'),
+                 ('jobs', 'jobs_transition_guard')) v(tbl, tg)
+      ON t.tgrelid = to_regclass('public.' || v.tbl) AND t.tgname = v.tg;
+  v_fns := ARRAY[to_regprocedure('public.security_self_check()'), to_regprocedure('public.bp_lease_digest(text)'),
+                 to_regprocedure('public.bp_claim_begin(boolean, integer)'),
+                 to_regprocedure('public.claim_publish_job(uuid, text, integer)'),
+                 to_regprocedure('public.bind_publish_job(uuid, text)')]::oid[];
+  v_rel := to_regclass('public.worker_execution_contexts');
+  SELECT a.attrelid, a.attnum INTO v_colrel, v_colnum FROM pg_attribute a
+   WHERE a.attrelid = to_regclass('public.publish_attempts') AND a.attname = 'call_deadline_at' AND NOT a.attisdropped;
+  IF v_n <> 15 OR array_position(v_fns, NULL) IS NOT NULL OR v_rel IS NULL OR v_colrel IS NULL THEN
+    RAISE EXCEPTION 'down_refused: 0002_schema_b15 is not applied' USING ERRCODE = 'BP900';
+  END IF;
+
   INSERT INTO bp_audit.schema_rollback_events
     (recorded_at, txn_started_at, xact_id, migration, database_name, session_user_name, current_user_name,
      backend_pid, client_addr, application_name, mode, acknowledged, ack_value, ack_source, tenant_count,
-     publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations)
+     publish_attempt_count, quarantined_jobs, tenant_mismatch_escalations, b15_objects)
   VALUES
     (clock_timestamp(), now(), pg_current_xact_id(), '0002_schema_b15', current_database(), session_user,
      -- Inside this definer function current_user is its owner; the caller's role is the session's SET ROLE
@@ -157,7 +197,11 @@ BEGIN
      pg_backend_pid(), inet_client_addr(), left(current_setting('application_name', true), 64), p_mode, v_ok,
      CASE WHEN v_ok THEN v_ack END, CASE WHEN v_ok THEN v_source END,
      (p_counts ->> 'tenants')::bigint, (p_counts ->> 'publish_attempts')::bigint,
-     (p_counts ->> 'quarantined_jobs')::bigint, (p_counts ->> 'tenant_mismatch_escalations')::bigint)
+     (p_counts ->> 'quarantined_jobs')::bigint, (p_counts ->> 'tenant_mismatch_escalations')::bigint,
+     jsonb_build_object('triggers', v_trg,
+                        'functions', (SELECT jsonb_agg(f::bigint ORDER BY f) FROM unnest(v_fns) f),
+                        'relations', jsonb_build_array(v_rel::bigint),
+                        'column', jsonb_build_array(v_colrel::bigint, v_colnum)))
   RETURNING id INTO v_id;
 
   PERFORM pg_notify('bp_security_alert', json_build_object('kind', 'schema_rollback', 'id', v_id,

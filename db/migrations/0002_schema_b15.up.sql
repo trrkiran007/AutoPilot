@@ -146,30 +146,50 @@ CREATE INDEX jobs_running_lease_idx ON jobs (lease_until) WHERE state = 'running
 
 -- 8. Functions, triggers, ownership and grants. Identical to schema.sql sections 9 and 16.
 -- 8a. The baseline lookup functions, with search_path ending in pg_temp (G-B15-6).
+-- D-5 (spec section 2.14.6, N3): bound means confined; refused in a transaction with an execution context.
 CREATE OR REPLACE FUNCTION resolve_user_by_email_hash(p_email_hash bytea)
 RETURNS uuid
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-AS $$ SELECT id FROM users WHERE email_hash = p_email_hash AND status = 'active' $$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_user_by_email_hash is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN (SELECT u.id FROM users u WHERE u.email_hash = p_email_hash AND u.status = 'active');
+END $$;
 
 CREATE OR REPLACE FUNCTION resolve_session(p_token_hash bytea)
 RETURNS TABLE (session_id uuid, tenant_id uuid, user_id uuid, csrf_hash bytea, expires_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_session is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN QUERY
   SELECT s.id, s.tenant_id, s.user_id, s.csrf_hash, s.expires_at
   FROM auth_sessions s
-  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now()
-$$;
+  WHERE s.token_hash = p_token_hash AND s.revoked_at IS NULL AND s.expires_at > now();
+END $$;
 
 -- Memberships across all tenants for the signed-in user (drives /me and the workspace picker).
 CREATE OR REPLACE FUNCTION memberships_for_user(p_user_id uuid)
 RETURNS TABLE (tenant_id uuid, membership_id uuid, workspace_id uuid, workspace_slug text, role text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: memberships_for_user is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN QUERY
   SELECT m.tenant_id, m.id, m.workspace_id, w.slug, m.role
   FROM memberships m
   LEFT JOIN workspaces w ON w.tenant_id = m.tenant_id AND w.id = m.workspace_id
-  WHERE m.user_id = p_user_id AND m.revoked_at IS NULL
-$$;
+  WHERE m.user_id = p_user_id AND m.revoked_at IS NULL;
+END $$;
 
 -- Webhook routing. The payload gives only the platform account id, so the tenant must be found here.
 -- D-5 (spec section 2.14.4, F3): webhook routing runs before any claim, so a bound transaction is refused.
@@ -193,27 +213,40 @@ END $$;
 CREATE OR REPLACE FUNCTION resolve_invitation(p_token_hash bytea)
 RETURNS TABLE (invitation_id uuid, tenant_id uuid, workspace_id uuid, role text, email_hash bytea,
                expires_at timestamptz, accepted_at timestamptz, revoked_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_invitation is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN QUERY
   SELECT i.id, i.tenant_id, i.workspace_id, i.role, i.email_hash, i.expires_at, i.accepted_at, i.revoked_at
   FROM invitations i
-  WHERE i.token_hash = p_token_hash
-$$;
+  WHERE i.token_hash = p_token_hash;
+END $$;
 
 -- External approver link. The token arrives in the URL path; only its hash is looked up.
 CREATE OR REPLACE FUNCTION resolve_external_link(p_token_hash bytea)
 RETURNS TABLE (link_id uuid, tenant_id uuid, approval_request_id uuid, expires_at timestamptz,
                used_at timestamptz, revoked_at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_external_link is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
+  RETURN QUERY
   SELECT l.id, l.tenant_id, l.approval_request_id, l.expires_at, l.used_at, l.revoked_at
   FROM external_approval_links l
-  WHERE l.token_hash = p_token_hash
-$$;
+  WHERE l.token_hash = p_token_hash;
+END $$;
 
 -- Worker dispatch: the scheduler's safety-net sweep. Leases due publish jobs across tenants with SKIP LOCKED,
 -- with the same claimable predicate and effect as claim_publish_job (BP-SCHEMA-B15, spec section 2.4.4).
--- The worker sets app.tenant_id per job before any other read or write. A job held for a tenant mismatch is
+-- The sweep binds nothing; the worker then binds each job it acts on with bind_publish_job (spec section 2.12;
+-- app.tenant_id is ignored for workers). A job held for a tenant mismatch is
 -- skipped, never raised on, so one bad row cannot stop the sweep for every tenant (security review F-1); the
 -- sweep warns BP_SECURITY_ALERT for it instead.
 CREATE OR REPLACE FUNCTION lease_due_publish_jobs(p_limit integer, p_owner text, p_lease_seconds integer)
@@ -680,6 +713,11 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
 #variable_conflict use_column
 BEGIN
+-- D-5 (spec section 2.14.6, N3): bound means confined.
+  IF EXISTS (SELECT 1 FROM worker_execution_contexts c
+              WHERE c.xact_id = pg_current_xact_id_if_assigned() AND c.backend_pid = pg_backend_pid()) THEN
+    RAISE EXCEPTION 'worker_context_violation: operator_locate_publish_job is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
   IF p_job_id IS NULL THEN
     RAISE EXCEPTION 'invalid argument: p_job_id is null' USING ERRCODE = '22023';
   END IF;
@@ -1305,6 +1343,10 @@ DECLARE
   v_post    uuid;
   v_state   text;
 BEGIN
+  -- D-5 (spec section 2.14.6, N3): bound means confined.
+  IF EXISTS (SELECT 1 FROM bp_worker_context()) THEN
+    RAISE EXCEPTION 'worker_context_violation: resolve_unknown_publish_job is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
   IF p_job_id IS NULL OR p_expected_attempt_count IS NULL OR p_actor_user_id IS NULL OR p_outcome IS NULL
      OR p_note IS NULL THEN
     RAISE EXCEPTION 'invalid argument: required argument is null' USING ERRCODE = '22023';
@@ -1410,6 +1452,10 @@ DECLARE
   j       publish_jobs%ROWTYPE;
   v_audit uuid;
 BEGIN
+  -- D-5 (spec section 2.14.6, N3): bound means confined.
+  IF EXISTS (SELECT 1 FROM bp_worker_context()) THEN
+    RAISE EXCEPTION 'worker_context_violation: cancel_unknown_publish_job is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
   IF p_job_id IS NULL OR p_expected_attempt_count IS NULL OR p_actor_user_id IS NULL OR p_reason IS NULL THEN
     RAISE EXCEPTION 'invalid argument: required argument is null' USING ERRCODE = '22023';
   END IF;
@@ -1660,6 +1706,10 @@ DECLARE
   j       publish_jobs%ROWTYPE;
   v_audit uuid;
 BEGIN
+  -- D-5 (spec section 2.14.6, N3): bound means confined.
+  IF EXISTS (SELECT 1 FROM bp_worker_context()) THEN
+    RAISE EXCEPTION 'worker_context_violation: operator_release_quarantined_job is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
   IF p_job_id IS NULL OR p_operator_ref IS NULL OR length(p_operator_ref) NOT BETWEEN 2 AND 128
      OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 3 AND 500 THEN
     RAISE EXCEPTION 'invalid argument: job id, operator ref (2-128) and reason (3-500) are required' USING ERRCODE = '22023';
@@ -1705,6 +1755,10 @@ DECLARE
   j       publish_jobs%ROWTYPE;
   v_audit uuid;
 BEGIN
+  -- D-5 (spec section 2.14.6, N3): bound means confined.
+  IF EXISTS (SELECT 1 FROM bp_worker_context()) THEN
+    RAISE EXCEPTION 'worker_context_violation: operator_cancel_publish_job is not available in a bound transaction' USING ERRCODE = 'BP007';
+  END IF;
   IF p_job_id IS NULL OR p_operator_ref IS NULL OR length(p_operator_ref) NOT BETWEEN 2 AND 128
      OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 3 AND 500 THEN
     RAISE EXCEPTION 'invalid argument: job id, operator ref (2-128) and reason (3-500) are required' USING ERRCODE = '22023';
@@ -1876,50 +1930,79 @@ BEGIN
       RAISE EXCEPTION 'security_self_check_failed: brandpilot_audit_owner can log in or holds a privileged attribute'
         USING ERRCODE = 'BP901';
     END IF;
-    IF NOT EXISTS (
-         SELECT 1 FROM pg_namespace n
-          WHERE n.nspname = 'bp_audit' AND pg_get_userbyid(n.nspowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) x
-                             WHERE x.grantee NOT IN (n.nspowner, 'brandpilot_migrator'::regrole)))
-       OR NOT EXISTS (
-         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'bp_audit' AND c.relname = 'schema_rollback_events'
-            AND pg_get_userbyid(c.relowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
-                             WHERE x.grantee <> c.relowner
-                               AND NOT (x.grantee = 'brandpilot_migrator'::regrole AND x.privilege_type = 'SELECT'))
-            AND (SELECT count(*) FROM pg_trigger t
-                  WHERE t.tgrelid = c.oid AND t.tgenabled = 'O'
-                    AND t.tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate',
-                                     'schema_rollback_events_only_with_down')) = 3)
-       OR NOT EXISTS (
-         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback' AND p.prosecdef
-            AND pg_get_userbyid(p.proowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
-                             WHERE x.grantee NOT IN (p.proowner, 'brandpilot_migrator'::regrole))) THEN
-      RAISE EXCEPTION 'security_self_check_failed: the rollback audit in schema bp_audit is not intact' USING ERRCODE = 'BP901';
+    -- Each failure names the broken property and brandpilot_audit_owner (spec section 2.14.1, AC-89).
+    IF NOT EXISTS (SELECT 1 FROM pg_namespace n
+                    WHERE n.nspname = 'bp_audit' AND pg_get_userbyid(n.nspowner) = 'brandpilot_audit_owner') THEN
+      RAISE EXCEPTION 'security_self_check_failed: schema bp_audit is not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) x
+                WHERE n.nspname = 'bp_audit' AND x.grantee NOT IN (n.nspowner, 'brandpilot_migrator'::regrole)) THEN
+      RAISE EXCEPTION 'security_self_check_failed: schema bp_audit (owner brandpilot_audit_owner) grants privileges to another role' USING ERRCODE = 'BP901';
+    END IF;
+    IF to_regclass('bp_audit.schema_rollback_events') IS NULL
+       OR (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = to_regclass('bp_audit.schema_rollback_events'))
+          <> 'brandpilot_audit_owner' THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.schema_rollback_events is missing or not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
+                WHERE c.oid = to_regclass('bp_audit.schema_rollback_events') AND x.grantee <> c.relowner
+                  AND NOT (x.grantee = 'brandpilot_migrator'::regrole AND x.privilege_type = 'SELECT')) THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.schema_rollback_events (owner brandpilot_audit_owner) grants more than SELECT to the migrator' USING ERRCODE = 'BP901';
+    END IF;
+    FOR r IN SELECT t.tgname FROM unnest(ARRAY['schema_rollback_events_immutable', 'schema_rollback_events_no_truncate',
+                                               'schema_rollback_events_only_with_down']) AS t(tgname)
+              WHERE NOT EXISTS (SELECT 1 FROM pg_trigger g
+                                 WHERE g.tgrelid = to_regclass('bp_audit.schema_rollback_events')
+                                   AND g.tgname = t.tgname AND g.tgenabled = 'O') LOOP
+      RAISE EXCEPTION 'security_self_check_failed: trigger % on bp_audit.schema_rollback_events (owner brandpilot_audit_owner) is missing or not enabled', r.tgname
+        USING ERRCODE = 'BP901';
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback' AND p.prosecdef
+                      AND pg_get_userbyid(p.proowner) = 'brandpilot_audit_owner') THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.record_schema_rollback is missing, not SECURITY DEFINER or not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace,
+                      aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+                WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback'
+                  AND x.grantee NOT IN (p.proowner, 'brandpilot_migrator'::regrole)) THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.record_schema_rollback (owner brandpilot_audit_owner) is executable by another role' USING ERRCODE = 'BP901';
     END IF;
   END IF;
 
-  -- 13. D-5 (spec section 2.14.4, F3): the worker executes no RLS-bypassing definer function except the reviewed
-  --     ones, each of which checks or creates the execution context.
+  -- 13. D-5 (spec section 2.14.6, N4): every SECURITY DEFINER function, whatever its owner, that a bound session can
+  --     reach (brandpilot_worker, and every role a non-superuser worker login can reach) is on the allowlist and
+  --     refers to the execution context.
   FOR r IN
-    SELECT p.oid::regprocedure AS fn
+    WITH bound_roles AS (
+      SELECT 'brandpilot_worker'::name AS rolname
+      UNION
+      SELECT g.rolname
+        FROM pg_roles l
+        JOIN pg_roles g ON pg_has_role(l.oid, g.oid, 'MEMBER')
+       WHERE l.rolcanlogin AND NOT l.rolsuper AND pg_has_role(l.oid, 'brandpilot_worker', 'MEMBER'))
+    SELECT DISTINCT p.oid::regprocedure AS fn
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    JOIN pg_roles o ON o.oid = p.proowner
-    WHERE p.prosecdef AND (o.rolbypassrls OR o.rolsuper)
+    WHERE p.prosecdef
       AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-      AND has_function_privilege('brandpilot_worker', p.oid, 'EXECUTE')
-      AND p.oid::regprocedure::text NOT IN (
+      AND EXISTS (SELECT 1 FROM bound_roles b WHERE has_function_privilege(b.rolname, p.oid, 'EXECUTE'))
+      AND (p.oid::regprocedure::text NOT IN (
             'claim_publish_job(uuid,text,integer)', 'claim_reconcile_job(uuid,text,integer)',
             'claim_job(text,text,integer)', 'bind_publish_job(uuid,text)', 'bind_job(text,text)',
             'lease_due_publish_jobs(integer,text,integer)', 'sweep_expired_job_leases(integer)',
             'due_reconcile_job_ids(integer)', 'resolve_connected_account(text,text)', 'bp_bound_tenant()',
-            'bp_worker_context()')
+            'bp_worker_context()', 'record_reconcile_event(uuid,text,text,timestamp with time zone,uuid,jsonb)',
+            'record_late_published(uuid,text,text)', 'resolve_session(bytea)', 'memberships_for_user(uuid)',
+            'resolve_user_by_email_hash(bytea)', 'resolve_invitation(bytea)', 'resolve_external_link(bytea)',
+            'operator_locate_publish_job(uuid)',
+            'resolve_unknown_publish_job(uuid,integer,uuid,text,text,text)',
+            'cancel_unknown_publish_job(uuid,integer,uuid,text)', 'operator_release_quarantined_job(uuid,text,text)',
+            'operator_cancel_publish_job(uuid,text,text)')
+           OR (p.proname NOT IN ('bp_bound_tenant', 'bp_worker_context')
+               AND p.prosrc !~ '(worker_execution_contexts|bp_worker_context|bp_claim_begin|bp_assert_worker_context)'))
   LOOP
-    RAISE EXCEPTION 'security_self_check_failed: the worker can execute %, which bypasses RLS without the execution context', r.fn
+    RAISE EXCEPTION 'security_self_check_failed: a bound session can execute %, which is not on the execution-context allowlist', r.fn
       USING ERRCODE = 'BP901';
   END LOOP;
 END $$;
