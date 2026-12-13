@@ -12,7 +12,7 @@ CREATE TEMP TABLE expected (role text, tbl text, sel boolean, ins boolean, upd b
 INSERT INTO expected VALUES
  -- publish_jobs
  ('brandpilot_app',    'publish_jobs', true,  true,  false, false, ARRAY['state','version','next_attempt_at','last_error','policy_decision_id','assisted_task_id','platform_post_id']),
- ('brandpilot_worker', 'publish_jobs', true,  true,  false, false, ARRAY['state','version','attempt_count','next_attempt_at','last_error','policy_decision_id','assisted_task_id','platform_post_id','lease_owner','lease_until']),
+ ('brandpilot_worker', 'publish_jobs', true,  true,  false, false, ARRAY['state','version','attempt_count','next_attempt_at','last_error','policy_decision_id','assisted_task_id','platform_post_id']),
  ('brandpilot_guard',  'publish_jobs', true,  false, false, false, ARRAY['state','version','last_error','lease_owner','lease_until','next_attempt_at','platform_post_id']),
  -- publish_attempts
  ('brandpilot_app',    'publish_attempts', true, false, false, false, '{}'),
@@ -21,7 +21,7 @@ INSERT INTO expected VALUES
  -- platform_posts
  ('brandpilot_app',    'platform_posts', true, true, false, false, '{}'),
  ('brandpilot_worker', 'platform_posts', true, true, false, false, ARRAY['state','last_reconciled_at','platform_url','platform_post_ref']),
- ('brandpilot_guard',  'platform_posts', true, true, false, false, '{}'),
+ ('brandpilot_guard',  'platform_posts', true, true, false, false, ARRAY['platform_post_ref']),
  -- reconciliation_events
  ('brandpilot_app',    'reconciliation_events', true, false, false, false, '{}'),
  ('brandpilot_worker', 'reconciliation_events', true, false, false, false, '{}'),

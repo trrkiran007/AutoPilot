@@ -7,8 +7,8 @@ BP_TEST_NAME="$(basename "$0")"
 
 # SEC-F3 (bp-security F-3, Medium) "Forward-only from the first pilot tenant" (D-7) must be enforced by the
 # database, not by prose. With tenant data present the down migration refuses by default (BP900), even when none of
-# the four older blockers (AC-53) is left, and the message names the gaps that would re-open: the TEMP privilege,
-# the update/delete privileges on reconciliation_events, and the worker's delete on publish_attempts.
+# the four older blockers (AC-53) is left, and the message names the gaps that would re-open (SPEC §5.5: G-B15-6, 7, 10,
+# 12, 14 and L-1). It proceeds only with brandpilot.b15_down_ack = 'reopens-security-gaps:<database>' (or map mode).
 # A refused down changes nothing.
 # Control: an empty database (no tenants, no attempts) still goes down without any acknowledgement.
 bp_newdb t bp_template; T="$BP_LAST_DB"
@@ -22,7 +22,7 @@ bp_dump "$T" > "$BP_OUT/before.dump"
 acl_before="$(bp_db_acl "$T")"
 out="$(bp_down "$T" 2>&1)" && bp_fail "SEC-F3 down succeeded silently on a database with tenant data"
 case "$out" in *BP900*) ;; *) bp_fail "SEC-F3 expected BP900, got: $out";; esac
-for gap in TEMP reconciliation_events publish_attempts; do
+for gap in G-B15-6 G-B15-7 G-B15-10 G-B15-12 G-B15-14 L-1; do
   printf '%s' "$out" | grep -qi "$gap" || bp_fail "SEC-F3 the refusal does not name the gap '$gap': $out"
 done
 bp_dump "$T" > "$BP_OUT/after.dump"
@@ -32,6 +32,13 @@ bp_assert_eq "$(bp_db_acl "$T")" "$acl_before" "SEC-F3 the database ACL changed 
 bp_assert "$T" "NOT has_database_privilege('brandpilot_app', current_database(), 'TEMPORARY')" "SEC-F3 TEMP is still revoked after a refused down"
 bp_assert "$T" "NOT has_table_privilege('brandpilot_app', 'reconciliation_events', 'UPDATE')" "SEC-F3 app still cannot UPDATE reconciliation_events"
 bp_assert "$T" "NOT has_table_privilege('brandpilot_worker', 'publish_attempts', 'DELETE')" "SEC-F3 worker still cannot DELETE publish_attempts"
+
+# a wrong acknowledgement (another database's name) does not open it
+out="$(bp_psql brandpilot_migrator "$T" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:some_other_db'" -f "$BP_MIG/0002_schema_b15.down.sql" 2>&1)" && bp_fail "SEC-F3 a wrong acknowledgement was accepted"
+case "$out" in *BP900*) ;; *) bp_fail "SEC-F3 a wrong acknowledgement: expected BP900, got: $out";; esac
+# with the right acknowledgement it proceeds, and says so loudly
+out="$(bp_down_ack "$T" 2>&1)" || bp_fail "SEC-F3 down with the acknowledgement failed: $out"
+case "$out" in *BP_SECURITY_ALERT*b15_down_with_tenant_data*) ;; *) bp_fail "SEC-F3 no b15_down_with_tenant_data warning with the acknowledgement: $out";; esac
 
 # control: no tenants, no attempts: the default down works without an acknowledgement
 bp_newdb empty bp_baseline; E="$BP_LAST_DB"

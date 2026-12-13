@@ -202,6 +202,8 @@ bp_race_results() {
 bp_up()       { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.up.sql"; }
 bp_validate() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.validate.sql"; }
 bp_down()     { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -f "$BP_MIG/0002_schema_b15.down.sql"; }
+# Down with the acknowledgement that SPEC section 5.5 (round 5) requires once tenant data exists.
+bp_down_ack() { bp_psql brandpilot_migrator "$1" -v VERBOSITY=verbose -c "SET brandpilot.b15_down_ack = 'reopens-security-gaps:$1'" -f "$BP_MIG/0002_schema_b15.down.sql"; }
 
 # bp_dump DB  -> normalised schema dump of schema public on stdout (SPEC §4.7).
 # Comment lines and blank lines are dropped. pg_dump 16.10+ also writes \restrict / \unrestrict

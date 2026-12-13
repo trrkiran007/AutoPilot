@@ -78,8 +78,8 @@ SELECT bp_test.expect_error(bp_test.audit_ins('system', NULL, 'test.synthetic'),
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.expect_error(bp_test.audit_ins('system', NULL, 'test.synthetic'), 'BP006', 'AC-25 an app+worker login is ambiguous');
 
--- F-1 (SPEC §1.4): can a writer choose audit_events.seq? The spec leaves the answer to this probe, so it
--- reports and never fails. See README "F-1".
+-- F-1 (SPEC §1.4, resolved in phase B, bp-reviewer item 5): a writer cannot choose audit_events.seq. The probe used to only
+-- report; it now FAILS if the writer's seq is stored. The stored seq must not be the 1 that was asked for.
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
 DO $$
@@ -94,7 +94,7 @@ BEGIN
   ELSE
     SELECT seq INTO v_seq FROM audit_events WHERE event_type = 'test.f1_probe' AND tenant_id = bp_test.u('tA');
     IF v_seq = 1 THEN
-      RAISE NOTICE 'F-1 PROBE: a writer CAN choose seq (stored seq = 1); the chain-order finding stays open';
+      RAISE EXCEPTION 'FAIL AC-25 F-1: a writer chose audit_events.seq (stored seq = 1)';
     ELSE
       RAISE NOTICE 'F-1 PROBE: the trigger reassigned seq (stored seq = %)', v_seq;
     END IF;

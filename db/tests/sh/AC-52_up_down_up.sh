@@ -32,7 +32,7 @@ bp_newdb pop bp_preup; P="$BP_LAST_DB"
 bp_dump "$P" > "$BP_OUT/pop.baseline.dump"; ACLP="$(bp_db_acl "$P")"
 bp_scalar "$P" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('{\"publish_attempts\": [\"call_deadline_at\"]}'::jsonb)" > "$BP_OUT/pop.before"
 bp_up "$P" >/dev/null 2>&1 && bp_validate "$P" >/dev/null 2>&1 || bp_fail "AC-52 populated up failed"
-bp_down "$P" > "$BP_OUT/pop.down.out" 2>&1 || { cat "$BP_OUT/pop.down.out" >&2; bp_fail "AC-52 populated down failed"; }
+bp_down_ack "$P" > "$BP_OUT/pop.down.out" 2>&1 || { cat "$BP_OUT/pop.down.out" >&2; bp_fail "AC-52 populated down failed"; }
 check_down "$P" "$BP_OUT/pop.baseline.dump" "$ACLP"
 bp_scalar "$P" "SELECT string_agg(tbl || '=' || n || ':' || digest, ',' ORDER BY tbl) FROM bp_test.table_digests('{\"publish_attempts\": [\"call_deadline_at\"]}'::jsonb)" > "$BP_OUT/pop.after"
 cmp -s "$BP_OUT/pop.before" "$BP_OUT/pop.after" || bp_fail "AC-52 data changed over up + down on a populated database"

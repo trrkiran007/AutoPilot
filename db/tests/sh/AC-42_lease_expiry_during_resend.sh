@@ -17,13 +17,11 @@ bp_psql bp_test_worker "$BP_DB" -c "SELECT * FROM claim_publish_job('$JU', '$N1'
 cat > "$BP_OUT/s1.sql" <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.race_run('ac42e', 's1', \$t\$SELECT bp_test.e01('$JU', 3)\$t\$);
+SELECT bp_test.race_run('ac42e', 's1', \$t\$SELECT bp_test.e01('$JU')\$t\$);
 SELECT bp_test.attempt_insert('$JU', 120);
-SELECT pg_sleep(4);
 COMMIT;
 SQL
 cat > "$BP_OUT/s2.sql" <<SQL
-SELECT pg_sleep(1);
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.race_run('ac42e', 's2claim', \$t\$SELECT * FROM claim_publish_job('$JU', '$N2', 60)\$t\$, '$N2');
 DO \$d\$
@@ -31,7 +29,13 @@ BEGIN
   INSERT INTO bp_test.race_results (test_id, session, rows_returned, sqlstate) VALUES ('ac42e', 's2e01', bp_test.e01('$JU'), '00000');
 END \$d\$;
 SQL
+# Round 5 (SPEC §2.11): the worker no longer writes the lease, so the call lease is set by the attempt insert
+# (deadline + 30 s) and cannot be made short by the test. S1 commits the send, then the lease is aged out by superuser
+# surgery (replica mode), which is the state "the lease ran out while the send was in flight"; no sleeps.
 bp_spawn s1 bp_test_worker "$BP_DB" "$BP_OUT/s1.sql"
+bp_wait_all 40
+bp_assert "$BP_DB" "(SELECT lease_until > now() FROM publish_jobs WHERE id = '$JU')" "AC-42e the attempt insert set a live call lease"
+bp_su_replica "$BP_DB" "UPDATE publish_jobs SET lease_until = now() - interval '1 second' WHERE id = '$JU'"
 bp_spawn s2 bp_test_worker "$BP_DB" "$BP_OUT/s2.sql"
 bp_wait_all 40
 bp_assert "$BP_DB" "(SELECT rows_returned FROM bp_test.race_results WHERE test_id = 'ac42e' AND session = 's2claim') = 0" "AC-42e the second claim returned nothing"

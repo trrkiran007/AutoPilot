@@ -41,4 +41,11 @@ SELECT bp_test.assert_eq((SELECT outcome FROM record_late_published(bp_test.pa('
 \c - postgres
 SELECT bp_test.assert_eq((SELECT platform_post_ref FROM platform_posts WHERE publish_job_id = bp_test.u('JA_UNKNOWN')), 'ref-X', 'SEC-F4 the reference was set once and not overwritten');
 SELECT bp_test.assert_eq((SELECT count(*) FROM audit_events WHERE entity_id = bp_test.u('JA_UNKNOWN') AND event_type = 'publish_job.duplicate_post_detected'), :dup_before::bigint + 1, 'SEC-F4 the genuine duplicate is audited');
+-- AC-62: the guard path that records a post writes one platform_post.recorded outbox row, in the same transaction
+SELECT bp_test.assert_eq((SELECT count(*) FROM outbox_events WHERE event_type = 'platform_post.recorded' AND aggregate_type = 'platform_post'
+                           AND aggregate_id = (SELECT id FROM platform_posts WHERE publish_job_id = bp_test.u('JA_UNKNOWN'))), 1::bigint,
+                         'SEC-F4 one platform_post.recorded outbox row for the resolved post');
+SELECT bp_test.assert_true(payload ->> 'publish_job_id' = bp_test.u('JA_UNKNOWN')::text AND payload ? 'platform_post_id' AND payload ->> 'source' = 'automated',
+                           'SEC-F4 outbox payload carries ids and source')
+  FROM outbox_events WHERE event_type = 'platform_post.recorded' AND payload ->> 'publish_job_id' = bp_test.u('JA_UNKNOWN')::text;
 SELECT bp_test.pass('SEC-F4');

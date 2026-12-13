@@ -4,7 +4,7 @@
 \set VERBOSITY verbose
 SET client_min_messages = notice;
 
--- SEC-F1 (bp-security F-1, High) One tenant must not be able to halt the scheduler sweep for every tenant.
+-- SEC-F1 (bp-security F-1, High; SPEC AC-59, AC-60: BP006 for the reserved code) One tenant must not be able to halt the scheduler sweep for every tenant.
 -- Part 1: neither app nor worker can put last_error.code = 'tenant_mismatch' on a due job. The mark is the
 --         guard's own; only the worker's quarantine edge (E03) writes it.
 -- Part 2: a due row that is already marked (made here by superuser surgery, standing for any legacy or buggy
@@ -17,16 +17,16 @@ SET client_min_messages = notice;
 \c - bp_test_app
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
-  ARRAY['42501', 'BP002', 'BP003', 'BP004'], 'SEC-F1 app, same-state update setting tenant_mismatch', bp_test.u('JA_DUE'));
+  ARRAY['BP006'], 'SEC-F1 app, same-state update setting tenant_mismatch', bp_test.u('JA_DUE'));
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET state = 'paused', version = version + 1, last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
-  ARRAY['42501', 'BP002', 'BP003', 'BP004'], 'SEC-F1 app, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
+  ARRAY['BP006'], 'SEC-F1 app, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
 
 \c - bp_test_worker
 SELECT bp_test.as_tenant('tA');
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
-  ARRAY['42501', 'BP002', 'BP003', 'BP004'], 'SEC-F1 worker, same-state update setting tenant_mismatch', bp_test.u('JA_DUE'));
+  ARRAY['BP006'], 'SEC-F1 worker, same-state update setting tenant_mismatch', bp_test.u('JA_DUE'));
 SELECT bp_test.expect_rejected_clean(format($q$UPDATE publish_jobs SET state = 'rate_limited', version = version + 1, last_error = %L::jsonb WHERE id = %L$q$, '{"code":"tenant_mismatch"}', bp_test.u('JA_DUE')),
-  ARRAY['42501', 'BP002', 'BP003', 'BP004'], 'SEC-F1 worker, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
+  ARRAY['BP006'], 'SEC-F1 worker, E04 setting tenant_mismatch', bp_test.u('JA_DUE'));
 -- the worker's own quarantine edge still works (E03 is the one legitimate writer of the mark)
 SELECT bp_test.assert_eq(bp_test.rows_affected(format($q$UPDATE publish_jobs SET state = 'quarantined', version = version + 1, last_error = %L::jsonb WHERE id = %L$q$,
   '{"code":"tenant_mismatch","category":"integrity"}', bp_test.u('JA_SOON'))), 1::bigint, 'SEC-F1 control: worker E03 quarantines a job');

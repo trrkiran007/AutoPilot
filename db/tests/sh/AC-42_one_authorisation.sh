@@ -27,7 +27,7 @@ SELECT bp_test.e01('$JU');
 SELECT bp_test.attempt_insert('$JU', 120);
 COMMIT;
 UPDATE publish_jobs SET state = 'reconciling', version = version + 1 WHERE id = '$JU';
-UPDATE publish_jobs SET state = 'unknown_needs_review', version = version + 1, lease_owner = NULL, lease_until = NULL WHERE id = '$JU';
+UPDATE publish_jobs SET state = 'unknown_needs_review', version = version + 1 WHERE id = '$JU';
 SQL
 # the job is back in queue with a live lease (fixture surgery); attempt 2 is the latest attempt, its call deadline long past
 bp_su_replica "$A" "UPDATE publish_jobs SET state = 'queued', lease_owner = '$NA', lease_until = now() + interval '1 hour' WHERE id = '$JU'; UPDATE publish_attempts SET status = 'unknown', started_at = now() - interval '65 minutes', call_deadline_at = now() - interval '60 minutes' WHERE publish_job_id = '$JU' AND attempt_no = 2"
@@ -39,7 +39,7 @@ before="$(bp_psql bp_test_worker "$A" -At -c "SELECT bp_test.as_tenant('tA')" -c
 out="$(bp_psql bp_test_worker "$A" -v VERBOSITY=verbose 2>&1 <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1, lease_until = now() + interval '130 seconds' WHERE id = '$JU'\$q\$,
+SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JU'\$q\$,
   'BP003', 'AC-42a stale authorisation', 'transition_guard_failed: no human re-send authorisation');
 ROLLBACK;
 SQL
@@ -51,7 +51,7 @@ bp_assert_eq "$after" "$before" "AC-42a the rejected send left a trace"
 if bp_psql bp_test_worker "$A" -v VERBOSITY=verbose >"$BP_OUT/a_plain.out" 2>&1 <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
-UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1, lease_until = now() + interval '130 seconds' WHERE id = '$JU';
+UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JU';
 SELECT bp_test.attempt_insert('$JU', 120);
 COMMIT;
 SQL

@@ -21,7 +21,7 @@ ALL="$(printf '%s\npublish.video\n' "$KEYS" | sort -u)"
 echo "SEC-CAP keys under test: $(echo $ALL)"
 
 ins() {  # KEY SOURCE  -> INSERT text
-  printf "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', '%s', 'synthetic-0', 'v0', 'business', jsonb_build_object('%s', jsonb_build_object('status', 'available')), now(), now() + interval '1 day');" "$2" "$1"
+  printf "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', '%s', 'sec-cap', 'v0', 'business', jsonb_build_object('%s', jsonb_build_object('status', 'available')), now(), now() + interval '1 day');" "$2" "$1"
 }
 for src in static_matrix manual_admin; do
   for k in $ALL; do
@@ -32,12 +32,12 @@ done
 # all keys in one snapshot
 allkeys="$(for k in $ALL; do printf "'%s', jsonb_build_object('status', 'available'), " "$k"; done)"
 allkeys="${allkeys%, }"
-bp_psql bp_test_app "$BP_DB" -c "SELECT bp_test.as_tenant('tA')" -c "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', 'manual_admin', 'synthetic-0', 'v0', 'business', jsonb_build_object($allkeys), now(), now() + interval '1 day');" >"$BP_OUT/all.out" 2>&1 \
+bp_psql bp_test_app "$BP_DB" -c "SELECT bp_test.as_tenant('tA')" -c "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', 'manual_admin', 'sec-cap', 'v0', 'business', jsonb_build_object($allkeys), now(), now() + interval '1 day');" >"$BP_OUT/all.out" 2>&1 \
   || { cat "$BP_OUT/all.out" >&2; bp_fail "SEC-CAP a snapshot carrying every key was refused"; }
-bp_assert "$BP_DB" "(SELECT count(*) FROM capability_snapshots WHERE source IN ('static_matrix', 'manual_admin') AND adapter_version = 'synthetic-0') = $(( $(echo "$ALL" | wc -l) * 2 + 1 ))" "SEC-CAP every accepted snapshot was stored"
+bp_assert "$BP_DB" "(SELECT count(*) FROM capability_snapshots WHERE adapter_version = 'sec-cap') = $(( $(echo "$ALL" | wc -l) * 2 + 1 ))" "SEC-CAP every accepted snapshot was stored"
 # an unknown key is still refused, alone and mixed with valid ones
 out="$(bp_psql bp_test_app "$BP_DB" -v VERBOSITY=verbose -c "SELECT bp_test.as_tenant('tA')" -c "$(ins publish.gif static_matrix)" 2>&1)" && bp_fail "SEC-CAP publish.gif was accepted"
 case "$out" in *23514*) ;; *) bp_fail "SEC-CAP expected 23514 for publish.gif, got: $out";; esac
-out="$(bp_psql bp_test_app "$BP_DB" -v VERBOSITY=verbose -c "SELECT bp_test.as_tenant('tA')" -c "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', 'manual_admin', 'synthetic-0', 'v0', 'business', jsonb_build_object('publish.image', '{}'::jsonb, 'comments.write', '{}'::jsonb), now(), now() + interval '1 day');" 2>&1)" && bp_fail "SEC-CAP a snapshot with one unknown key among valid ones was accepted"
+out="$(bp_psql bp_test_app "$BP_DB" -v VERBOSITY=verbose -c "SELECT bp_test.as_tenant('tA')" -c "INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at) VALUES (bp_test.u('tA'), bp_test.u('CA_A1'), 'instagram', 'manual_admin', 'sec-cap', 'v0', 'business', jsonb_build_object('publish.image', '{}'::jsonb, 'comments.write', '{}'::jsonb), now(), now() + interval '1 day');" 2>&1)" && bp_fail "SEC-CAP a snapshot with one unknown key among valid ones was accepted"
 case "$out" in *23514*) ;; *) bp_fail "SEC-CAP expected 23514 for comments.write, got: $out";; esac
 bp_pass SEC-CAP

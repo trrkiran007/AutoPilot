@@ -36,7 +36,7 @@ SELECT count(*) FROM publish_jobs WHERE id = '$JOB' AND lease_until > now();
 SELECT pg_sleep(6.5);
 SELECT bp_test.assert_true((SELECT lease_until < clock_timestamp() FROM publish_jobs WHERE id = '$JOB'), 'the lease has expired by the clock');
 SELECT bp_test.assert_true((SELECT lease_until > now() FROM publish_jobs WHERE id = '$JOB'), 'but not by the transaction start time now()');
-SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1, lease_until = clock_timestamp() + interval '130 seconds' WHERE id = '$JOB'\$q\$,
+SELECT bp_test.expect_error(\$q\$UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JOB'\$q\$,
                             'BP003', 'SEC-F2 E01 on an expired lease inside one transaction', 'transition_guard_failed: E01');
 ROLLBACK;
 SQL
@@ -45,11 +45,11 @@ bp_assert "$BP_DB" "(SELECT state = 'queued' AND attempt_count = 0 AND lease_own
 bp_assert "$BP_DB" "(SELECT count(*) FROM publish_attempts WHERE publish_job_id = '$JOB') = 0" "SEC-F2 no attempt row was written"
 
 # and without the helper's catch: a plain UPDATE then a commit must fail at the UPDATE, so the job never reaches sending
-if bp_psql bp_test_worker "$BP_DB" >"$BP_OUT/plain.out" 2>&1 <<SQL
+if bp_psql bp_test_worker "$BP_DB" -v VERBOSITY=verbose >"$BP_OUT/plain.out" 2>&1 <<SQL
 BEGIN;
 SELECT bp_test.as_tenant('tA');
 SELECT pg_sleep(0.1);
-UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1, lease_until = clock_timestamp() + interval '130 seconds' WHERE id = '$JOB';
+UPDATE publish_jobs SET state = 'sending', attempt_count = attempt_count + 1, version = version + 1 WHERE id = '$JOB';
 SELECT bp_test.attempt_insert('$JOB', 120);
 COMMIT;
 SQL

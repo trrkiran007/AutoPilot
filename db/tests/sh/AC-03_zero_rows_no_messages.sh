@@ -15,6 +15,7 @@ ids() { bp_scalar "$BP_DB" "SELECT bp_test.u('$1')"; }
 CASES="missing 00000000-0000-4000-8000-000000000001
 forged 11111111-1111-4111-8111-111111111111
 othertenant $(ids JB_UNKNOWN)
+othertenantfuture $(ids JB_FUTURE)
 notdue $(ids JA_NOT_DUE)
 leased $(ids JA_LEASED)
 terminal $(ids JA_PUBLISHED)"

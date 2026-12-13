@@ -11,7 +11,7 @@ SELECT bp_test.assert_eq((SELECT count(*) FROM claim_reconcile_job(bp_test.u('JA
 SELECT bp_test.assert_eq((SELECT count(*) FROM record_reconcile_event(bp_test.u('JA_RECON_FOR_MARKER'), bp_test.nonce('n1'), 'missing_on_platform', clock_timestamp(), NULL, '{}')),
                          1::bigint, 'AC-40 missing_on_platform recorded');
 -- E13 reconciling -> unknown_needs_review
-SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET state = %L, version = version + 1, lease_owner = NULL, lease_until = NULL WHERE id = %L',
+SELECT bp_test.assert_eq(bp_test.rows_affected(format('UPDATE publish_jobs SET state = %L, version = version + 1 WHERE id = %L',
                                                      'unknown_needs_review', bp_test.u('JA_RECON_FOR_MARKER'))), 1::bigint, 'AC-40 E13');
 -- a buggy path puts the job back to queued with a fresh lease (superuser, triggers bypassed)
 \c - postgres
