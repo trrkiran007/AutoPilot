@@ -16,6 +16,6 @@ for actor in uA_owner uA_admin uA_approver; do
 done
 bp_newdb exhausted bp_template
 JX="$(bp_scalar "$BP_LAST_DB" "SELECT bp_test.u('JA_UNKNOWN_EXHAUSTED')")"; ADM="$(bp_scalar "$BP_LAST_DB" "SELECT bp_test.u('uA_admin')")"
-r="$(bp_psql bp_test_app "$BP_LAST_DB" -At -c "SELECT bp_test.as_tenant('tA')" -c "SELECT state FROM resolve_unknown_publish_job('$JX', 2, '$ADM', 'published', 'https://www.instagram.com/p/SYNTHETIC2/', 'seen on the page')" | tail -1)"
+r="$(bp_psql bp_test_app "$BP_LAST_DB" -At -c "SELECT bp_test.as_tenant('tA')" -c "SELECT state FROM resolve_unknown_publish_job('$JX', 3, '$ADM', 'published', 'https://www.instagram.com/p/SYNTHETIC2/', 'seen on the page')" | tail -1)"
 bp_assert_eq "$r" "published" "AC-43 exhausted job, published with a URL"
 bp_pass AC-43

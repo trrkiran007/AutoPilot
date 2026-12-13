@@ -31,7 +31,7 @@ BEGIN
   END LOOP;
   PERFORM bp_test.assert_eq(n, 1, 'AC-46 one row');
 END $$;
-SELECT bp_test.assert_eq((SELECT count(*) FROM record_reconcile_event(bp_test.u('JA_RECON_FOR_MARKER'), 'wrong-owner', 'missing_on_platform', clock_timestamp(), NULL, '{}')), 0::bigint, 'AC-46 wrong owner');
+SELECT bp_test.assert_eq((SELECT count(*) FROM record_reconcile_event(bp_test.u('JA_RECON_FOR_MARKER'), bp_test.nonce('wrong'), 'missing_on_platform', clock_timestamp(), NULL, '{}')), 0::bigint, 'AC-46 wrong owner');
 SELECT bp_test.expect_error(format('SELECT * FROM record_reconcile_event(%L, %L, %L, clock_timestamp(), NULL, %L)', bp_test.u('JA_RECON_FOR_MARKER'), bp_test.nonce('n1'), 'resolved', '{}'), '22023', 'AC-46 result resolved');
 SELECT bp_test.expect_error(format('SELECT * FROM record_reconcile_event(%L, %L, %L, clock_timestamp(), %L, %L)', bp_test.u('JA_RECON_FOR_MARKER'), bp_test.nonce('n1'), 'matched', bp_test.u('PP_JA_PUBLISHED'), '{}'), '22023', 'AC-46 matched with another job''s post');
 -- after the lease expires: zero rows

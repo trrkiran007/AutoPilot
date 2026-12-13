@@ -7,7 +7,6 @@ SET client_min_messages = notice;
 -- AC-33 A failed_terminal job with tenant_mismatch never leaves (SPEC §3.4, G-B15-12).
 \c - postgres
 SELECT bp_test.snap_take('ac33', 'publish_jobs', ARRAY[bp_test.u('JA_FT_MISMATCH')::text]);
-SELECT bp_test.snap_take('ac33a', 'publish_attempts', ARRAY[bp_test.pa('JA_FT_MISMATCH', 1)::text]);
 CREATE FUNCTION bp_test.t_ac33_updates() RETURNS void LANGUAGE plpgsql AS $f$
 DECLARE t text;
 BEGIN
@@ -45,7 +44,6 @@ SELECT bp_test.expect_error(format('SELECT * FROM operator_release_quarantined_j
 SELECT bp_test.expect_error(format('SELECT * FROM operator_cancel_publish_job(%L, %L, %L)', bp_test.u('JA_FT_MISMATCH'), 'oncall-7', 'try'), 'BP409', 'AC-33 operator cancel');
 
 \c - postgres
--- the job row is unchanged; the attempt row is unchanged; the late post was recorded elsewhere
+-- the job row is unchanged (SPEC §2.8.4: record_late_published may move the attempt to published and write the post)
 SELECT bp_test.assert_unchanged('ac33');
-SELECT bp_test.assert_unchanged('ac33a');
 SELECT bp_test.pass('AC-33');

@@ -185,3 +185,6 @@ bp_roles() {
 bp_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi
 }
+
+# bp_nonce: a fresh lease-owner nonce that satisfies SPEC §2.4 (^[A-Za-z0-9_-]{22,128}$): 32 base64url characters.
+bp_nonce() { openssl rand -base64 33 | tr '+/' '-_' | tr -d '=\n' | cut -c1-32; }

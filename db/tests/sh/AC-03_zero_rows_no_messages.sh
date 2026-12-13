@@ -9,10 +9,12 @@ BP_TEST_NAME="$(basename "$0")"
 # for: a missing id, a forged id, another tenant's id, a not-due job, a leased job, a terminal job. The
 # stderr of each call is captured; at notice level it is empty, and at debug5 the normalised streams
 # are equal (A4: a literal "empty with debug5" is impossible, PostgreSQL prints transaction messages).
+NONCE="$(bp_nonce)"
+# 'othertenant' is a tenant-B job that is not claimable: a DUE tenant-B job is claimable by id from a tA context (AC-04, D-5).
 ids() { bp_scalar "$BP_DB" "SELECT bp_test.u('$1')"; }
 CASES="missing 00000000-0000-4000-8000-000000000001
 forged 11111111-1111-4111-8111-111111111111
-othertenant $(ids JB_DUE)
+othertenant $(ids JB_UNKNOWN)
 notdue $(ids JA_NOT_DUE)
 leased $(ids JA_LEASED)
 terminal $(ids JA_PUBLISHED)"
@@ -22,7 +24,7 @@ for level in notice debug5; do
     docker exec -i "$BP_CONTAINER" psql -X -q -At -U bp_test_worker -d "$BP_DB" > "$BP_OUT/$name.$level.out" 2> "$BP_OUT/$name.$level.err" <<SQL
 SET client_min_messages = $level;
 SELECT bp_test.as_tenant('tA');
-SELECT count(*) FROM claim_publish_job('$id', 'n-x', 60);
+SELECT count(*) FROM claim_publish_job('$id', '$NONCE', 60);
 SQL
     cat "$BP_OUT/$name.$level.out" >> "$BP_OUT/seen_$level"
     if [ "$level" = notice ] && [ -s "$BP_OUT/$name.$level.err" ]; then
@@ -30,7 +32,7 @@ SQL
     fi
   done
   [ $? -eq 0 ] || exit 1
-  if grep -qv '^0$' "$BP_OUT/seen_$level"; then bp_fail "AC-03: a case returned rows at $level"; fi
+  if grep -v "^$" "$BP_OUT/seen_$level" | grep -v "^0$" | head -3 | grep -q .; then cat "$BP_OUT/seen_$level" >&2; bp_fail "AC-03: a case returned rows at $level"; fi
 done
 norm() { sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/UUID/g; s/[0-9]+/N/g' "$1" | grep -v '^$'; }
 norm "$BP_OUT/missing.debug5.err" > "$BP_OUT/ref.norm"

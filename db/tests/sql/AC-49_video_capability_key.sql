@@ -14,8 +14,8 @@ SELECT bp_test.assert_true(NOT bp_capability_keys_known('{"publish.gif": {}}'::j
 
 -- INSERT text for capability_snapshots with a single capability key
 CREATE FUNCTION bp_test.cap_ins(p_key text) RETURNS text LANGUAGE sql AS $$
-  SELECT format($q$INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at)
-                   VALUES (%L, %L, 'instagram', 'static_matrix', 'synthetic-0', 'v0', 'business', jsonb_build_object(%L, jsonb_build_object('status', 'available')), now())$q$,
+  SELECT format($q$INSERT INTO capability_snapshots (tenant_id, connected_account_id, platform, source, adapter_version, platform_api_version, account_type, capabilities, captured_at, expires_at)
+                   VALUES (%L, %L, 'instagram', 'static_matrix', 'synthetic-0', 'v0', 'business', jsonb_build_object(%L, jsonb_build_object('status', 'available')), now(), now() + interval '1 day')$q$,
                 bp_test.u('tA'), bp_test.u('CA_A1'), p_key)
 $$;
 \c - bp_test_app
