@@ -92,6 +92,8 @@ A test passes when it exits 0 **and** prints `BP_TEST_PASS AC-NN` for every AC i
 | AC-60 | `SEC-F1_mismatch_dos.sql` (BP006 and the E03 control), `SEC-F1_legacy_rows.sh` (up quarantines marked open jobs) |
 | AC-61 | `SEC-F2_lease_forgery.sql`, `SEC-F2_lease_expiry_midtxn.sh` (security F-2) |
 | AC-62 | `SEC-F4_late_after_resolve.sql` (security F-4, plus the `platform_post.recorded` outbox row) |
+| AC-63 | `SEC-R2-3_backoff_only_later.sql` (security R2-3) |
+| AC-64 | `SEC-R2-4_search_path_all_functions.sql` (round 6) |
 
 ## Regression tests for the bp-security and bp-reviewer findings on PR #3 (`SEC-*`)
 
@@ -104,6 +106,8 @@ positive control so that a failure cannot be a broken setup.
 | `sql/SEC-F2_lease_forgery.sql`, `sh/SEC-F2_lease_expiry_midtxn.sh` | F-2 | the worker cannot write `lease_owner` or `lease_until` (forge, steal, clear), cannot skip the back-off (E06); E01 on a lease that expired inside one transaction (`pg_sleep` past it) is refused by the clock, not `now()` |
 | `sh/SEC-F3_down_refuses_with_tenant_data.sh` | F-3 | down refuses (BP900, naming G-B15-6, 7, 10, 12, 14 and L-1) with tenant data and no other blocker; a wrong acknowledgement is refused; the right one proceeds with a warning; an empty database goes down freely |
 | `sh/SEC-R2-1_map_mode_ack.sh` | security R2-1 | with tenant data, map mode and default mode both refuse without the acknowledgement (nothing changed; TEMP, publish_attempts DELETE and reconciliation_events UPDATE stay closed), the message names the gaps and does not recommend map mode, a wrong acknowledgement is refused, the right one proceeds with a warning. AC-54 sets the acknowledgement for its map-mode runs |
+| `sql/SEC-R2-3_backoff_only_later.sql` | security R2-3 (AC-63) | as worker and app, `next_attempt_at` of a waiting job cannot be cleared or moved earlier (BP003, nothing changed), including the two-statement bypass and the same-statement E06; later is allowed; E06 still waits |
+| `sql/SEC-R2-4_search_path_all_functions.sql` | round 6 (AC-64) | every non-extension function except `app_tenant_id` pins `search_path`; `security_self_check()` raises BP901 naming a function whose setting was reset, or one added unpinned (both rolled back) |
 | `sql/SEC-F4_late_after_resolve.sql` | F-4 | a late Published after a human `published` resolution is `already_recorded`, sets the ref once, raises no duplicate alert or `dead_letter`; a different ref afterwards is `duplicate_post` |
 | `sh/SEC-CAP_capability_keys.sh` | reviewer 3 | every key in openapi.yaml's `CapabilitySnapshot.capabilities` description (parsed from the file) plus `publish.video` is accepted for two sources; an unknown key, alone or mixed, is `23514` |
 
