@@ -488,7 +488,7 @@ is a defect, and the kill-point tests (INT-016) cover each one. The reconciler f
 7. **Write intent, then call.** In one transaction, with the job row locked: run the step 6 checks again (this is the
    "immediately before the platform call" re-check of §5.2), re-check `scheduled_for` (null or `<= now()`) and, if the
    job has a latest attempt, that a human re-send authorisation refers to it; then transition `queued` → `sending` conditional on
-   `state = 'queued'`, `lease_owner` = this claim's nonce and `lease_until > now()`, increment `attempt_count`, insert
+   `state = 'queued'`, `lease_owner` = this claim's nonce and `lease_until > clock_timestamp()` (the database checks the wall clock, not the transaction start), increment `attempt_count`, insert
    the `publish_attempts` row (`status = 'sending'`, `attempt_no` = the new count, `started_at = now()`), whose insert
    makes the database set `lease_until = D + margin` (`publish_attempts_set_call_lease`), where `D = started_at + maxCallSeconds` (§5.1, §5.6), and write the outbox event. The
    statement returns `D - clock_timestamp()`, the time left to the deadline; the worker starts its local monotonic timer

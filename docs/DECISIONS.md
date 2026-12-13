@@ -192,9 +192,10 @@ story that touches publishing.
    database accepts every key the contract lists plus `publish.video` (`capability_snapshots_keys_ck`).
 
 **B15-D-7 is enforced in the database** (PR #3 security review F-3): when tenant data exists, the down migration
-refuses with `BP900`, naming the gaps it would re-open, unless map mode or the documented acknowledgement
-`brandpilot.b15_down_ack = 'reopens-security-gaps:<database>'` is set. Running it on production still needs
-`bp-security` sign-off.
+refuses with `BP900`, naming every gap it would re-open, unless the documented acknowledgement
+`brandpilot.b15_down_ack = 'reopens-security-gaps:<database>'` is set. This holds in **both** modes (PR #3 round 2,
+R2-1): map mode only chooses how quarantined rows are mapped and is not an acknowledgement, and no refusal message
+suggests it as a way round. Running it on production still needs `bp-security` sign-off.
 
 ### BP-SCHEMA-B15 follow-ups (from the PR #3 security review)
 
@@ -203,10 +204,11 @@ refuses with `BP900`, naming the gaps it would re-open, unless map mode or the d
 | B15-F5 | Bind the human resolver to a session: `resolve_unknown_publish_job` and `cancel_unknown_publish_job` take the `auth_sessions` id or token hash and check it is live, for `p_actor_user_id` and the job's tenant. Today the app asserts the actor, as it does for approvals. Contract change (new argument). | `bp-architect` + `bp-security` | Open |
 | B15-F6a | Make `tenant_mismatch` escalations, and resolving `unknown_outcome` escalations, guard-only. Needs a guard function for the quarantine step, which the worker writes today. | `bp-architect` | Open |
 | B15-F6b | The `bp_security_alert` consumer treats the audit row as the source of truth, because any role can `pg_notify` the channel. | `bp-devops` | Open |
-| B15-F6c | Pin `search_path` on `app_tenant_id()`. Not done now: a `SET` clause stops the planner inlining it into every RLS policy. Needs a measured decision. The four baseline trigger helpers are pinned in this story. | `bp-architect` | Open |
+| B15-F6c | Pin `search_path` on `app_tenant_id()`. Not done now: a `SET` clause stops the planner inlining it into every RLS policy. Needs a measured decision. The baseline trigger helpers, including `chain_policy_decision_row` (round 2, R2-5), are pinned in this story, and `security_self_check()` item 10 now fails on any unpinned function except `app_tenant_id()`. | `bp-architect` | Open |
 | B15-F6d | Reserve audit types by prefix instead of the exact list in `audit_events_authz`, so that a new security-relevant type cannot be forged before someone adds it. Renames the reserved types, so it is an interface change. | `bp-architect` + `bp-security` | Open |
 | B15-F6e | Allow-list the keys of `record_reconcile_event.p_detail`, so that the worker cannot store raw platform bodies. | `bp-integrations` + `bp-security` | Open |
-| B15-F2w | The worker fences every write to a claimed job with `WHERE lease_owner = <its nonce>`. The database cannot tell which worker holds a live lease. | `bp-integrations` | Open (worker story) |
+| B15-F2w | The worker fences every write to a claimed job with `WHERE lease_owner = <its nonce>`. The database cannot tell which worker holds a live lease: E01 checks that *a* lease is live, not *whose*, so a stale worker A can still take E01 under worker B's live lease (round 2, R2-2, accepted residual). No double send results: B's later E01 fails because `attempt_count` moves only on `queued` → `sending`, and the attempt row is unique per `(publish_job_id, attempt_no)`. Later hardening: E01 checks `OLD.lease_owner = current_setting('brandpilot.claim_owner', true)` with the worker setting it by `SET LOCAL`; and a two-worker test documenting today's residual (`bp-qa`). | `bp-integrations` | Open (worker story) |
+| B15-F4L | App and worker can take `ACCESS EXCLUSIVE` on `jobs`, `tenants`, `pauses` and `connected_accounts` (round 2, R2-4, baseline). `LOCK TABLE` needs table-level `UPDATE`, `DELETE` or `TRUNCATE`: they hold `UPDATE` and `DELETE` on the last three, which the app needs (settings, pauses, accounts), and only `DELETE` on `jobs`, which is unguarded by the B15 trigger. Not revoked in this story, because no worker or API design yet says whether `jobs` rows are deleted. Mitigation: the app, worker and sweep connections set `lock_timeout` (proposed 5 s), so a held lock fails callers fast instead of queueing every tenant. Decide whether to revoke `DELETE ON jobs` from app and worker before the worker story. | `bp-devops` (`lock_timeout`) + `bp-architect` (`jobs` DELETE) | Open |
 
 ## Open questions
 
