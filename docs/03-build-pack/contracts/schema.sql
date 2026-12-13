@@ -3179,29 +3179,43 @@ BEGIN
       RAISE EXCEPTION 'security_self_check_failed: brandpilot_audit_owner can log in or holds a privileged attribute'
         USING ERRCODE = 'BP901';
     END IF;
-    IF NOT EXISTS (
-         SELECT 1 FROM pg_namespace n
-          WHERE n.nspname = 'bp_audit' AND pg_get_userbyid(n.nspowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) x
-                             WHERE x.grantee NOT IN (n.nspowner, 'brandpilot_migrator'::regrole)))
-       OR NOT EXISTS (
-         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'bp_audit' AND c.relname = 'schema_rollback_events'
-            AND pg_get_userbyid(c.relowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
-                             WHERE x.grantee <> c.relowner
-                               AND NOT (x.grantee = 'brandpilot_migrator'::regrole AND x.privilege_type = 'SELECT'))
-            AND (SELECT count(*) FROM pg_trigger t
-                  WHERE t.tgrelid = c.oid AND t.tgenabled = 'O'
-                    AND t.tgname IN ('schema_rollback_events_immutable', 'schema_rollback_events_no_truncate',
-                                     'schema_rollback_events_only_with_down')) = 3)
-       OR NOT EXISTS (
-         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback' AND p.prosecdef
-            AND pg_get_userbyid(p.proowner) = 'brandpilot_audit_owner'
-            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
-                             WHERE x.grantee NOT IN (p.proowner, 'brandpilot_migrator'::regrole))) THEN
-      RAISE EXCEPTION 'security_self_check_failed: the rollback audit in schema bp_audit is not intact' USING ERRCODE = 'BP901';
+    -- Each failure names the broken property and brandpilot_audit_owner (spec section 2.14.1, AC-89).
+    IF NOT EXISTS (SELECT 1 FROM pg_namespace n
+                    WHERE n.nspname = 'bp_audit' AND pg_get_userbyid(n.nspowner) = 'brandpilot_audit_owner') THEN
+      RAISE EXCEPTION 'security_self_check_failed: schema bp_audit is not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) x
+                WHERE n.nspname = 'bp_audit' AND x.grantee NOT IN (n.nspowner, 'brandpilot_migrator'::regrole)) THEN
+      RAISE EXCEPTION 'security_self_check_failed: schema bp_audit (owner brandpilot_audit_owner) grants privileges to another role' USING ERRCODE = 'BP901';
+    END IF;
+    IF to_regclass('bp_audit.schema_rollback_events') IS NULL
+       OR (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = to_regclass('bp_audit.schema_rollback_events'))
+          <> 'brandpilot_audit_owner' THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.schema_rollback_events is missing or not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
+                WHERE c.oid = to_regclass('bp_audit.schema_rollback_events') AND x.grantee <> c.relowner
+                  AND NOT (x.grantee = 'brandpilot_migrator'::regrole AND x.privilege_type = 'SELECT')) THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.schema_rollback_events (owner brandpilot_audit_owner) grants more than SELECT to the migrator' USING ERRCODE = 'BP901';
+    END IF;
+    FOR r IN SELECT t.tgname FROM unnest(ARRAY['schema_rollback_events_immutable', 'schema_rollback_events_no_truncate',
+                                               'schema_rollback_events_only_with_down']) AS t(tgname)
+              WHERE NOT EXISTS (SELECT 1 FROM pg_trigger g
+                                 WHERE g.tgrelid = to_regclass('bp_audit.schema_rollback_events')
+                                   AND g.tgname = t.tgname AND g.tgenabled = 'O') LOOP
+      RAISE EXCEPTION 'security_self_check_failed: trigger % on bp_audit.schema_rollback_events (owner brandpilot_audit_owner) is missing or not enabled', r.tgname
+        USING ERRCODE = 'BP901';
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback' AND p.prosecdef
+                      AND pg_get_userbyid(p.proowner) = 'brandpilot_audit_owner') THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.record_schema_rollback is missing, not SECURITY DEFINER or not owned by brandpilot_audit_owner' USING ERRCODE = 'BP901';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace,
+                      aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+                WHERE n.nspname = 'bp_audit' AND p.proname = 'record_schema_rollback'
+                  AND x.grantee NOT IN (p.proowner, 'brandpilot_migrator'::regrole)) THEN
+      RAISE EXCEPTION 'security_self_check_failed: bp_audit.record_schema_rollback (owner brandpilot_audit_owner) is executable by another role' USING ERRCODE = 'BP901';
     END IF;
   END IF;
 
