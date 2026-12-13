@@ -158,26 +158,35 @@ separate owner decision and contract change.
   rule 3, DoD B2 and NFR-ISO-01).
 - **`workflow_runs`:** dropped from ADR-0002 for v1 (B15-D-1, Proposed).
 
-## BP-SCHEMA-B15 decisions (Proposed, 2026-12-14)
+## BP-SCHEMA-B15 decisions (owner decision 2026-12-14)
 
 Recommendations from `docs/03-build-pack/SCHEMA-B15-SPEC.md` §6 (spec IDs D-1 to D-12), reviewed by the delivery lead
-and implemented in phase B. **All are Proposed until the product owner confirms them.** The spec has the options and
-reasoning.
+and implemented in phase B. The spec has the options and reasoning.
+- **Decided by the product owner on 2026-12-14:** B15-D-1 to D-4, D-6 and D-8 to D-12, each as recommended below.
+- **Accepted in principle by the owner, with conditions:** B15-D-5 (conditions pending AC-65 to AC-79, spec §2.12)
+  and B15-D-7 (conditions pending AC-80 to AC-86, spec §2.13).
+  - D-5, in the owner's words: "Implement a database-enforced tenant execution context established atomically during
+    job claim. Workers must not be able to switch or forge tenant context after claiming a job. Add adversarial
+    tests covering tenant switching, context reuse, concurrent claims and stale workers."
+  - D-7, in the owner's words: "Implement a permanent, independently protected audit record for every acknowledged
+    rollback. The record must survive the rollback operation itself and must not be forgeable or deletable by the
+    ordinary application role."
+- These decisions do not authorise application scaffolding (see "Still blocking scaffolding" above).
 
-| ID | Decision | Recommendation (Proposed) |
-|---|---|---|
-| B15-D-1 | `workflow_runs` | Not in v1; the generic `jobs` table carries all background work. Dropped from ADR-0002; returns with the orchestrator story (AI-002). |
-| B15-D-2 | `video` format | Add the `publish.video` capability key; fail-closed until an adapter probe reports it `available`. |
-| B15-D-3 | Who resolves and cancels an unknown outcome | Resolve: `tenant_owner`, or `workspace_admin` or `approver` of the job's workspace. Cancel: `tenant_owner`, or `workspace_admin` of the workspace. |
-| B15-D-4 | Platform-operator access | A `brandpilot_operator` role (NOLOGIN, granted to named staff logins) that can execute only the three operator functions. DevOps owns the logins and the runbook. |
-| B15-D-5 | Claim of a guessed ID | Zero rows for every non-claimable ID; a guessed due ID is claimed as its own tenant. The tenant is never taken from the payload (D-016). |
-| B15-D-6 | Interim `failed_terminal` + `tenant_mismatch` rows | Leave them, with no exit. None exist before the pilot. |
-| B15-D-7 | Rollback policy | Reversible (tested down file) until the first pilot tenant; forward-only after. A production down needs `bp-security` sign-off. |
-| B15-D-8 | Audit row protection (L-1) | App and worker keep `INSERT` on `audit_events`; `audit_events_authz` forces `occurred_at` and `seq`, limits `actor_kind`, and reserves the resolution types for guard functions. |
-| B15-D-9 | `publish_jobs.scheduled_for` | Immutable; a reschedule is a cancel plus a new job. |
-| B15-D-10 | Where migrations live | `db/migrations/` and `db/tests/` now; moved to `packages/db/` when scaffolding is authorised (`CLAUDE.md` §3). |
-| B15-D-11 | Propagation delay (60 s) and 900 s ceiling | Database constants (`bp_publish_propagation_delay()`, the `call_deadline_at` CHECK). Changing either is a migration. Both values stay Proposed (G7, G-A3). |
-| B15-D-12 | Worker write access to approval tables | None in v1. |
+| ID | Decision | Decision | Status |
+|---|---|---|---|
+| B15-D-1 | `workflow_runs` | Not in v1; the generic `jobs` table carries all background work. Dropped from ADR-0002; returns with the orchestrator story (AI-002). | Decided by the product owner on 2026-12-14 |
+| B15-D-2 | `video` format | Add the `publish.video` capability key; fail-closed until an adapter probe reports it `available`. | Decided by the product owner on 2026-12-14 |
+| B15-D-3 | Who resolves and cancels an unknown outcome | Resolve: `tenant_owner`, or `workspace_admin` or `approver` of the job's workspace. Cancel: `tenant_owner`, or `workspace_admin` of the workspace. | Decided by the product owner on 2026-12-14 |
+| B15-D-4 | Platform-operator access | A `brandpilot_operator` role (NOLOGIN, granted to named staff logins) that can execute only the three operator functions. DevOps owns the logins and the runbook. | Decided by the product owner on 2026-12-14 |
+| B15-D-5 | Claim of a guessed ID | Zero rows for every non-claimable ID; a guessed due ID is claimed as its own tenant. The tenant is never taken from the payload (D-016). | Accepted in principle; conditions pending AC-65 to AC-79 |
+| B15-D-6 | Interim `failed_terminal` + `tenant_mismatch` rows | Leave them, with no exit. None exist before the pilot. | Decided by the product owner on 2026-12-14 |
+| B15-D-7 | Rollback policy | Reversible (tested down file) until the first pilot tenant; forward-only after. A production down needs `bp-security` sign-off. | Accepted in principle; conditions pending AC-80 to AC-86 |
+| B15-D-8 | Audit row protection (L-1) | App and worker keep `INSERT` on `audit_events`; `audit_events_authz` forces `occurred_at` and `seq`, limits `actor_kind`, and reserves the resolution types for guard functions. | Decided by the product owner on 2026-12-14 |
+| B15-D-9 | `publish_jobs.scheduled_for` | Immutable; a reschedule is a cancel plus a new job. | Decided by the product owner on 2026-12-14 |
+| B15-D-10 | Where migrations live | `db/migrations/` and `db/tests/` now; moved to `packages/db/` when scaffolding is authorised (`CLAUDE.md` §3). | Decided by the product owner on 2026-12-14 |
+| B15-D-11 | Propagation delay (60 s) and 900 s ceiling | Database constants (`bp_publish_propagation_delay()`, the `call_deadline_at` CHECK). Changing either is a migration. Both values stay Proposed (G7, G-A3). | Decided by the product owner on 2026-12-14 |
+| B15-D-12 | Worker write access to approval tables | None in v1. | Decided by the product owner on 2026-12-14 |
 
 **P-010 (Proposed, 2026-12-14): `openapi.yaml` contract PR for BP-SCHEMA-B15.** A separate PR, not made in phase B,
 with four additive or descriptive changes (full text in `SCHEMA-B15-SPEC.md` §7, P-1 to P-4). It merges before any API
@@ -207,7 +216,9 @@ suggests it as a way round. Running it on production still needs `bp-security` s
 | B15-F6c | Pin `search_path` on `app_tenant_id()`. Not done now: a `SET` clause stops the planner inlining it into every RLS policy. Needs a measured decision. The baseline trigger helpers, including `chain_policy_decision_row` (round 2, R2-5), are pinned in this story, and `security_self_check()` item 10 now fails on any unpinned function except `app_tenant_id()`. | `bp-architect` | Open |
 | B15-F6d | Reserve audit types by prefix instead of the exact list in `audit_events_authz`, so that a new security-relevant type cannot be forged before someone adds it. Renames the reserved types, so it is an interface change. | `bp-architect` + `bp-security` | Open |
 | B15-F6e | Allow-list the keys of `record_reconcile_event.p_detail`, so that the worker cannot store raw platform bodies. | `bp-integrations` + `bp-security` | Open |
-| B15-F2w | The worker fences every write to a claimed job with `WHERE lease_owner = <its nonce>`. The database cannot tell which worker holds a live lease: E01 checks that *a* lease is live, not *whose*, so a stale worker A can still take E01 under worker B's live lease (round 2, R2-2, accepted residual). No double send results: B's later E01 fails because `attempt_count` moves only on `queued` → `sending`, and the attempt row is unique per `(publish_job_id, attempt_no)`. Later hardening: E01 checks `OLD.lease_owner = current_setting('brandpilot.claim_owner', true)` with the worker setting it by `SET LOCAL`; and a two-worker test documenting today's residual (`bp-qa`). | `bp-integrations` | Open (worker story) |
+| B15-F2w | **Round 7: to be closed by D-5 (spec §2.12.5): leased W edges require `OLD.lease_owner` = the bound nonce, and a bound transaction holds the job row lock.** Until phase 2 lands: the worker fences every write to a claimed job with `WHERE lease_owner = <its nonce>`. The database cannot tell which worker holds a live lease: E01 checks that *a* lease is live, not *whose*, so a stale worker A can still take E01 under worker B's live lease (round 2, R2-2, accepted residual). No double send results: B's later E01 fails because `attempt_count` moves only on `queued` → `sending`, and the attempt row is unique per `(publish_job_id, attempt_no)`. Later hardening: E01 checks `OLD.lease_owner = current_setting('brandpilot.claim_owner', true)` with the worker setting it by `SET LOCAL`; and a two-worker test documenting today's residual (`bp-qa`). | `bp-integrations` | Open (worker story) |
+| B15-F7 | The rollback audit table (spec §2.13) is safe from app and worker, but not from a superuser or from a migrator that holds `ADMIN` on `brandpilot_audit_owner` (the case when the migrator runs `0001a`). Production runs `0001a` as the bootstrap superuser; ship the records off the database. | `bp-devops` + `bp-security` | Open |
+| B15-F8 | Which `jobs.kind` may record a late `Published` for a job with no live lease (spec §2.12.5), and through which binding. | `bp-integrations` | Open (worker story) |
 | B15-F4L | App and worker can take `ACCESS EXCLUSIVE` on `jobs`, `tenants`, `pauses` and `connected_accounts` (round 2, R2-4, baseline). `LOCK TABLE` needs table-level `UPDATE`, `DELETE` or `TRUNCATE`: they hold `UPDATE` and `DELETE` on the last three, which the app needs (settings, pauses, accounts), and only `DELETE` on `jobs`, which is unguarded by the B15 trigger. Not revoked in this story, because no worker or API design yet says whether `jobs` rows are deleted. Mitigation: the app, worker and sweep connections set `lock_timeout` (proposed 5 s), so a held lock fails callers fast instead of queueing every tenant. Decide whether to revoke `DELETE ON jobs` from app and worker before the worker story. | `bp-devops` (`lock_timeout`) + `bp-architect` (`jobs` DELETE) | Open |
 
 ## Open questions
