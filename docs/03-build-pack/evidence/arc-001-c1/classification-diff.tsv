@@ -1,0 +1,182 @@
+approved_pointer	c1_pointer	before(kind/current/class)	after(kind/current/class)	explanation
+#/components/schemas/Error	#/components/schemas/Error	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Error/properties/error	#/components/schemas/Error/properties/error	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Error/properties/error/properties/details	#/components/schemas/Error/properties/error/properties/details	object/true/extensible	object/true/extensible	B2: extensible, value kept (true)
+#/components/schemas/PageInfo	#/components/schemas/PageInfo	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Job	#/components/schemas/Job	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Job/properties/progress	#/components/schemas/Job/properties/progress	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Job/properties/result	#/components/schemas/Job/properties/result	object/true/extensible	object/true/extensible	B3: extensible, value kept (true)
+#/components/schemas/Job/properties/error	#/components/schemas/Job/properties/error	object/true/extensible	object/true/extensible	B4: extensible, value kept (true)
+#/components/schemas/Job/properties/links	#/components/schemas/Job/properties/links	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/JobAccepted	#/components/schemas/JobAccepted	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Me	#/components/schemas/Me	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Me/properties/user	#/components/schemas/Me/properties/user	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Session	#/components/schemas/Session	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/OtpStartRequest	#/components/schemas/OtpStartRequest	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/OtpVerifyRequest	#/components/schemas/OtpVerifyRequest	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/SessionCreated	#/components/schemas/SessionCreated	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Tenant	#/components/schemas/Tenant	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/TenantUpdate	#/components/schemas/TenantUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Entitlement	#/components/schemas/Entitlement	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/EntitlementSet	#/components/schemas/EntitlementSet	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/UsageMeter	#/components/schemas/UsageMeter	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/UsageLedgerEntry	#/components/schemas/UsageLedgerEntry	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Workspace	#/components/schemas/Workspace	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/WorkspaceCreate	#/components/schemas/WorkspaceCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/WorkspaceUpdate	#/components/schemas/WorkspaceUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Membership	#/components/schemas/Membership	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Invitation	#/components/schemas/Invitation	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/InvitationCreate	#/components/schemas/InvitationCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Brand	#/components/schemas/Brand	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/BrandCreate	#/components/schemas/BrandCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/BrandUpdate	#/components/schemas/BrandUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/FieldProvenance	#/components/schemas/FieldProvenance	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/BrandProfileVersion	#/components/schemas/BrandProfileVersion	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/BrandProfileVersion/properties/content	#/components/schemas/BrandProfileVersion/properties/content	object/true/extensible	object/true/extensible	B5: extensible, value kept (true)
+#/components/schemas/BrandProfileVersion/properties/field_provenance	#/components/schemas/BrandProfileVersion/properties/field_provenance	map/schema/extensible	map/schema/extensible	B6: extensible, value kept (schema)
+#/components/schemas/BrandProfileVersionCreate	#/components/schemas/BrandProfileVersionCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/BrandProfileVersionCreate/properties/content	#/components/schemas/BrandProfileVersionCreate/properties/content	object/true/extensible	object/true/extensible	B7: extensible, value kept (true)
+#/components/schemas/BrandProfileVersionCreate/properties/field_provenance	#/components/schemas/BrandProfileVersionCreate/properties/field_provenance	map/schema/extensible	map/schema/extensible	B8: extensible, value kept (schema)
+#/components/schemas/BrandRule	#/components/schemas/BrandRule	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/BrandRule/properties/body	#/components/schemas/BrandRule/properties/body	object/true/extensible	object/true/extensible	B9: extensible, value kept (true)
+#/components/schemas/BrandRuleWrite	#/components/schemas/BrandRuleWrite	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/BrandRuleWrite/properties/body	#/components/schemas/BrandRuleWrite/properties/body	object/true/extensible	object/true/extensible	B10: extensible, value kept (true)
+#/components/schemas/KnowledgeSource	#/components/schemas/KnowledgeSource	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/KnowledgeSourceCreate	#/components/schemas/KnowledgeSourceCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/SocialConnection	#/components/schemas/SocialConnection	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/OAuthStartRequest	#/components/schemas/OAuthStartRequest	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/OAuthStartResponse	#/components/schemas/OAuthStartResponse	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ConnectedAccount	#/components/schemas/ConnectedAccount	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ConnectedAccount/properties/capability_summary	#/components/schemas/ConnectedAccount/properties/capability_summary	map/schema/extensible	map/schema/extensible	B11: extensible, value kept (schema)
+#/components/schemas/Capability	#/components/schemas/Capability	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Capability/properties/limit	#/components/schemas/Capability/properties/limit	object/true/provider	object/true/provider	B12: provider, value kept (true)
+#/components/schemas/CapabilitySnapshot	#/components/schemas/CapabilitySnapshot	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/CapabilitySnapshot/properties/capabilities	#/components/schemas/CapabilitySnapshot/properties/capabilities	map/schema/extensible	map/schema/extensible	B13: extensible, value kept (schema)
+#/components/schemas/WebhookSubscription	#/components/schemas/WebhookSubscription	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PolicyRule	#/components/schemas/PolicyRule	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PolicyRule/properties/scope	#/components/schemas/PolicyRule/properties/scope	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PolicyRule/properties/definition	#/components/schemas/PolicyRule/properties/definition	object/true/extensible	object/true/extensible	B14: extensible, value kept (true)
+#/components/schemas/PolicyRuleWrite	#/components/schemas/PolicyRuleWrite	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PolicyRuleWrite/properties/scope	#/components/schemas/PolicyRuleWrite/properties/scope	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PolicyRuleWrite/properties/definition	#/components/schemas/PolicyRuleWrite/properties/definition	object/true/extensible	object/true/extensible	B15: extensible, value kept (true)
+#/components/schemas/AutonomySettings	#/components/schemas/AutonomySettings	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AutonomySettings/properties/overrides/items	#/components/schemas/AutonomySettings/properties/overrides/items	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AutonomySettings/properties/quiet_hours	#/components/schemas/AutonomySettings/properties/quiet_hours	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AutonomySettings/properties/frequency	#/components/schemas/AutonomySettings/properties/frequency	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AutonomySettingsWrite	#/components/schemas/AutonomySettingsWrite	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/AutonomySettingsWrite/properties/overrides/items	#/components/schemas/AutonomySettingsWrite/properties/overrides/items	object/true/closed	object/false/closed	B16 (flag B-1): took twin shape, true -> false (closed)
+#/components/schemas/AutonomySettingsWrite/properties/quiet_hours	#/components/schemas/AutonomySettingsWrite/properties/quiet_hours	object/true/closed	object/false/closed	B17 (flag B-1): took twin shape, true -> false (closed)
+#/components/schemas/AutonomySettingsWrite/properties/frequency	#/components/schemas/AutonomySettingsWrite/properties/frequency	object/true/closed	object/false/closed	B18 (flag B-1): took twin shape, true -> false (closed)
+#/components/schemas/Pause	#/components/schemas/Pause	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Pause/properties/scope	#/components/schemas/Pause/properties/scope	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PauseCreate	#/components/schemas/PauseCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PauseCreate/properties/scope	#/components/schemas/PauseCreate/properties/scope	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/Campaign	#/components/schemas/Campaign	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/CampaignCreate	#/components/schemas/CampaignCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/CampaignUpdate	#/components/schemas/CampaignUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentPillar	#/components/schemas/ContentPillar	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ContentPillarWrite	#/components/schemas/ContentPillarWrite	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentItem	#/components/schemas/ContentItem	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ContentItemCreate	#/components/schemas/ContentItemCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentItemUpdate	#/components/schemas/ContentItemUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/MediaRef	#/components/schemas/MediaRef	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentVersionCreate	#/components/schemas/ContentVersionCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentVersionCreate/properties/body	#/components/schemas/ContentVersionCreate/properties/body	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items	#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ContentVersion	#/components/schemas/ContentVersion	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ContentVersion/properties/body	#/components/schemas/ContentVersion/properties/body	object/true/extensible	object/true/extensible	B19: extensible, value kept (true)
+#/components/schemas/ContentVersion/properties/quality_verdicts/items	#/components/schemas/ContentVersion/properties/quality_verdicts/items	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/Asset	#/components/schemas/Asset	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AssetUploadCreate	#/components/schemas/AssetUploadCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/AssetUploadGrant	#/components/schemas/AssetUploadGrant	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AssetUploadGrant/properties/upload	#/components/schemas/AssetUploadGrant/properties/upload	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AssetUploadGrant/properties/upload/properties/headers	#/components/schemas/AssetUploadGrant/properties/upload/properties/headers	map/schema/provider	map/schema/provider	B20: provider, value kept (schema)
+#/components/schemas/AssetUpdate	#/components/schemas/AssetUpdate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ApprovalRequest	#/components/schemas/ApprovalRequest	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ApprovalRequest/properties/quality_verdicts/items	#/components/schemas/ApprovalRequest/properties/quality_verdicts/items	object/true/closed	object/false/closed	B21 (flag B-2): took twin shape, true -> false (closed)
+#/components/schemas/ApprovalRequestCreate	#/components/schemas/ApprovalRequestCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ApprovalDecision	#/components/schemas/ApprovalDecision	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ApprovalEvent	#/components/schemas/ApprovalEvent	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalApprovalLinkCreate	#/components/schemas/ExternalApprovalLinkCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ExternalApprovalLink	#/components/schemas/ExternalApprovalLink	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalApprovalLinkIssued	#/components/schemas/ExternalApprovalLinkIssued	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalApproval	#/components/schemas/ExternalApproval	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalApproval/properties/content	#/components/schemas/ExternalApproval/properties/content	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalApproval/properties/content/properties/caption_by_platform	#/components/schemas/ExternalApproval/properties/content/properties/caption_by_platform	map/schema/extensible	map/schema/extensible	B22: extensible, value kept (schema)
+#/components/schemas/ExternalApproval/properties/content/properties/media/items	#/components/schemas/ExternalApproval/properties/content/properties/media/items	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/ExternalDecision	#/components/schemas/ExternalDecision	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/ExternalDecisionResult	#/components/schemas/ExternalDecisionResult	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishTargetRequest	#/components/schemas/PublishTargetRequest	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PublishTargetRequest/properties/platform_options	#/components/schemas/PublishTargetRequest/properties/platform_options	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PublishRequestCreate	#/components/schemas/PublishRequestCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PublishRequestAccepted	#/components/schemas/PublishRequestAccepted	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishRequestAccepted/properties/publish_request	#/components/schemas/PublishRequestAccepted/properties/publish_request	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items	#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishJob	#/components/schemas/PublishJob	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishJob/properties/last_error	#/components/schemas/PublishJob/properties/last_error	object/true/extensible	object/true/extensible	B23: extensible, value kept (true)
+#/components/schemas/PublishJob/properties/links	#/components/schemas/PublishJob/properties/links	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishAttempt	#/components/schemas/PublishAttempt	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/UnknownOutcomeResolution	#/components/schemas/UnknownOutcomeResolution	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/PlatformPost	#/components/schemas/PlatformPost	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PostMetricsRow	#/components/schemas/PostMetricsRow	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PostMetricsRow/properties/metrics	#/components/schemas/PostMetricsRow/properties/metrics	map/schema/extensible	map/schema/extensible	B24: extensible, value kept (schema)
+#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties	#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties	oneOf/absent/wrapper-exempt	oneOf/absent/wrapper-exempt	D1: wrapper unchanged, no keywords
+#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties/oneOf/1	#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties/oneOf/1	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AssistedTask	#/components/schemas/AssistedTask	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishKit	#/components/schemas/PublishKit	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/PublishKit/properties/media/items	#/components/schemas/PublishKit/properties/media/items	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AssistedTaskComplete	#/components/schemas/AssistedTaskComplete	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/CalendarEntry	#/components/schemas/CalendarEntry	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AuditEvent	#/components/schemas/AuditEvent	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/AuditEventDetail	#/components/schemas/AuditEventDetail	allOf/absent/flatten-to-closed	object/false/closed	D2: allOf flattened into one closed object
+#/components/schemas/AuditEventDetail/allOf/1		object/absent/folded-into-AuditEventDetail	(removed)	A.2: folded into the flat AuditEventDetail (removed)
+#/components/schemas/AuditEventDetail/allOf/1/properties/before	#/components/schemas/AuditEventDetail/properties/before	object/true/extensible	object/true/extensible	B25: extensible, value kept (true), pointer moved by the flattening
+#/components/schemas/AuditEventDetail/allOf/1/properties/after	#/components/schemas/AuditEventDetail/properties/after	object/true/extensible	object/true/extensible	B26: extensible, value kept (true), pointer moved by the flattening
+#/components/schemas/AuditEventDetail/allOf/1/properties/policy_decision	#/components/schemas/AuditEventDetail/properties/policy_decision	object/true/extensible	object/true/extensible	B27: extensible, value kept (true), pointer moved by the flattening
+#/components/schemas/DataRequestCreate	#/components/schemas/DataRequestCreate	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/DataRequestCreate/properties/subject	#/components/schemas/DataRequestCreate/properties/subject	object/false/closed	object/false/closed	E: already false, unchanged
+#/components/schemas/DataRequest	#/components/schemas/DataRequest	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/components/schemas/DataRequest/properties/consequences	#/components/schemas/DataRequest/properties/consequences	object/true/extensible	object/true/extensible	B28: extensible, value kept (true)
+#/paths/~1auth~1sessions/get/responses/200/content/application~1json/schema	#/paths/~1auth~1sessions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1me~1memberships/get/responses/200/content/application~1json/schema	#/paths/~1me~1memberships/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1usage/get/responses/200/content/application~1json/schema	#/paths/~1usage/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1usage~1ledger/get/responses/200/content/application~1json/schema	#/paths/~1usage~1ledger/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces/get/responses/200/content/application~1json/schema	#/paths/~1workspaces/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1members/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1members/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/requestBody/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/requestBody/content/application~1json/schema	object/false/closed	object/false/closed	E: already false, unchanged
+#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1invitations:accept/post/requestBody/content/application~1json/schema	#/paths/~1invitations:accept/post/requestBody/content/application~1json/schema	object/false/closed	object/false/closed	E: already false, unchanged
+#/paths/~1workspaces~1{workspaceId}~1brands/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1brands/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1brands~1{brandId}~1profile~1versions/get/responses/200/content/application~1json/schema	#/paths/~1brands~1{brandId}~1profile~1versions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1brands~1{brandId}~1rules/get/responses/200/content/application~1json/schema	#/paths/~1brands~1{brandId}~1rules/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses/200/content/application~1json/schema	#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses/200/content/application~1json/schema	#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses/200/content/application~1json/schema	#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses/200/content/application~1json/schema	#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1policies/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1policies/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1pauses/get/responses/200/content/application~1json/schema	#/paths/~1pauses/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1pauses~1{pauseId}:resume/post/requestBody/content/application~1json/schema	#/paths/~1pauses~1{pauseId}:resume/post/requestBody/content/application~1json/schema	object/false/closed	object/false/closed	E: already false, unchanged
+#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1content-items~1{itemId}~1versions/get/responses/200/content/application~1json/schema	#/paths/~1content-items~1{itemId}~1versions/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1assets/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1assets/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1approval-events/get/responses/200/content/application~1json/schema	#/paths/~1approval-events/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1approvals~1{approvalId}~1external-links/get/responses/200/content/application~1json/schema	#/paths/~1approvals~1{approvalId}~1external-links/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses/200/content/application~1json/schema	#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses/200/content/application~1json/schema	#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1audit-events/get/responses/200/content/application~1json/schema	#/paths/~1audit-events/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema	#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema	object/false/closed	object/false/closed	E: already false, unchanged
+#/paths/~1data-requests/get/responses/200/content/application~1json/schema	#/paths/~1data-requests/get/responses/200/content/application~1json/schema	object/absent/closed	object/false/closed	A.1: absent -> false (closed)
+#/paths/~1webhooks~1{provider}/post/requestBody/content/application~1json/schema	#/paths/~1webhooks~1{provider}/post/requestBody/content/application~1json/schema	object/true/provider	object/true/provider	B1: provider, value kept (true)
+	#/components/schemas/ValidationFailedDetails	(new)	object/false/closed	Added by spec §2.10 item 1 or 2 (closed)
+	#/components/schemas/ValidationFailedDetails/properties/field_errors/items	(new)	object/false/closed	Added by spec §2.10 item 1 or 2 (closed)
+	#/paths/~1health/get/responses/200/content/application~1json/schema	(new)	object/false/closed	Added by spec §2.10 item 1 or 2 (closed)

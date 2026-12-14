@@ -1,0 +1,33 @@
+# Register of approved exceptions to the lint gate for openapi.yaml (ARC-001 spec §2.3.4, D-11).
+# Each entry must match one pointer in .redocly.lint-ignore.yaml, and vice versa for every non-baseline pointer.
+# Approval: the product owner, by approving the contract PR that adds the entry. No agent approves its own exception.
+# Expiry: `expires_on` (at most 90 days ahead) or, only for a permanent design fact, `review_trigger`.
+exceptions:
+  - id: E-1
+    rule: operation-2xx-response
+    pointer: "#/paths/~1social~1oauth~1callback/get/responses"
+    reason: Success is a 302 redirect back into the app (browser navigation), not a 2xx.
+    approved_by: product owner
+    approved_on: 2026-12-14
+    pr: 7
+    review_trigger: oauthCallback changes
+  - id: E-2
+    rule: operation-4xx-response
+    pointer: "#/paths/~1health/get/responses"
+    reason: >-
+      getHealth (spec §2.10 item 1) takes no parameters, no body and no authentication, so it has no client error
+      to document; its only failures are 5xx through `default`. The spec defines it as 200 plus `default`.
+    approved_by: PENDING (product owner, by approving the C-1 PR)
+    approved_on: null
+    pr: null
+    review_trigger: getHealth changes
+  - id: E-3
+    rule: no-unused-components
+    pointer: "#/components/schemas/ValidationFailedDetails"
+    reason: >-
+      Documents the `error.details` of `validation_failed` (spec §2.10 item 2, §6.2). `Error.error.details` stays an
+      open object typed per error code (Appendix B, B2), so no operation references this schema directly.
+    approved_by: PENDING (product owner, by approving the C-1 PR)
+    approved_on: null
+    pr: null
+    review_trigger: Error.error.details or ValidationFailedDetails changes

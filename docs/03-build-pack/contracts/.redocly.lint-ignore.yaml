@@ -1,13 +1,162 @@
-# Reviewed exceptions to the Redocly lint rules for openapi.yaml. Read by `@redocly/cli lint` (it looks for this
-# file next to the lint configuration or in the working directory). `openapi-typescript@7.13.0` does NOT read it:
-# its bundled lint ignores this file (see ../evidence/ARC-001-C0-oauth-callback.md).
+# Suppressions for openapi.yaml, read by `@redocly/cli lint` with redocly.yaml (the lint gate, `contracts:lint`).
+# `openapi-typescript@7.13.0` does NOT read this file: its bundled lint ignores it (see
+# ../evidence/ARC-001-C0-oauth-callback.md §5). Generation uses redocly.generate.yaml instead (spec §2.3.1).
 #
-# Each entry needs: the rule, the JSON pointer, a reason, the approver and an expiry or review date.
-# Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3 (D-11).
-#
-# oauthCallback (GET /social/oauth/callback): success is a 302 redirect, not a 2xx (see the operation's
-#   302 description). Added by ARC-001-C0, 2026-12-14. Approver: product owner (on merge).
-#   Expiry: none while the callback is a browser redirect; review whenever the operation changes.
+# Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3.3 (baseline) and §2.3.4 (exceptions) (D-11).
+# This file holds exactly two kinds of entry, and nothing else:
+#   - BASELINE: the findings frozen in lint-baseline.json (134: 110 operation-4xx-response, 24 tag-description).
+#     The baseline only shrinks; a fixed finding is removed here and from lint-baseline.json in the same PR.
+#   - EXCEPTIONS: each listed in lint-exceptions.yaml with its reason, approver and expiry or review trigger.
+#     E-1 oauthCallback 302 (approved: merged with C0, PR #7).
+#     E-2 getHealth has no 4xx, and E-3 ValidationFailedDetails is a documentation component: PROPOSED by
+#     ARC-001 C-1; approved only if the product owner approves the C-1 PR (spec §2.3.4).
 openapi.yaml:
+  # EXCEPTION E-1. oauthCallback (GET /social/oauth/callback): success is a 302 redirect, not a 2xx (see the
+  #   operation's 302 description). Added by ARC-001-C0, 2026-12-14. Approver: product owner (on merge).
+  #   Review whenever the operation changes.
   operation-2xx-response:
     - '#/paths/~1social~1oauth~1callback/get/responses'
+  # BASELINE (110 operations that return errors through `default`) plus EXCEPTION E-2 (getHealth, last entry).
+  operation-4xx-response:
+    - '#/paths/~1auth~1otp~1start/post/responses'
+    - '#/paths/~1auth~1otp~1verify/post/responses'
+    - '#/paths/~1auth~1session/get/responses'
+    - '#/paths/~1auth~1session/delete/responses'
+    - '#/paths/~1auth~1sessions/get/responses'
+    - '#/paths/~1auth~1sessions~1{sessionId}/delete/responses'
+    - '#/paths/~1me/get/responses'
+    - '#/paths/~1me~1memberships/get/responses'
+    - '#/paths/~1tenant/get/responses'
+    - '#/paths/~1tenant/patch/responses'
+    - '#/paths/~1tenant~1entitlements/get/responses'
+    - '#/paths/~1usage/get/responses'
+    - '#/paths/~1usage~1ledger/get/responses'
+    - '#/paths/~1workspaces/get/responses'
+    - '#/paths/~1workspaces/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}/patch/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1members/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/delete/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1invitations/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1invitations~1{invitationId}/delete/responses'
+    - '#/paths/~1invitations:accept/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1brands/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1brands/post/responses'
+    - '#/paths/~1brands~1{brandId}/get/responses'
+    - '#/paths/~1brands~1{brandId}/patch/responses'
+    - '#/paths/~1brands~1{brandId}~1profile/get/responses'
+    - '#/paths/~1brands~1{brandId}~1profile~1versions/get/responses'
+    - '#/paths/~1brands~1{brandId}~1profile~1versions/post/responses'
+    - '#/paths/~1brands~1{brandId}~1profile~1versions~1{version}/get/responses'
+    - '#/paths/~1brands~1{brandId}~1profile~1versions~1{version}:restore/post/responses'
+    - '#/paths/~1brands~1{brandId}~1rules/get/responses'
+    - '#/paths/~1brands~1{brandId}~1rules~1{ruleKey}/put/responses'
+    - '#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses'
+    - '#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses'
+    - '#/paths/~1brands~1{brandId}~1knowledge-sources/post/responses'
+    - '#/paths/~1knowledge-sources~1{sourceId}/get/responses'
+    - '#/paths/~1knowledge-sources~1{sourceId}/delete/responses'
+    - '#/paths/~1knowledge-sources~1{sourceId}:reingest/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1social~1connections:oauth-start/post/responses'
+    - '#/paths/~1social~1connections~1{connectionId}/get/responses'
+    - '#/paths/~1social~1connections~1{connectionId}:reauthorize/post/responses'
+    - '#/paths/~1social~1connections~1{connectionId}:disconnect/post/responses'
+    - '#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses'
+    - '#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions:resubscribe/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses'
+    - '#/paths/~1social~1accounts~1{accountId}/get/responses'
+    - '#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses'
+    - '#/paths/~1social~1accounts~1{accountId}~1capabilities:probe/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1policies/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1policies/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1autonomy/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/post/responses'
+    - '#/paths/~1pauses/get/responses'
+    - '#/paths/~1pauses/post/responses'
+    - '#/paths/~1pauses~1{pauseId}:resume/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1campaigns/post/responses'
+    - '#/paths/~1campaigns~1{campaignId}/get/responses'
+    - '#/paths/~1campaigns~1{campaignId}/patch/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1content-pillars/post/responses'
+    - '#/paths/~1content-pillars~1{pillarId}/patch/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1content-items/post/responses'
+    - '#/paths/~1content-items~1{itemId}/get/responses'
+    - '#/paths/~1content-items~1{itemId}/patch/responses'
+    - '#/paths/~1content-items~1{itemId}~1versions/get/responses'
+    - '#/paths/~1content-items~1{itemId}~1versions/post/responses'
+    - '#/paths/~1content-items~1{itemId}~1versions~1{versionId}/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1assets/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1assets:upload/post/responses'
+    - '#/paths/~1assets~1{assetId}:complete/post/responses'
+    - '#/paths/~1assets~1{assetId}/get/responses'
+    - '#/paths/~1assets~1{assetId}/delete/responses'
+    - '#/paths/~1assets~1{assetId}/patch/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1approvals/post/responses'
+    - '#/paths/~1approvals~1{approvalId}/get/responses'
+    - '#/paths/~1approvals~1{approvalId}:approve/post/responses'
+    - '#/paths/~1approvals~1{approvalId}:reject/post/responses'
+    - '#/paths/~1approvals~1{approvalId}:request-changes/post/responses'
+    - '#/paths/~1approval-events/get/responses'
+    - '#/paths/~1approvals~1{approvalId}~1external-links/get/responses'
+    - '#/paths/~1approvals~1{approvalId}~1external-links/post/responses'
+    - '#/paths/~1external-links~1{linkId}:revoke/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1publish-jobs/post/responses'
+    - '#/paths/~1publish-jobs~1{jobId}/get/responses'
+    - '#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses'
+    - '#/paths/~1publish-jobs~1{jobId}:cancel/post/responses'
+    - '#/paths/~1publish-jobs~1{jobId}:resolve-unknown/post/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses'
+    - '#/paths/~1published-posts~1{postId}/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses'
+    - '#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses'
+    - '#/paths/~1assisted-tasks~1{taskId}/get/responses'
+    - '#/paths/~1assisted-tasks~1{taskId}~1publish-kit/get/responses'
+    - '#/paths/~1audit-events/get/responses'
+    - '#/paths/~1audit-events~1{eventId}/get/responses'
+    - '#/paths/~1audit-events:export/post/responses'
+    - '#/paths/~1data-requests/get/responses'
+    - '#/paths/~1data-requests/post/responses'
+    - '#/paths/~1data-requests~1{requestId}/get/responses'
+    - '#/paths/~1jobs~1{jobId}/get/responses'
+    # EXCEPTION E-2 (proposed, C-1): getHealth takes no input and no auth; its only failures are 5xx through `default`.
+    - '#/paths/~1health/get/responses'
+  # BASELINE (24 tags without a description).
+  tag-description:
+    - '#/tags/0/description'
+    - '#/tags/1/description'
+    - '#/tags/2/description'
+    - '#/tags/3/description'
+    - '#/tags/4/description'
+    - '#/tags/5/description'
+    - '#/tags/6/description'
+    - '#/tags/7/description'
+    - '#/tags/8/description'
+    - '#/tags/9/description'
+    - '#/tags/10/description'
+    - '#/tags/11/description'
+    - '#/tags/12/description'
+    - '#/tags/13/description'
+    - '#/tags/14/description'
+    - '#/tags/15/description'
+    - '#/tags/16/description'
+    - '#/tags/17/description'
+    - '#/tags/18/description'
+    - '#/tags/19/description'
+    - '#/tags/20/description'
+    - '#/tags/21/description'
+    - '#/tags/22/description'
+    - '#/tags/23/description'
+  # EXCEPTION E-3 (proposed, C-1): ValidationFailedDetails documents `error.details` for validation_failed;
+  #   Error.error.details stays an open object (Appendix B, B2), so no schema references it (spec §2.10 item 2).
+  no-unused-components:
+    - '#/components/schemas/ValidationFailedDetails'
