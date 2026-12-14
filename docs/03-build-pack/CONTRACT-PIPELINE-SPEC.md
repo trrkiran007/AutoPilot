@@ -1247,7 +1247,7 @@ no longer matches a finding.
 
 **AC-68 Copied schemas cannot drift apart (B1).** Owner, 2026-12-14 (B0 round 2 authorisation), verbatim: "Keep
 the explicit schemas rather than introducing a closed allOf composition that would reintroduce the issue D-4
-resolved." C-1 keeps two sets of deliberate copies, so `contracts:lint` includes one mandatory validator (not an
+resolved." Restated in full by the owner (DECISIONS.md B0R2-CD2), verbatim: "Keep the duplicated contract schemas explicitly defined in full. Do not refactor them into `$ref` or `allOf` compositions at this stage. Their duplication is accepted, but schema drift is not." B1 must include automated structural-equivalence tests ensuring: "`AuditEventDetail` retains the same 11 shared properties and definitions as `AuditEvent`." "`AutonomySettingsWrite.overrides.items`, `quiet_hours` and `frequency` remain structurally identical to their corresponding read-side definitions in `AutonomySettings`." "Independent mutations to either copy cause the relevant test to fail." "These checks are mandatory B1 acceptance criteria, not optional diagnostics." C-1 keeps two sets of deliberate copies, so `contracts:lint` includes one mandatory validator (not an
 optional diagnostic) that compares them as parsed JSON values, by deep equality including annotations
 (`description`, `example`); keyword order inside a schema object is ignored, property order is not:
 - **(a) `AuditEventDetail` and `AuditEvent`.** The first eleven entries of `AuditEventDetail.properties` have the

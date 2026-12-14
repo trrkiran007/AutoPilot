@@ -281,6 +281,7 @@ the `AutonomySettings` read-side shapes. Spec: `docs/03-build-pack/CONTRACT-PIPE
 | ID | Subject | Owner's ruling | Status | Where |
 |---|---|---|---|---|
 | B0R2-CD | Explicit copies versus composition for `AuditEventDetail`/`AuditEvent` and `AutonomySettingsWrite`/`AutonomySettings` | "Keep the explicit schemas rather than introducing a closed allOf composition that would reintroduce the issue D-4 resolved." B1 adds a copy-drift invariant with negative tests proving that changing either side alone fails. | Decided (owner, 2026-12-14); B1 condition: AC-68 | Spec AC-68 |
+| B0R2-CD2 | Copy-drift ruling, restated in full (supplements B0R2-CD) | "Keep the duplicated contract schemas explicitly defined in full. Do not refactor them into `$ref` or `allOf` compositions at this stage. Their duplication is accepted, but schema drift is not." B1 must include automated structural-equivalence tests ensuring: "`AuditEventDetail` retains the same 11 shared properties and definitions as `AuditEvent`." "`AutonomySettingsWrite.overrides.items`, `quiet_hours` and `frequency` remain structurally identical to their corresponding read-side definitions in `AutonomySettings`." "Independent mutations to either copy cause the relevant test to fail." "These checks are mandatory B1 acceptance criteria, not optional diagnostics." | Decided (owner, 2026-12-14); mandatory B1 acceptance criterion AC-68 | Spec AC-68 |
 
 
 ## Open questions
