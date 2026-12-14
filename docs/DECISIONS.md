@@ -233,6 +233,33 @@ suggests it as a way round. Running it on production still needs `bp-security` s
 | B15-F8 | Which `jobs.kind` may record a late `Published` for a job with no live lease (spec §2.12.5), and through which binding. | `bp-integrations` | Open (worker story) |
 | B15-F4L | App and worker can take `ACCESS EXCLUSIVE` on `jobs`, `tenants`, `pauses` and `connected_accounts` (round 2, R2-4, baseline). `LOCK TABLE` needs table-level `UPDATE`, `DELETE` or `TRUNCATE`: they hold `UPDATE` and `DELETE` on the last three, which the app needs (settings, pauses, accounts), and only `DELETE` on `jobs`, which is unguarded by the B15 trigger. Not revoked in this story, because no worker or API design yet says whether `jobs` rows are deleted. Mitigation: the app, worker and sweep connections set `lock_timeout` (proposed 5 s), so a held lock fails callers fast instead of queueing every tenant. Decide whether to revoke `DELETE ON jobs` from app and worker before the worker story. | `bp-devops` (`lock_timeout`) + `bp-architect` (`jobs` DELETE) | Open |
 
+## Contract pipeline (ARC-001), owner review 2026-12-14
+
+**P-011 (ARC-001 phase A): contract-first code generation.** The product owner reviewed PR #6 on 2026-12-14 and
+approved the direction with amendments. Full plan, acceptance criteria and evidence requirements:
+`docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` (§7). Rulings are quoted verbatim. A decision marked "conditions
+pending" is not approved until the owner has reviewed the named evidence.
+
+| ID | Subject | Owner's ruling (verbatim) | Status | Condition and evidence |
+|---|---|---|---|---|
+| D-1 | Story ID and scope | "Approve ARC-001." | Approved (owner, 2026-12-14) | — |
+| D-2 | Contract is the source | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | Approved (owner, 2026-12-14) | ADR-0017 amended in PR #6. |
+| D-3 | zod generator | **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed." (Supersedes the first review, verbatim: "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review.) | orval 8.53.0 selected as preferred (owner, 2026-12-14); `@hey-api/openapi-ts` 0.99.0 rejected in its tested configuration (strips provider fields, accepts unknown fields on closed objects); final lock not approved; **D-3 open** | B0 round 1 reviewed (`docs/03-build-pack/evidence/arc-001-b0/README.md`). Round 2 gates on the actual C-1 contract after C1 merges (spec §2.11, §5). **B1 blocked** until they pass and the owner formally closes D-3. |
+| D-4 | `additionalProperties` | **Second review (2026-12-14), verbatim:** "D-4 is approved for the current contract. The C-1 OpenAPI changes still require a separate review." Approved: the 102 retained Appendix A objects as closed; the AuditEventDetail flattening; the 28 Appendix B open-valued objects, including the 4 corrected shapes; the 2 composition wrappers treated separately; the 45 already-false objects staying closed. (First review: "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually.") | **Approved for the current contract (2026-12-14); C-1 contract implementation subject to separate review.** | Machine-derived inventory and spec Appendices A, B, D, E (`docs/03-build-pack/evidence/arc-001-b0/`). The C-1 PR that applies them is reviewed separately. |
+| D-5 | Generated files committed | "Approve committed generated files, protected by deterministic regeneration and drift verification." | Approved (owner, 2026-12-14) | — |
+| D-6 | Response contract violations | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | Approved with conditions; conditions pending | Diagnostic specified (spec §2.5.3); AC-26, AC-56, AC-57 passing, reviewed in B3. |
+| D-7 | Web response validation | "Approve error validation always and success validation in development and tests, with production shadow validation considered separately." | Approved (owner, 2026-12-14) | Follow-up ARC-003: production shadow validation. |
+| D-8 | Validation failures | "Approve 422 for validation failures. Never echo untrusted input." | Approved (owner, 2026-12-14) | — |
+| D-9 | Event contracts | "Approve deferral of event contracts to ARC-002." | Approved (owner, 2026-12-14) | — |
+| D-10 | Ownership split | "Approve the ownership split, with explicit one-writer enforcement." | Approved with conditions; conditions pending | Path-ownership CI check (spec §2.14, AC-62); `CLAUDE.md` §3 rows added by the owner. |
+| D-11 | Lint rules | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | Approved with conditions; conditions pending | Owner review of spec §2.3 and Appendix C; AC-60, AC-61. |
+| D-12 | TypeScript 6 and `openapi-typescript` | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | Approved with conditions; conditions pending | Three proofs (spec §2.12, AC-59), recorded in B1. |
+| D-13 | Toolchain (ADR-0019) | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | Approved with conditions; conditions pending | CI `toolchain` job (spec §2.13, AC-58). |
+
+Owner instruction, verbatim: "Resolve the OAuth callback success-response defect in a separate contract PR before
+implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge. QA, for the record: `bp-qa`
+authors its tests independently and must disclose every removed or weakened assertion (D-019).
+
 ## Open questions
 
 | ID | Question | Owner | Status |

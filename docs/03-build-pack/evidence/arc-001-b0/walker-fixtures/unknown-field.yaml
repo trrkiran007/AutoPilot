@@ -1,0 +1,20 @@
+# Walker self-test (SYNTHETIC). Fields the walker does not know must fail the run (exit 1), each named.
+openapi: 3.1.0
+info: { title: walker fixture, version: "0" }
+paths:
+  /p:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                propertis: { hidden: { type: object } }
+      requestBodys: { content: { application/json: { schema: { type: object } } } }
+components:
+  schemas:
+    A: { type: object, properties: { x: { type: string } }, additionalProperties: false, x-bp-object-class: closed }
+  futureSchemaHome:
+    B: { type: object }

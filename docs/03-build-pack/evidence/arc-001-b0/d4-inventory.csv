@@ -1,0 +1,179 @@
+pointer,kind,properties,current,group,classification,proposed,review,note
+#/components/schemas/Error,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Error/properties/error,object,8,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Error/properties/error/properties/details,object,0,true,B,extensible,true (keep),B2,Typed per error code.
+#/components/schemas/PageInfo,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Job,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Job/properties/progress,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Job/properties/result,object,0,true,B,extensible,true (keep),B3,Shape depends on job kind.
+#/components/schemas/Job/properties/error,object,0,true,B,extensible,true (keep),B4,Same envelope as Error.error.
+#/components/schemas/Job/properties/links,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/JobAccepted,object,1,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Me,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Me/properties/user,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Session,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/OtpStartRequest,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/OtpVerifyRequest,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/SessionCreated,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Tenant,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/TenantUpdate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Entitlement,object,6,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/EntitlementSet,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/UsageMeter,object,5,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/UsageLedgerEntry,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Workspace,object,5,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/WorkspaceCreate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/WorkspaceUpdate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Membership,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Invitation,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/InvitationCreate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Brand,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/BrandCreate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/BrandUpdate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/FieldProvenance,object,4,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/BrandProfileVersion,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/BrandProfileVersion/properties/content,object,0,true,B,extensible,true (keep),B5,"Structured profile, evolving with onboarding."
+#/components/schemas/BrandProfileVersion/properties/field_provenance,map,0,schema,B,extensible,schema (keep),B6,Typed map: profile field -> FieldProvenance.
+#/components/schemas/BrandProfileVersionCreate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/BrandProfileVersionCreate/properties/content,object,0,true,B,extensible,true (keep),B7,Request twin of B5.
+#/components/schemas/BrandProfileVersionCreate/properties/field_provenance,map,0,schema,B,extensible,schema (keep),B8,"Typed map, request twin of B6."
+#/components/schemas/BrandRule,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/BrandRule/properties/body,object,0,true,B,extensible,true (keep),B9,Per-kind rule body.
+#/components/schemas/BrandRuleWrite,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/BrandRuleWrite/properties/body,object,0,true,B,extensible,true (keep),B10,Request twin of B9.
+#/components/schemas/KnowledgeSource,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/KnowledgeSourceCreate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/SocialConnection,object,10,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/OAuthStartRequest,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/OAuthStartResponse,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ConnectedAccount,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ConnectedAccount/properties/capability_summary,map,0,schema,B,extensible,schema (keep),B11,Typed map keyed by capability name.
+#/components/schemas/Capability,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Capability/properties/limit,object,2,true,B,provider,true (keep),B12,Platform-specific limits (Gap G5).
+#/components/schemas/CapabilitySnapshot,object,12,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/CapabilitySnapshot/properties/capabilities,map,0,schema,B,extensible,schema (keep),B13,Typed map keyed by capability name.
+#/components/schemas/WebhookSubscription,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PolicyRule,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PolicyRule/properties/scope,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PolicyRule/properties/definition,object,0,true,B,extensible,true (keep),B14,Per rule type.
+#/components/schemas/PolicyRuleWrite,object,5,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PolicyRuleWrite/properties/scope,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PolicyRuleWrite/properties/definition,object,0,true,B,extensible,true (keep),B15,Request twin of B14.
+#/components/schemas/AutonomySettings,object,10,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AutonomySettings/properties/overrides/items,object,4,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AutonomySettings/properties/quiet_hours,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AutonomySettings/properties/frequency,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AutonomySettingsWrite,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/AutonomySettingsWrite/properties/overrides/items,object,0,true,B,closed,false (after taking the twin shape),B16 (flag B-1),"Request twin of AutonomySettings overrides[]; declares no properties today, so it takes the read-side shape, then false."
+#/components/schemas/AutonomySettingsWrite/properties/quiet_hours,object,0,true,B,closed,false (after taking the twin shape),B17 (flag B-1),"Request twin of AutonomySettings.quiet_hours { tz, start, end }; takes that shape, then false."
+#/components/schemas/AutonomySettingsWrite/properties/frequency,object,0,true,B,closed,false (after taking the twin shape),B18 (flag B-1),"Request twin of AutonomySettings.frequency; takes that shape, then false."
+#/components/schemas/Pause,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Pause/properties/scope,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PauseCreate,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PauseCreate/properties/scope,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/Campaign,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/CampaignCreate,object,6,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/CampaignUpdate,object,7,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentPillar,object,7,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ContentPillarWrite,object,5,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentItem,object,13,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ContentItemCreate,object,5,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentItemUpdate,object,5,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/MediaRef,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentVersionCreate,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentVersionCreate/properties/body,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items,object,5,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ContentVersion,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ContentVersion/properties/body,object,0,true,B,extensible,true (keep),B19,Per content type and platform.
+#/components/schemas/ContentVersion/properties/quality_verdicts/items,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/Asset,object,16,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AssetUploadCreate,object,6,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/AssetUploadGrant,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AssetUploadGrant/properties/upload,object,4,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AssetUploadGrant/properties/upload/properties/headers,map,0,schema,B,provider,schema (keep),B20,Typed map of storage-provider signing headers.
+#/components/schemas/AssetUpdate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ApprovalRequest,object,14,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ApprovalRequest/properties/quality_verdicts/items,object,0,true,B,closed,false (after taking the twin shape),B21 (flag B-2),"Same verdict as ContentVersion.quality_verdicts[]; declares no properties today, so it takes that shape, then false."
+#/components/schemas/ApprovalRequestCreate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ApprovalDecision,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ApprovalEvent,object,9,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalApprovalLinkCreate,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ExternalApprovalLink,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalApprovalLinkIssued,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalApproval,object,5,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalApproval/properties/content,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalApproval/properties/content/properties/caption_by_platform,map,0,schema,B,extensible,schema (keep),B22,Typed map keyed by platform.
+#/components/schemas/ExternalApproval/properties/content/properties/media/items,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/ExternalDecision,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/ExternalDecisionResult,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishTargetRequest,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PublishTargetRequest/properties/platform_options,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PublishRequestCreate,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PublishRequestAccepted,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishRequestAccepted/properties/publish_request,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishJob,object,21,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishJob/properties/last_error,object,0,true,B,extensible,true (keep),B23,Error fields without correlation.
+#/components/schemas/PublishJob/properties/links,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishAttempt,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/UnknownOutcomeResolution,object,3,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/PlatformPost,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PostMetricsRow,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PostMetricsRow/properties/metrics,map,0,schema,B,extensible,schema (keep),B24,Typed map keyed by metric name; value is a oneOf.
+#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties,oneOf,0,absent,composition,wrapper-exempt,none (wrapper),D1,Composition wrapper; takes no additionalProperties; its object branches are classified as objects.
+#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties/oneOf/1,object,1,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AssistedTask,object,12,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishKit,object,9,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/PublishKit/properties/media/items,object,3,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AssistedTaskComplete,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/CalendarEntry,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AuditEvent,object,11,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/AuditEventDetail,allOf,0,absent,composition,flatten-to-closed,false (after flattening),D2,"allOf [AuditEvent, detail] rewritten as one flat closed object."
+#/components/schemas/AuditEventDetail/allOf/1,object,4,absent,folded,folded-into-AuditEventDetail,n/a (removed),A.2,Detail branch; its properties move into the flat AuditEventDetail.
+#/components/schemas/AuditEventDetail/allOf/1/properties/before,object,0,true,B,extensible,true (keep),B25,Snapshot of the changed entity.
+#/components/schemas/AuditEventDetail/allOf/1/properties/after,object,0,true,B,extensible,true (keep),B26,Snapshot of the changed entity.
+#/components/schemas/AuditEventDetail/allOf/1/properties/policy_decision,object,0,true,B,extensible,true (keep),B27,"Reasons, rule ids, result."
+#/components/schemas/DataRequestCreate,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/DataRequestCreate/properties/subject,object,2,false,E,closed,false (unchanged),E,Already closed.
+#/components/schemas/DataRequest,object,8,absent,A,closed,false,A.1,Application-owned; no value today.
+#/components/schemas/DataRequest/properties/consequences,object,0,true,B,extensible,true (keep),B28,Erasure consequences text and lists.
+#/paths/~1auth~1sessions/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1me~1memberships/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1usage/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1usage~1ledger/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1members/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/requestBody/content/application~1json/schema,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1invitations:accept/post/requestBody/content/application~1json/schema,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/paths/~1workspaces~1{workspaceId}~1brands/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1brands~1{brandId}~1profile~1versions/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1brands~1{brandId}~1rules/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses/200/content/application~1json/schema,object,1,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1policies/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1pauses/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1pauses~1{pauseId}:resume/post/requestBody/content/application~1json/schema,object,1,false,E,closed,false (unchanged),E,Already closed.
+#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1content-items~1{itemId}~1versions/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1assets/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1approval-events/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1approvals~1{approvalId}~1external-links/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1audit-events/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema,object,4,false,E,closed,false (unchanged),E,Already closed.
+#/paths/~1data-requests/get/responses/200/content/application~1json/schema,object,2,absent,A,closed,false,A.1,Application-owned; no value today.
+#/paths/~1webhooks~1{provider}/post/requestBody/content/application~1json/schema,object,0,true,B,provider,true (keep),B1,"Raw platform webhook; signature-verified, validated by the worker."

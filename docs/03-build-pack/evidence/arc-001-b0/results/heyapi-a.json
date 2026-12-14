@@ -1,0 +1,2639 @@
+{
+  "summary": {
+    "input": "a",
+    "generator": "heyapi",
+    "roots": 125,
+    "roots_without_zod_export": [],
+    "roots_synth_invalid": [],
+    "object_nodes_probed": 175,
+    "cases": 431,
+    "ajv_vs_expected_mismatches": [],
+    "zod_vs_expected": {
+      "agree": 179,
+      "disagree": 54,
+      "accepts_but_strips": 198
+    },
+    "disagreements_by_probe": {
+      "unknown-key: expected reject, zod accepts": 54,
+      "unknown-key: expected accept, zod accepts (key stripped)": 198
+    },
+    "t4": {
+      "pass": 22,
+      "fail": 9,
+      "ajv_mismatch": 0
+    }
+  },
+  "t4": [
+    {
+      "id": "T4-01",
+      "schema": "Session",
+      "desc": "Appendix A object (no value today; closed by D-4): unknown top-level key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-02",
+      "schema": "Job",
+      "desc": "Job.progress (missed by the old Appendix A): unknown key inside progress",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-03",
+      "schema": "ListSessionsResponse",
+      "desc": "Inline list envelope (Appendix A): unknown top-level key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-04",
+      "schema": "PauseCreate",
+      "desc": "Already `false` (Appendix D) request body: unknown key",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": null,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-05",
+      "schema": "Job",
+      "desc": "B3 Job.result, extensible `true`, no properties: new key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-06",
+      "schema": "BrandRuleWrite",
+      "desc": "B10 BrandRuleWrite.body, extensible request part: new key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-07",
+      "schema": "Capability",
+      "desc": "B12 Capability.limit, provider `true` WITH declared properties: unknown key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-08",
+      "schema": "ReceiveWebhookBody",
+      "desc": "B1 webhook body, provider `true`: platform payload",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-09",
+      "schema": "Error",
+      "desc": "B2 Error.error.details, extensible: new key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-10a",
+      "schema": "AssetUploadGrant",
+      "desc": "B20 upload.headers typed map (string values): good value",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-10b",
+      "schema": "AssetUploadGrant",
+      "desc": "B20 upload.headers typed map: wrong-typed value (number)",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-11a",
+      "schema": "ConnectedAccount",
+      "desc": "B11 capability_summary typed map ($ref enum): good value",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-11b",
+      "schema": "ConnectedAccount",
+      "desc": "B11 capability_summary typed map: value outside the enum",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-12a",
+      "schema": "BrandProfileVersion",
+      "desc": "B6 field_provenance typed map (FieldProvenance objects): good value",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-12b",
+      "schema": "BrandProfileVersion",
+      "desc": "B6 field_provenance typed map: wrong-typed value (string)",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-12c",
+      "schema": "BrandProfileVersion",
+      "desc": "B6 value object FieldProvenance (Appendix A, closed by D-4): unknown key inside a map value",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-13a",
+      "schema": "PostMetricsRow",
+      "desc": "B24 metrics oneOf map: number branch",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-13b",
+      "schema": "PostMetricsRow",
+      "desc": "B24 metrics oneOf map: object branch { state }",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-13c",
+      "schema": "PostMetricsRow",
+      "desc": "oneOf object branch (closed by D-4) with an unknown key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-13d",
+      "schema": "PostMetricsRow",
+      "desc": "oneOf map: value matching no branch (string)",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-13e",
+      "schema": "PostMetricsRow",
+      "desc": "oneOf map: object branch with a bad enum",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-14a",
+      "schema": "AutonomySettingsWrite",
+      "desc": "B17 quiet_hours (flag B-1): the documented shape",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-14b",
+      "schema": "AutonomySettingsWrite",
+      "desc": "B17 quiet_hours (flag B-1): documented shape plus unknown key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-14c",
+      "schema": "AutonomySettingsWrite",
+      "desc": "B17 quiet_hours (flag B-1): empty object (b takes the required fields of the read twin)",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-15",
+      "schema": "ApprovalRequest",
+      "desc": "B21 quality_verdicts[] (flag B-2): unknown key in a verdict",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-16a",
+      "schema": "AuditEventDetail",
+      "desc": "AuditEventDetail with every documented field (event + detail)",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-16b",
+      "schema": "AuditEventDetail",
+      "desc": "AuditEventDetail with only the AuditEvent fields",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-16c",
+      "schema": "AuditEventDetail",
+      "desc": "AuditEventDetail: unknown top-level key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    },
+    {
+      "id": "T4-16d",
+      "schema": "AuditEventDetail",
+      "desc": "AuditEventDetail: unknown key inside `before` (extensible)",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": true,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-16e",
+      "schema": "AuditEventDetail",
+      "desc": "AuditEventDetail: `before` wrong type (string)",
+      "expected": "reject",
+      "ajv": "reject",
+      "ajv_matches_expected": true,
+      "zod": "reject",
+      "preserved": null,
+      "result": "PASS"
+    },
+    {
+      "id": "T4-17",
+      "schema": "GetAuditEventResponse",
+      "desc": "getAuditEvent 200 (alias of AuditEventDetail): unknown top-level key",
+      "expected": "accept",
+      "ajv": "accept",
+      "ajv_matches_expected": true,
+      "zod": "accept",
+      "preserved": false,
+      "result": "FAIL"
+    }
+  ],
+  "not_agreeing": [
+    {
+      "node": "#/components/schemas/Error/properties/error",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Error",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/progress",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/links",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/progress",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/links",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/JobAccepted",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Me/properties/user",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Membership",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Me",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Session",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/OtpStartRequest",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/OtpVerifyRequest",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Session",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Membership",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/SessionCreated",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Tenant",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/TenantUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Entitlement",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Entitlement",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/EntitlementSet",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/UsageMeter",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/UsageLedgerEntry",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Workspace",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/WorkspaceCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/WorkspaceUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Membership",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Invitation",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/InvitationCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Brand",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/BrandUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/FieldProvenance",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/FieldProvenance",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandProfileVersion",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/FieldProvenance",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandProfileVersionCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/BrandRule",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandRuleWrite",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/KnowledgeSource",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/KnowledgeSourceCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/SocialConnection",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/OAuthStartRequest",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/OAuthStartResponse",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ConnectedAccount",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability/properties/limit",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability/properties/limit",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/CapabilitySnapshot",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/WebhookSubscription",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PolicyRule/properties/scope",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PolicyRule",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PolicyRuleWrite/properties/scope",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PolicyRuleWrite",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/overrides/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/quiet_hours",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/frequency",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettingsWrite",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Pause/properties/scope",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Pause",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PauseCreate/properties/scope",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PauseCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Campaign",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/CampaignCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/CampaignUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentPillar",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentPillarWrite",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentItem",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate/properties/body",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/MediaRef",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentItemCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentItemUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/MediaRef",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate/properties/body",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/MediaRef",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersionCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/MediaRef",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersion/properties/quality_verdicts/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentVersion",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Asset",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssetUploadCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Asset",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssetUploadGrant/properties/upload",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssetUploadGrant",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssetUpdate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ApprovalRequest",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ApprovalRequestCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ApprovalDecision",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ApprovalEvent",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApprovalLinkCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ExternalApprovalLink",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApprovalLink",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApprovalLinkIssued",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApproval/properties/content/properties/media/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApproval/properties/content",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApproval",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalDecision",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ExternalDecisionResult",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishTargetRequest/properties/platform_options",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PublishTargetRequest",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PublishTargetRequest/properties/platform_options",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PublishTargetRequest",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PublishRequestCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/progress",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job/properties/links",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Job",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishRequestAccepted/properties/publish_request",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishRequestAccepted",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishJob/properties/links",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishJob",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishAttempt",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/UnknownOutcomeResolution",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/PlatformPost",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PostMetricsRow",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssistedTask",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishKit/properties/media/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishKit",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssistedTaskComplete",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/CalendarEntry",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AuditEvent",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AuditEvent",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AuditEventDetail/allOf/1",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/DataRequestCreate/properties/subject",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/DataRequestCreate",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/DataRequest",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Session",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1auth~1sessions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Membership",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1me~1memberships/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/UsageMeter",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1usage/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/UsageLedgerEntry",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1usage~1ledger/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Workspace",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Membership",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1members/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/requestBody/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Invitation",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1invitations:accept/post/requestBody/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Brand",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1brands/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/FieldProvenance",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandProfileVersion",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1brands~1{brandId}~1profile~1versions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandRule",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1brands~1{brandId}~1rules/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/BrandRule",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/KnowledgeSource",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/SocialConnection",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/WebhookSubscription",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ConnectedAccount",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability/properties/limit",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Capability",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/CapabilitySnapshot",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PolicyRule/properties/scope",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PolicyRule",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1policies/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/overrides/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/quiet_hours",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings/properties/frequency",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AutonomySettings",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Pause/properties/scope",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Pause",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1pauses/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1pauses~1{pauseId}:resume/post/requestBody/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/Campaign",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentPillar",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentItem",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/MediaRef",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/ContentVersion/properties/quality_verdicts/items",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ContentVersion",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1content-items~1{itemId}~1versions/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/Asset",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1assets/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ApprovalRequest",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ApprovalEvent",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1approval-events/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/ExternalApprovalLink",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1approvals~1{approvalId}~1external-links/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishJob/properties/links",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishJob",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PublishAttempt",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/CalendarEntry",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PlatformPost",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PostMetricsRow",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AssistedTask",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/AuditEvent",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1audit-events/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": false,
+      "ajv": false,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "DISAGREE"
+    },
+    {
+      "node": "#/components/schemas/DataRequest",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/components/schemas/PageInfo",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    },
+    {
+      "node": "#/paths/~1data-requests/get/responses/200/content/application~1json/schema",
+      "probe": "unknown-key",
+      "expected": true,
+      "ajv": true,
+      "zodOk": true,
+      "preserved": false,
+      "verdict": "ACCEPTS-BUT-STRIPS"
+    }
+  ]
+}

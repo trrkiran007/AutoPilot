@@ -1,0 +1,48 @@
+# Walker self-test (SYNTHETIC). One unknown or invalid field per non-schema OAS 3.1 object type.
+# `inventory.mjs --walk-only 1` must exit 1 and name all 19, each by pointer.
+openapi: 3.1.0
+info:
+  title: walker fixture
+  version: "0"
+  titel: typo                                   # 1 info
+  contact: { name: n, emial: a@example.test }    # 2 contact
+  license: { name: MIT, licence: x }            # 3 license
+servers:
+  - url: https://{env}.example.test
+    descripton: d                               # 4 server
+    variables: { env: { default: dev, enums: [dev] } }   # 5 server variable
+security:
+  - oauth: read                                 # 6 security requirement value not an array
+tags:
+  - { name: t, descripton: d }                  # 7 tag
+externalDocs: { url: https://example.test, href: x }    # 8 external docs
+paths:
+  pets: {}                                      # 9 paths key without leading /
+  /p:
+    get:
+      parameters:
+        - { $ref: "#/components/parameters/P", required: true }   # 10 reference with a non-reference field
+      responses:
+        "20x": { description: ok }              # 11 responses key
+        "200":
+          description: ok
+          links: { l: { operationId: x, paramters: {} } }        # 12 link
+          content:
+            application/json:
+              schema:
+                type: object
+                discriminator: { propertyName: k, mappings: {} } # 13 discriminator
+                xml: { name: x, wraped: true }                    # 14 xml
+              examples: { e: { summary: s, valeu: 1 } }           # 15 example
+components:
+  parameters:
+    P: { name: p, in: query, schema: { type: string } }
+  securitySchemes:
+    k: { type: apiKey, name: X, in: header, scopes: {} }          # 16 security scheme
+    o:
+      type: oauth2
+      flows:
+        implicitFlow: {}                                          # 17 OAuth flows
+        password: { tokenUrl: https://example.test/t, scopes: {}, tokenURL: x }   # 18 OAuth flow
+  examples:
+    E: { value: 1, externalvalue: x }                              # 19 example (components)
