@@ -152,7 +152,7 @@ node $E/inventory.mjs --input <repo>/docs/03-build-pack/contracts/openapi.yaml -
 | `unknown-field.yaml` | `ac341d3c6c0b9b2f56d6bb344566306923f843cc701f1282f228d36d8c946ed1` | exit 1; `propertis`, `requestBodys`, `components.futureSchemaHome` |
 | `unknown-object-fields.yaml` | `e59baf4b3d59dc92872db809a404b7c5ba29984c3d473536ac386f0cba928cb0` | exit 1; 19 named. They cover info, contact, license, server, server variable, security requirement, external docs, tag, example (twice), security scheme, OAuth flows, OAuth flow, paths key, reference, discriminator, xml, link and responses key |
 
-`inventory.mjs` sha256: `d4108a1d73b679326a2667500eada4e5e072223f4836ed48bd59232074e86988`.
+`inventory.mjs` sha256 **of the B0-version script** (the one that produced the evidence above): `d4108a1d73b679326a2667500eada4e5e072223f4836ed48bd59232074e86988`. C-1 (PR #8) changed the script to match the flattened `AuditEventDetail` pointers and to check declared classes. The current hash, and proof that the changed script reproduces this evidence byte for byte, are in `../ARC-001-C1.md` §2.
 
 The 22 locations in `all-locations.yaml` are:
 - a path-level parameter, and a query parameter with `content`;

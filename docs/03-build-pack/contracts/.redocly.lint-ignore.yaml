@@ -4,12 +4,13 @@
 #
 # Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3.3 (baseline) and §2.3.4 (exceptions) (D-11).
 # This file holds exactly two kinds of entry, and nothing else:
-#   - BASELINE: the findings frozen in lint-baseline.json (134: 110 operation-4xx-response, 24 tag-description).
+#   - BASELINE: the findings frozen in lint-baseline.json (134: 110 operation-4xx-response, 24 tag-description),
+#     captured from main at the C1 base (after C0, before C1); frozen when C1 merges.
 #     The baseline only shrinks; a fixed finding is removed here and from lint-baseline.json in the same PR.
 #   - EXCEPTIONS: each listed in lint-exceptions.yaml with its reason, approver and expiry or review trigger.
-#     E-1 oauthCallback 302 (approved: merged with C0, PR #7).
-#     E-2 getHealth has no 4xx, and E-3 ValidationFailedDetails is a documentation component: PROPOSED by
-#     ARC-001 C-1; approved only if the product owner approves the C-1 PR (spec §2.3.4).
+#     E-1 oauthCallback 302 (approved by the product owner, 2026-12-14, PR #7).
+#     E-2 getHealth has no 4xx, and E-3 ValidationFailedDetails is a documentation component (approved by the
+#     product owner, 2026-12-14, PR #8). E-2 and E-3 are not part of the baseline.
 openapi.yaml:
   # EXCEPTION E-1. oauthCallback (GET /social/oauth/callback): success is a 302 redirect, not a 2xx (see the
   #   operation's 302 description). Added by ARC-001-C0, 2026-12-14. Approver: product owner (on merge).
@@ -128,7 +129,7 @@ openapi.yaml:
     - '#/paths/~1data-requests/post/responses'
     - '#/paths/~1data-requests~1{requestId}/get/responses'
     - '#/paths/~1jobs~1{jobId}/get/responses'
-    # EXCEPTION E-2 (proposed, C-1): getHealth takes no input and no auth; its only failures are 5xx through `default`.
+    # EXCEPTION E-2 (approved, PR #8): getHealth takes no input and no auth; its only failures are 5xx through `default`.
     - '#/paths/~1health/get/responses'
   # BASELINE (24 tags without a description).
   tag-description:
@@ -156,7 +157,7 @@ openapi.yaml:
     - '#/tags/21/description'
     - '#/tags/22/description'
     - '#/tags/23/description'
-  # EXCEPTION E-3 (proposed, C-1): ValidationFailedDetails documents `error.details` for validation_failed;
+  # EXCEPTION E-3 (approved, PR #8): ValidationFailedDetails documents `error.details` for validation_failed;
   #   Error.error.details stays an open object (Appendix B, B2), so no schema references it (spec §2.10 item 2).
   no-unused-components:
     - '#/components/schemas/ValidationFailedDetails'

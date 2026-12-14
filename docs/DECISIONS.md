@@ -260,6 +260,19 @@ Owner instruction, verbatim: "Resolve the OAuth callback success-response defect
 implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge. QA, for the record: `bp-qa`
 authors its tests independently and must disclose every removed or weakened assertion (D-019).
 
+### ARC-001-C1 (PR #8): lint exceptions, baseline and deferred D-4 checks, decided 2026-12-14
+
+The product owner ruled on PR #8 (the C-1 contract PR) on 2026-12-14. The rulings are quoted verbatim where quoted.
+Spec: `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` §2.3.3, §2.3.4, AC-60, AC-65 to AC-67.
+
+| ID | Subject | Owner's ruling | Status | Where |
+|---|---|---|---|---|
+| C1-E2 | Exception E-2: `getHealth` has no 4xx (`operation-4xx-response` at `#/paths/~1health/get/responses`) | "Approve." Keep the exception, with review trigger "getHealth changes". "Do not add a fictitious 4xx response just to satisfy a generic lint rule." | Approved (owner, 2026-12-14, PR #8) | `contracts/lint-exceptions.yaml` E-2 |
+| C1-E3 | Exception E-3: `ValidationFailedDetails` unused (`no-unused-components`) | "Approve." The suppression stays limited to that component. "B1's stale-suppression check must also ensure the exception is removed when the component becomes referenced or ceases to produce the lint finding." | Approved (owner, 2026-12-14, PR #8); B1 condition: AC-67 | `contracts/lint-exceptions.yaml` E-3; spec AC-67 |
+| C1-BL | Lint baseline | "Approve." The 134 inherited findings (110 `operation-4xx-response`, 24 `tag-description`) are frozen from `main` at the C-1 base, after C0 and before C1. After C1 merges the baseline is shrink-only, and new findings need separate exceptions. E-2 and E-3 stay outside the baseline. Skipping the 24 optional tag descriptions is accepted. | Approved (owner, 2026-12-14, PR #8) | `contracts/lint-baseline.json`; spec §2.3.3, AC-60 |
+| C1-D4X | Four non-configurable D-4 checks: (a) `properties` without `type`; (b) a composition wrapper with `additionalProperties`; (c) a wrapper with `x-bp-object-class` and class/value agreement; (d) an `allOf` with a closed branch | "Approve conditionally" deferral to B1. Required B1 safeguards: (1) explicit validators for all four conditions; (2) an independent negative mutation test for each; (3) mandatory in `contracts:lint`, not optional diagnostics; (4) "Until B1 is active, every intervening OpenAPI contract PR must include an independent manual review of these four conditions. Do not rely on the current inventory script as if it already covers them." | Approved with conditions; conditions pending (B1) | Spec AC-65, AC-66, §2.3.4 interim rule |
+
+
 ## Open questions
 
 | ID | Question | Owner | Status |

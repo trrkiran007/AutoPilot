@@ -12,14 +12,15 @@ exceptions:
     pr: 7
     review_trigger: oauthCallback changes
   - id: E-2
+    # Owner, 2026-12-14 (PR #8): "Do not add a fictitious 4xx response just to satisfy a generic lint rule."
     rule: operation-4xx-response
     pointer: "#/paths/~1health/get/responses"
     reason: >-
       getHealth (spec §2.10 item 1) takes no parameters, no body and no authentication, so it has no client error
       to document; its only failures are 5xx through `default`. The spec defines it as 200 plus `default`.
-    approved_by: PENDING (product owner, by approving the C-1 PR)
-    approved_on: null
-    pr: null
+    approved_by: product owner
+    approved_on: 2026-12-14
+    pr: 8
     review_trigger: getHealth changes
   - id: E-3
     rule: no-unused-components
@@ -27,7 +28,9 @@ exceptions:
     reason: >-
       Documents the `error.details` of `validation_failed` (spec §2.10 item 2, §6.2). `Error.error.details` stays an
       open object typed per error code (Appendix B, B2), so no operation references this schema directly.
-    approved_by: PENDING (product owner, by approving the C-1 PR)
-    approved_on: null
-    pr: null
+    approved_by: product owner
+    approved_on: 2026-12-14
+    pr: 8
     review_trigger: Error.error.details or ValidationFailedDetails changes
+    # Owner, 2026-12-14 (PR #8): the suppression stays limited to this component. B1's stale-suppression check
+    # must remove it when the component becomes referenced or no longer produces the finding (spec AC-67).
