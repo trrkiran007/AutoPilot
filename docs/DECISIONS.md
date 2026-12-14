@@ -233,20 +233,32 @@ suggests it as a way round. Running it on production still needs `bp-security` s
 | B15-F8 | Which `jobs.kind` may record a late `Published` for a job with no live lease (spec §2.12.5), and through which binding. | `bp-integrations` | Open (worker story) |
 | B15-F4L | App and worker can take `ACCESS EXCLUSIVE` on `jobs`, `tenants`, `pauses` and `connected_accounts` (round 2, R2-4, baseline). `LOCK TABLE` needs table-level `UPDATE`, `DELETE` or `TRUNCATE`: they hold `UPDATE` and `DELETE` on the last three, which the app needs (settings, pauses, accounts), and only `DELETE` on `jobs`, which is unguarded by the B15 trigger. Not revoked in this story, because no worker or API design yet says whether `jobs` rows are deleted. Mitigation: the app, worker and sweep connections set `lock_timeout` (proposed 5 s), so a held lock fails callers fast instead of queueing every tenant. Decide whether to revoke `DELETE ON jobs` from app and worker before the worker story. | `bp-devops` (`lock_timeout`) + `bp-architect` (`jobs` DELETE) | Open |
 
-## Contract pipeline (ARC-001), proposed 2026-12-14
+## Contract pipeline (ARC-001), owner review 2026-12-14
 
-**P-011 (Proposed, 2026-12-14, architect, ARC-001 phase A): contract-first code generation.** Waiting for the product
-owner. Full plan, acceptance criteria and decisions D-1 to D-13 in `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md`.
-1. The authored `contracts/openapi.yaml` is the source of truth; code is generated from it. This amends ADR-0017's
-   "OpenAPI is generated from code", which conflicts with the owner's requirement and with `CLAUDE.md` §2.
-2. Generated types and client: `openapi-typescript@7.13.0` and `openapi-fetch@0.17.0` (as C-03 decided). Generated
-   zod: `orval@8.53.0`, zod output only, strict objects, generator coercion off (parameters are decoded by our own
-   code). Lint: `@redocly/cli@2.91.0`. All pinned exactly.
-3. Generated files are committed under `packages/contracts/src/generated/`, with a banner, a hash manifest
-   (`contracts:check`) and a CI regenerate-and-diff job (`contracts:drift`).
-4. zod and the contract are kept aligned by compile-time type conformance and an Ajv differential test, with a
-   reviewed exceptions file.
-5. Toolchain record for PR #5 finding F1: ADR-0019 (Proposed).
+**P-011 (ARC-001 phase A): contract-first code generation.** The product owner reviewed PR #6 on 2026-12-14 and
+approved the direction with amendments. Full plan, acceptance criteria and evidence requirements:
+`docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` (§7). Rulings are quoted verbatim. A decision marked "conditions
+pending" is not approved until the owner has reviewed the named evidence.
+
+| ID | Subject | Owner's ruling (verbatim) | Status | Condition and evidence |
+|---|---|---|---|---|
+| D-1 | Story ID and scope | "Approve ARC-001." | Approved (owner, 2026-12-14) | — |
+| D-2 | Contract is the source | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | Approved (owner, 2026-12-14) | ADR-0017 amended in PR #6. |
+| D-3 | zod generator | "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." | Approved with conditions; conditions pending | B0 trial evidence (spec §2.11), owner review before B1. |
+| D-4 | `additionalProperties` | "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." | Approved with conditions; conditions pending | Owner review of spec Appendices A and B and the classification rule (§2.3.2). |
+| D-5 | Generated files committed | "Approve committed generated files, protected by deterministic regeneration and drift verification." | Approved (owner, 2026-12-14) | — |
+| D-6 | Response contract violations | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | Approved with conditions; conditions pending | Diagnostic specified (spec §2.5.3); AC-26, AC-56, AC-57 passing, reviewed in B3. |
+| D-7 | Web response validation | "Approve error validation always and success validation in development and tests, with production shadow validation considered separately." | Approved (owner, 2026-12-14) | Follow-up ARC-003: production shadow validation. |
+| D-8 | Validation failures | "Approve 422 for validation failures. Never echo untrusted input." | Approved (owner, 2026-12-14) | — |
+| D-9 | Event contracts | "Approve deferral of event contracts to ARC-002." | Approved (owner, 2026-12-14) | — |
+| D-10 | Ownership split | "Approve the ownership split, with explicit one-writer enforcement." | Approved with conditions; conditions pending | Path-ownership CI check (spec §2.14, AC-62); `CLAUDE.md` §3 rows added by the owner. |
+| D-11 | Lint rules | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | Approved with conditions; conditions pending | Owner review of spec §2.3 and Appendix C; AC-60, AC-61. |
+| D-12 | TypeScript 6 and `openapi-typescript` | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | Approved with conditions; conditions pending | Three proofs (spec §2.12, AC-59), recorded in B1. |
+| D-13 | Toolchain (ADR-0019) | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | Approved with conditions; conditions pending | CI `toolchain` job (spec §2.13, AC-58). |
+
+Owner instruction, verbatim: "Resolve the OAuth callback success-response defect in a separate contract PR before
+implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge. QA, for the record: `bp-qa`
+authors its tests independently and must disclose every removed or weakened assertion (D-019).
 
 ## Open questions
 

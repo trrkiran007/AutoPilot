@@ -1,7 +1,9 @@
 # ARC-001: contract and code-generation pipeline from `openapi.yaml`
 
-**Status:** Proposed (phase A of ARC-001, 2026-12-14). Owner: `bp-architect`. Review: the product owner reviews this
-plan before any implementation agent is dispatched. `bp-security` reviews the runtime-validation boundary (§2.5) and
+**Status:** Phase A, revised after the product owner's review of PR #6 (2026-12-14). The owner approved the direction
+with amendments; each ruling is recorded verbatim in §7, with its status. Conditional decisions stay "conditions
+pending" until their evidence is reviewed. Owner: `bp-architect`. The product owner reviews the B0 trial evidence
+(§2.11) before B1 starts. `bp-security` reviews the runtime-validation boundary (§2.5) and
 the dependency additions (§2.2) when they are built.
 
 **Story ID.** `BACKLOG.md` has no item for the pipeline itself. The nearest items are **C-03** (typed client,
@@ -28,13 +30,15 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6 |
-| R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11 |
-| R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17 |
-| R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62 |
+| R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
+| R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
+| R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
 | R5 | "No manual edits: Generated files must not become independently maintained sources of truth." | AC-32 to AC-37 |
-| R6 | "Drift detection: CI must fail if generated outputs are stale or inconsistent with the contract." | AC-38 to AC-43 |
-| R7 | "Reproducibility: A fresh checkout must be able to run the generation and validation pipeline." | AC-44 to AC-47 |
+| R6 | "Drift detection: CI must fail if generated outputs are stale or inconsistent with the contract." | AC-38 to AC-43, AC-51 |
+| R7 | "Reproducibility: A fresh checkout must be able to run the generation and validation pipeline." | AC-44 to AC-47, AC-58, AC-59 |
+
+The full AC-to-requirement and AC-to-decision traceability is §3.10.
 
 ---
 
@@ -68,7 +72,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 **Conflict found.** ADR-0017 says "OpenAPI is generated from code." R1 and `CLAUDE.md` §2 ("Code is generated from
 these and must not drift from them") say the opposite: the authored file is the source and code is generated from
-it. This spec follows R1. ADR-0017's sentence should be amended (D-2). DoD G1.4 "OpenAPI is published from CI" then
+it. This spec follows R1. ADR-0017's sentence is amended in this PR (D-2, approved by the owner). DoD G1.4 "OpenAPI is published from CI" then
 means CI publishes the authored, linted file, not a file generated from code.
 
 ### 1.2 What PR #5 left
@@ -80,7 +84,7 @@ means CI publishes the authored, linted file, not a file generated from code.
 - CI (`.github/workflows/ci.yml`) runs lint, typecheck, test, build, the DB suite, gitleaks and `pnpm audit --prod`.
   There is no contract job.
 - Toolchain: pnpm 11.20.0 (`packageManager`), Node 24 (`.nvmrc`), TypeScript `~6.0.3`, typescript-eslint 8.75.0
-  (peers TypeScript `>=4.8.4 <6.1.0`). Recorded as Proposed ADR-0019 (PR #5 finding F1).
+  (peers TypeScript `>=4.8.4 <6.1.0`). Recorded in ADR-0019 (PR #5 finding F1; D-13, approved with conditions).
 
 ### 1.3 `openapi.yaml` lint result (run 2026-12-14 in a scratch directory; nothing committed)
 
@@ -100,6 +104,13 @@ The one real finding is `GET /social/oauth/callback`, which correctly returns on
 **`openapi-typescript@7.13.0` refuses to generate from the contract as it stands**: it lints with Redocly's
 `recommended` rules and treats that warning as fatal. It generates once a `redocly.yaml` downgrades the rule. The fix is
 a lint configuration with a narrow exception for that operation (§2.3), not a fake `2xx`.
+
+**Resolved first, in a separate contract PR (owner instruction): ARC-001-C0, PR #7.** The callback's success response
+is the existing `302` redirect, because the callback is a browser navigation and must land back in the app. C0
+states that in the `302` description and records one reviewed exception in
+`contracts/.redocly.lint-ignore.yaml`. With C0: Redocly `recommended` gives 0 errors and **134** warnings (110
+`operation-4xx-response`, 24 `tag-description`; 1 explicitly ignored); the strict set gives 0 problems; and
+`openapi-typescript` generates without any configuration. The baseline in §2.3.3 is those 134.
 
 ### 1.4 Generator probe (scratch, 2026-12-14; nothing committed)
 
@@ -148,7 +159,11 @@ Root `package.json` scripts, each delegating to `packages/contracts`:
 Every command prints nothing secret and needs no network after install. None reads the clock or the environment
 except `--input` and `--out`.
 
-### 2.2 Generator stack (recommended; D-3)
+### 2.2 Generator stack (orval preferred, not locked; D-3)
+
+The owner's ruling: "Do not lock the generator choice until the trial evidence is reviewed." orval below is the
+**preferred** zod generator; the B0 trial (§2.11) tests orval and the fallback, hey-api, against the actual contract,
+and the owner reviews the evidence before B1. Nothing in B1 is built on a generator the owner has not approved.
 
 | Concern | Package (exact pin, devDependency of `packages/contracts` unless noted) | Why |
 |---|---|---|
@@ -162,15 +177,15 @@ except `--input` and `--out`.
 
 **Options weighed.**
 
-1. **orval, zod output only (recommended).** For: `strictObject`, offsets, semver-stable 8.x, schemas per operation
+1. **orval, zod output only (preferred, subject to B0).** For: `strictObject`, offsets, semver-stable 8.x, schemas per operation
    and part (`<Op>Body`, `<Op>QueryParams`, `<Op>Params`, `<Op>Header`, `<Op>Response`). Against: `strict` applies to
    every object, not only those with `additionalProperties: false`, so it is stricter than the contract wherever the
    keyword is missing (104 schemas). D-4 closes that by making the contract say what it means. A large dev-only
    dependency tree.
 2. **`@hey-api/openapi-ts` zod plugin.** For: component and operation schemas, the error envelope included, active
    project. Against: strips unknown keys instead of rejecting them, so a request the contract calls invalid is
-   accepted; pre-1.0, so any minor release may break; needs `dates.offset`. **The fallback** if the phase B spike
-   (§5, step B0) finds a blocker in orval.
+   accepted; pre-1.0, so any minor release may break; needs `dates.offset`. **The fallback** if the B0 trial (§2.11)
+   finds a blocker in orval.
 3. **Hand-written zod with a conformance test.** For: full control. Against: 118 operations and 176 object schemas
    maintained twice by hand, which is exactly what R5 forbids. Rejected.
 4. **Ajv at the boundary instead of zod.** For: no translation, so no drift. Against: R4 and D-014 require zod.
@@ -183,25 +198,92 @@ except `--input` and `--out`.
 All pins are exact (no `^` or `~`), in `packages/contracts/package.json` and the lockfile. Upgrading a generator is a
 contract-pipeline PR by `bp-architect` that regenerates and shows the diff (§2.9).
 
-### 2.3 Contract lint configuration
+### 2.3 Contract lint: rules, severities, baseline and exceptions (D-11)
 
-`packages/contracts/redocly.yaml`: `extends: [recommended]`, plus as errors: `no-invalid-schema-examples`,
-`no-invalid-media-type-examples`, `no-unused-components`, `operation-operationId`, `operation-operationId-unique`,
-`no-ambiguous-paths`, `no-unresolved-refs`, and (if D-4 is accepted) a configurable rule that every object schema
-declares `additionalProperties`. Off: `operation-4xx-response` (errors use `default`, by design) and `tag-description`.
-`operation-2xx-response` stays an error with one documented exception for `GET /social/oauth/callback` (a redirect).
-`openapi-typescript` reads the same file, so lint and generation agree.
+Owner ruling D-11: "Approve only after documenting the lint rules, severity levels, warning baseline and exception
+policy." This section is that documentation.
+
+#### 2.3.1 Configuration and severities
+
+The configuration lives with the contract, in `docs/03-build-pack/contracts/` (owned by `bp-architect`):
+
+| File | Purpose |
+|---|---|
+| `redocly.yaml` | `extends: [recommended]` for `@redocly/cli@2.91.0`, with **every `warn` promoted to `error`**, the rules listed as off in Appendix C, and three repo rules. `openapi-typescript` reads the same file (`--redocly`). |
+| `.redocly.lint-ignore.yaml` | The only file Redocly reads for suppressions. It holds the baseline entries and the approved exceptions, nothing else. Added by C0 (PR #7) with one exception. |
+| `lint-baseline.json` | The frozen warning baseline: one entry per (rule, JSON pointer), as found on `main` when B1 merges. |
+| `lint-exceptions.yaml` | The register of approved exceptions (§2.3.4). |
+
+Appendix C lists every rule in Redocly 2.91.0's `recommended` set for OpenAPI 3.1, plus `struct`,
+`no-unresolved-refs` and our three rules, with Redocly's default severity, ours, and why. In short: 2 structural
+rules are errors; 21 `warn` rules become `error`; Redocly's `error` rules stay `error`; rules that are `off` in
+`recommended` stay off, each with a reason; three repo rules are added as `error`
+(`object-additional-properties-explicit`, `object-class-declared`, `pattern-has-max-length`).
+
+Because every rule that runs is an error, **any finding that is neither in the baseline nor an approved exception
+fails `contracts:lint`**. There are no warnings left to ignore.
+
+#### 2.3.2 Object classification (D-4)
+
+Owner ruling D-4: "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not
+apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually."
+
+There is no default value. Every object schema carries two explicit, reviewed keywords:
+
+| `x-bp-object-class` | Meaning | `additionalProperties` |
+|---|---|---|
+| `closed` | Application-owned, fixed shape. A new field is a contract change. | `false` |
+| `extensible` | Open by design: per-kind bodies, maps keyed by data. | `true`, or a schema for typed map values |
+| `provider` | Shape set by a third party (platform webhooks, storage signing headers). | `true`, or a schema |
+
+`rule/object-class-declared` fails if either keyword is missing or they disagree (for example `closed` with `true`).
+Union wrappers (`oneOf`/`anyOf` with no `type`) are exempt; their object branches are not. Adding or changing either
+keyword is a contract change, reviewed in the contract PR like any other. Appendix A records the review of the 104
+schemas that declare nothing today; Appendix B reviews the 28 that already declare `true` or a schema.
+
+Whether orval and hey-api ignore `x-bp-object-class` cleanly is B0 test T11.
+
+#### 2.3.3 Warning baseline
+
+- **Frozen at 134 entries** after C0: 110 `operation-4xx-response` and 24 `tag-description`. (Before C0 there were
+  135; the 135th, `operation-2xx-response` on `oauthCallback`, becomes exception E-1 when the owner merges C0.)
+- **CI enforces it.** `contracts:lint` runs Redocly with the ignore file; any new finding fails. Then
+  `scripts/lint-baseline.ts` checks that every ignore-file entry is either in `lint-baseline.json` or a live
+  exception, and that:
+  - **it only shrinks:** `lint-baseline.json` on the PR has no entry that is missing on the merge base. A growing
+    baseline fails CI. The only way to add a finding is an exception (§2.3.4).
+  - **it stays honest:** an entry that no longer matches a real finding fails, so a fixed finding must be removed
+    from the baseline in the same PR.
+- Shrinking the baseline is ordinary contract work (for example giving the 24 tags descriptions); it needs no
+  exception.
+
+#### 2.3.4 Exception policy
+
+- **What it is.** A finding we keep on purpose, at one JSON pointer, for one rule. A rule can never be turned off for
+  the whole contract by an exception; turning a rule off is a change to Appendix C, which is a D-11 change and goes
+  to the owner.
+- **Where it is recorded.** Two places that must agree (checked by `lint-baseline.ts`): the pointer in
+  `.redocly.lint-ignore.yaml` (which Redocly reads), and an entry in `lint-exceptions.yaml` with `id`, `rule`,
+  `pointer`, `reason`, `approved_by`, `approved_on`, `pr`, and `expires_on` or `review_trigger`.
+- **Who approves.** The product owner, as human tech lead (D-020), by approving the contract PR that adds the entry.
+  `bp-architect` proposes; `bp-reviewer` checks the reason; no agent approves its own exception.
+- **Expiry.** Each entry has `expires_on` (at most 90 days ahead) or, only for a permanent design fact, a
+  `review_trigger` (for example "whenever `oauthCallback` changes"). On or after `expires_on`, CI fails until the
+  entry is renewed by the owner or the finding is fixed. A `review_trigger` entry fails CI when a PR changes anything
+  under its pointer, until the PR re-confirms it.
+- **Register today:** E-1, `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`, reason
+  "success is a 302 redirect", `review_trigger: oauthCallback changes`, approved when the owner merges C0.
 
 ### 2.4 Package layout and outputs
 
 ```
 packages/contracts/
   package.json          exports "." (index), "./types", "./zod", "./client", "./operations"; exact pins
-  redocly.yaml          §2.3
   orval.config.ts       zod output settings (§2.2)
   conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); starts empty
   scripts/generate.ts   orchestrates lint → openapi-typescript → orval → operations table → Prettier → banner → manifest
   scripts/check.ts      §2.1 contracts:check
+  scripts/lint-baseline.ts   §2.3.3 baseline and exception check
   scripts/drift.ts      §2.1 contracts:drift
   src/index.ts          hand-written; re-exports only (the only hand-written file under src/)
   src/client.ts         hand-written; createApiClient(): a thin openapi-fetch factory, typed by generated paths
@@ -213,10 +295,14 @@ packages/contracts/
     MANIFEST.json       contract sha256, generator name@version list, sha256 of each file above
 ```
 
+The lint configuration lives with the contract, not in this package: `docs/03-build-pack/contracts/redocly.yaml`,
+`.redocly.lint-ignore.yaml`, `lint-baseline.json` and `lint-exceptions.yaml` (§2.3). Redocly and `openapi-typescript`
+both find the ignore file next to the configuration.
+
 `operations.gen.ts` is generated by an in-repo script from the contract, not by a third-party tool. It drives route
 binding (§2.5.1) and parameter decoding (§2.5.2).
 
-**Committed, not built at install (recommended; D-5).** Judged against the requirements:
+**Committed, not built at install (D-5, approved by the owner).** Judged against the requirements:
 
 - **R2 (determinism).** Committing makes non-determinism visible: any byte change in a regenerated file is a diff
   that CI fails on. Building at install would hide a non-deterministic generator, because nobody compares two builds.
@@ -265,14 +351,49 @@ signature must be checked on the raw body first. The registry records the exclus
 #### 2.5.3 Responses
 
 After the handler, the same interceptor validates the returned body against the response schema for the status code
-(`strictObject`, so undeclared fields fail). On failure (D-6, recommended): the client gets `500` with
-`code: internal_error`, and a structured log records the `operationId`, status and failing paths, **never the
-values**. Error responses produced by the exception filter are validated against `Error` in tests.
+(`strictObject` for every object classified `closed`, Appendix A, so undeclared fields fail). Owner ruling D-6:
+"Server-side response contract violations must fail closed, return a generic 500 response and produce a structured,
+redacted internal diagnostic." Error responses produced by the exception filter are validated against `Error` in
+tests.
+
+**The client gets** `500` with a fixed body: `code: internal_error`, `category: internal`, `retryable: false`,
+`message: "Something went wrong on our side. If it keeps happening, quote reference <correlation_id>."`, the
+`correlation_id`, and no `details`. Nothing from the failed body, the zod error or the exception reaches the client:
+no value, key, path, operation name, stack trace, exception class or file name. The same generic 500 is used for any
+unhandled exception at the boundary.
+
+**The internal diagnostic** is one structured JSON log record per violating response:
+
+| Field | Content |
+|---|---|
+| `event` | `contract.response_violation` (fixed) |
+| `level` | `error` |
+| `correlation_id` | as sent to the client |
+| `operation_id` | for example `getJob` |
+| `method`, `route` | the contract's method and path **template** (`/jobs/{jobId}`), never the concrete URL |
+| `status` | the status the handler tried to send |
+| `violations[]` | up to 20 entries; `violation_count` gives the total |
+| `violations[].schema_path` | JSON Pointer into the contract, for example `#/components/schemas/Job/properties/state` |
+| `violations[].instance_path` | JSON Pointer into the body, with array indexes replaced by `*` (`/data/*/state`) |
+| `violations[].code` | the zod issue code (`invalid_type`, `invalid_value`, `unrecognized_keys`, `too_big`, `too_small`, `invalid_format`, `invalid_union`, `custom`) |
+| `violations[].keys` | for `unrecognized_keys` only: key names matching `^[A-Za-z0-9_.-]{1,64}$`; any other key is written as `<redacted-key>` |
+| `release` | the build's git SHA |
+
+**Redacted, always:** every value from the body (received values, string fragments), the zod `message` text (it can
+quote values), request and response bodies, headers, cookies, query strings, tenant, user and workspace identifiers,
+and stack traces. The record is built from an allow-list of the fields above, not by deleting fields from the zod
+error.
+
+**Where it goes:** the API's structured logger, as one JSON line on stdout; from there through the log pipeline of
+ADR-0013 (OpenTelemetry to Grafana Cloud, with the PII scrubber) once OPS-004 lands. A counter
+`contract_response_violations_total{operation_id, code}` is exported for alerting. It is never sent to the client,
+and never to an error tracker with a body or local variables attached.
 
 #### 2.5.4 Error envelope (minimum for this story; §6.2)
 
-A global exception filter emits the envelope for `validation_failed` (422), `unsupported_media_type` (415) and
-`internal_error` (500), and nothing else in this story. `correlation_id` echoes a valid `X-Correlation-Id` request
+A global exception filter emits the envelope for `validation_failed` (422), `unsupported_media_type` (415),
+`payload_too_large` (413, from the body parser's size limit, so oversized input never reaches a regex; AC-55) and
+`internal_error` (500, the generic body of §2.5.3), and nothing else in this story. `correlation_id` echoes a valid `X-Correlation-Id` request
 header (`^[A-Za-z0-9-]{8,64}$`) or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header.
 
 ### 2.6 Preventing and detecting manual edits
@@ -307,7 +428,7 @@ Two generators read one contract. Three checks keep them honest:
    instance class, reason and the PR that added it. It starts empty. A difference not listed fails; an entry without
    a reason fails; an entry that no longer matches any difference fails (so stale exceptions are removed).
 
-Expected first differences, for the spike to settle: zod's `email` and Ajv's `email` formats differ in edge cases;
+Expected first differences, for the B0 trial to settle (T5, T6): zod's `email` and Ajv's `email` formats differ in edge cases;
 `date-time` offset handling. Each becomes either a config change or a listed exception.
 
 ### 2.8 Web client
@@ -320,7 +441,11 @@ infrastructure that every feature, content or platform, imports).
   auth) `X-CSRF-Token`, and maps any non-`2xx` body through the `Error` zod schema to a typed `ApiError`. A body that
   is not a valid envelope becomes `ApiError` `internal_error` with the response status; it never reaches a component.
 - Success responses are not zod-validated in production builds (the server validated them, §2.5.3); they are in
-  development and tests (D-7).
+  development and tests. Owner ruling D-7: "Approve error validation always and success validation in development
+  and tests, with production shadow validation considered separately."
+- **Follow-up ARC-003, production shadow validation (named; not in this story):** validate a sample of production
+  success responses in the browser without blocking the UI, and report violations with the redacted fields of
+  §2.5.3. Needs its own owner decision on sampling rate, bundle cost and where reports go.
 - Features call `api.GET('/health')`-style typed methods only. `bp-frontend-platform.md` already says "Use the
   generated API client only".
 - No screen or feature is added. A test proves a typed call compiles and runs against a mocked fetch.
@@ -343,11 +468,133 @@ infrastructure that every feature, content or platform, imports).
 2. Add `components/schemas/ValidationFailedDetails`: `{ field_errors: [{ location: body|query|path|header, path:
    string (JSON Pointer), code: string }] }`, `additionalProperties: false`, documented as the `details` of
    `validation_failed` (§6.2). Additive: `Error.details` is already an open object.
-3. If D-4 is accepted: declare `additionalProperties` on the 104 object schemas that lack it (`false` unless the
-   schema is meant to be an open map). Behaviour change for clients that send undeclared keys; there are none yet.
-4. Optional, if the owner wants a clean warning list: tag descriptions.
+3. D-4 as revised by the owner: declare `additionalProperties` on each of the 104 object schemas that lack it, with
+   the value reviewed row by row in Appendix A (101 closed application-owned → `false`; 3 others handled as that table
+   says, including flattening `AuditEventDetail`), and add `x-bp-object-class` to every object schema (§2.3.2). The 28
+   objects that already declare a value are reviewed in Appendix B; four of them are flagged (B-1, B-2) as fixed-shape
+   objects marked `true`, proposed `false` in C-1, subject to the owner.
+4. Add `maxLength` to the 14 string schemas that have a `pattern` but no length limit (`rule/pattern-has-max-length`,
+   AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers.
+5. Optional, to shrink the baseline: tag descriptions (24 entries).
 
-C-1 is independent of P-010 (the BP-SCHEMA-B15 contract PR). Either may merge first; the pipeline regenerates.
+C0 (the OAuth callback, PR #7) merges before C-1. C-1 is independent of P-010 (the BP-SCHEMA-B15 contract PR). Either may merge first; the pipeline regenerates.
+
+### 2.11 B0 generator trial (D-3)
+
+Owner ruling D-3: "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against
+the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is
+reviewed."
+
+**Who and when.** `bp-architect`, after C0 merges and before B1. Timebox: one day. Scratch directory only; nothing
+generated is committed. The evidence is a docs-only PR; **the owner reviews it before B1 is dispatched.**
+
+**Inputs.** (a) `openapi.yaml` on `main` after C0; (b) a scratch copy with the C-1 changes applied (Appendix A and B
+values, `x-bp-object-class`, flattened `AuditEventDetail`, `getHealth`, `ValidationFailedDetails`, the 14
+`maxLength`s). Both candidates run on both inputs with the same tests: `orval@8.53.0` (`client: 'zod'`, strict on,
+coerce off) and `@hey-api/openapi-ts@0.99.0` (zod plugin, `dates.offset` on). If a newer release of either exists
+on the trial date, the trial also reports it, but the candidates are these pins.
+
+| Test | What is checked | Pass |
+|---|---|---|
+| T1 Generation | Runs on both inputs with exit 0; list every construct the generator warns about, skips or degrades. | Exit 0; no construct silently dropped. |
+| T2 Determinism | Two runs; then `TZ=UTC` vs `Asia/Kolkata`, `LC_ALL=C` vs `tr_TR.UTF-8`, a different working directory. sha256 of every output file per run. | All hashes identical. |
+| T3 Coverage | Every operation part (body, path, query, header, each 2xx JSON response) and every component schema has a zod export; counts compared with a parse of the contract. | 100%. |
+| T4 Unknown keys | For every object in Appendices A and B: a valid instance plus one unknown key. `closed` must reject; `extensible` and `provider` must accept; typed maps must validate their values. | Zero mismatches. |
+| T5 Validator agreement | The §2.7.2 corpus (examples plus mutations) under zod and Ajv 2020-12 with formats. | Every disagreement either fixed by configuration or listed with a proposed exception; **none where zod accepts a request body the contract rejects.** |
+| T6 OpenAPI 3.1 constructs | `type: [x, "null"]`, `const`, `enum`, `default`, `oneOf` (PostMetricsRow), `allOf` (AuditEventDetail before flattening, and `unevaluatedProperties: false` as the alternative), formats `uuid`, `email`, `uri`, `date-time` with `Z` and `+05:30`, all 14 patterns. | Each construct accepted and rejected as the contract says, or listed. |
+| T7 Type agreement | `z.output` of each operation part against the `openapi-typescript` type (mutual assignability). | Every mismatch explained and normalisable (§2.7.1) or listed. |
+| T8 TypeScript | Output typechecks with TypeScript 6.0.3 under the repo's strict settings. | Zero errors. |
+| T9 No coercion | The output contains no `z.coerce`. | None. |
+| T10 Dependencies | Package count, install scripts needed (pnpm 11 `allowBuilds`), `pnpm audit` on all (not only prod) dependencies, licences. | No high or critical advisory; no install script needed; permissive licences. |
+| T11 Vendor extensions | `x-bp-object-class` present on every object. | Ignored without warning or output change. |
+| T12 Performance | Generation time; parse time of a 100-item list response (p95 of 1,000 runs). | Generation under 60 s; parse p95 under 5 ms. |
+
+**Outcome rules.** orval is recommended for approval if it passes T1 to T4 and T8 to T11, and T5 to T7 meet their
+pass column. If orval fails and hey-api passes, the trial recommends hey-api. If both fail, the trial stops and
+returns the failing tests to the owner; nothing is built.
+
+**Evidence format.** `docs/03-build-pack/evidence/ARC-001-B0-generator-trial.md`, containing:
+1. Environment: OS, CPU architecture, Node, pnpm and TypeScript versions, the contract commit SHA and file sha256.
+2. Every command run, verbatim, and the scratch scripts under `docs/03-build-pack/evidence/arc-001-b0/` (not run
+   in CI).
+3. A results table, T1 to T12 by candidate and input, with pass or fail and the measured numbers.
+4. Every disagreement from T4 to T7: pointer, instance (SYNTHETIC), zod result, Ajv or TypeScript result, and
+   proposed handling (configuration change, contract change, or exception).
+5. The output hashes from T2.
+6. The dependency report from T10.
+7. A recommendation, stated as a proposal for the owner. The generator stays unlocked until the owner approves.
+
+### 2.12 Proof of TypeScript 6 compatibility for `openapi-typescript` (D-12)
+
+Owner ruling D-12: "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not
+sufficient." `openapi-typescript@7.13.0` declares a peer of `typescript ^5.x`. The proof has three parts, all
+required, recorded in the B1 PR and checked by AC-59:
+
+1. **Same output under both compilers.** Generate `types.gen.ts` with TypeScript 5.9.3 (in an isolated install) and
+   with 6.0.3 (the repo's). The files must be byte-identical. *Preliminary result (scratch, 2026-12-14, C0
+   contract): identical, 6,989 lines.* This shows the generator's printing does not depend on the compiler major.
+2. **Type-level tests** (`expectTypeOf`, Vitest typecheck mode, TypeScript 6.0.3) on representative operations
+   that cover the contract's constructs: `startOtp` (closed body), `listSessions` (query with default, list
+   envelope), `getJob` (path pattern, header, nullable fields), `createPublishRequest` (complex body, idempotency
+   header), `getAuditEvent` (flattened `AuditEventDetail`, open `before`/`after`),
+   `listPostMetrics` (typed map with a `oneOf` value), and `getExternalApproval` (public, `security: []`). Each test
+   asserts the exact property types, optionality and nullability, and holds `@ts-expect-error` lines for wrong use.
+3. **Runtime client tests** under the TypeScript 6 build: the `openapi-fetch` client, typed by the generated
+   `paths`, against a mocked `fetch` for the same operations. They check URL building with path parameters, query
+   serialisation (including booleans and defaults), headers, JSON bodies, `2xx` parsing, and a non-`2xx` body parsed
+   through the `Error` schema into `ApiError`.
+
+The peer mismatch is allowed explicitly in `pnpm-workspace.yaml` with a comment pointing here. The proof is re-run on
+every upgrade of `openapi-typescript` or TypeScript (AC-58 forces that, because both are pinned).
+
+### 2.13 Toolchain version check in CI (D-13)
+
+Owner ruling D-13: "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI."
+`bp-devops` adds a CI job `toolchain` (first in the workflow; the others need it) running
+`scripts/verify-toolchain.mjs`, which fails on any mismatch and lists every one:
+
+| Tool | Pinned in | Checked against |
+|---|---|---|
+| Node | `.nvmrc`, changed from `24` to an exact version (for example `24.18.0`) | `process.version`; `engines.node` still `>=24 <25` |
+| pnpm | `packageManager` (`pnpm@11.20.0`) | `pnpm --version` |
+| TypeScript | an exact version (for example `6.0.3`, not `~6.0.3`) in every workspace `package.json` | each declaration equal; the lockfile resolves exactly one `typescript` version; `tsc --version` equal |
+| Generators and formatter | exact versions in `packages/contracts/package.json` (§2.2) | the lockfile resolution; the installed package's `version`; `MANIFEST.json` |
+| Redocly CLI | exact version in `packages/contracts/package.json` | as above |
+
+A range (`^`, `~`, `*`, `x`), tag or URL for any of these fails. ADR-0019 records the toolchain; this job enforces it.
+
+### 2.14 One-writer enforcement (D-10)
+
+Owner ruling D-10: "Approve the ownership split, with explicit one-writer enforcement."
+
+**Mechanism.** A path-ownership check in CI, owned by `bp-devops`:
+
+1. **Map.** `.github/ownership.yaml` maps path globs to one owner agent each, mirroring `CLAUDE.md` §3 (most specific
+   glob wins; every tracked path must match some glob, so the map is complete).
+2. **Author.** The PR template's first line already names the owner agent (`Owner agent: bp-<seat>`). The job reads
+   it from the PR body.
+3. **Check.** The job lists the PR's changed files (`git diff --name-only <merge-base>...HEAD`) and maps each to its
+   owner. A file owned by another agent fails the job unless the PR body has a line
+   `Handoff: <glob> from bp-<owner> — <reason>` covering it. The job prints each such file and the handoff that
+   allowed it, so the human reviewer sees every cross-area write.
+4. **Lockfile rule.** `pnpm-lock.yaml` may change in a PR that also changes a `package.json` the author owns, without
+   a handoff.
+5. **Drift.** A test (QA) parses `CLAUDE.md` §3 and `ownership.yaml` and fails if they disagree, so the table stays
+   the source and the map follows it.
+6. **Limits.** It checks what a PR touches, not who typed it; a stated handoff is visible but not proof of the
+   owner's consent. The human reviewer approves each handoff by merging.
+
+**Proposed `CLAUDE.md` §3 rows** (the owner adds them; exact text):
+
+```
+| `apps/api/src/platform/` (cross-cutting API infrastructure: contract binding, request and response validation, error envelope) | `bp-backend` |
+| `apps/api/package.json` | `bp-backend` |
+| `apps/web/package.json` | `bp-frontend-platform` |
+| `apps/worker/package.json` | `bp-integrations` |
+| Root configuration: `package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, `.gitignore`, `.prettierrc.json`, `.prettierignore`, `eslint.config.mjs`, `tsconfig.base.json`, `scripts/`, `.github/ownership.yaml` | `bp-devops` |
+| `pnpm-lock.yaml` | whoever changes a `package.json` they own, in the same PR; otherwise `bp-devops` |
+| Cross-area writes | only with a `Handoff:` line in the PR body naming the path, the owning agent and the reason; checked in CI (path-ownership job) |
+```
 
 ---
 
@@ -564,6 +811,138 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
+### 3.9 Added after the owner's review (AC-51 to AC-63)
+
+**AC-51 Double generation in CI.** **(neg)** The CI `contracts` job generates twice into two temporary directories
+and byte-compares them with each other and with the committed directory, on every run (not only once in QA). A
+generator that embeds anything run-specific (a time, a random id, an absolute path) fails the job. *(Strengthens
+AC-7.)*
+
+**AC-52 Schema coverage.** For every schema under `components/schemas` (after C-1), `types.gen.ts` has the type and
+`zod.gen.ts` has a zod schema with the same name (or the name mapping documented in the package README). QA derives
+the expected list from the contract with its own parser. **(mut)** Adding a component schema to a scratch copy
+without regenerating fails `contracts:check`. *(With AC-12, covers every operation and every schema.)*
+
+**AC-53 Unknown fields follow the D-4 classification.** For every object listed in Appendices A and B (after C-1),
+a valid SYNTHETIC instance plus one unknown key is checked with the generated zod schema **and** Ajv:
+`closed` → both reject; `extensible` or `provider` → both accept; typed maps → both accept a new key and reject a
+wrong value type. Over HTTP: an unknown key in a closed request body gives `422` with a field error (AC-20), and an
+unknown key in a closed response gives the generic `500` (AC-26). **(neg)** An unknown key inside an extensible part
+of a request (for example a new key in `BrandRuleWrite.body`) is accepted.
+
+**AC-54 Every object is classified.** `contracts:lint` passes only if every object schema declares both
+`additionalProperties` and `x-bp-object-class`, and they agree (§2.3.2). **(mut)** In a scratch copy: remove
+`additionalProperties` from one object; remove `x-bp-object-class` from another; set `closed` with `true` on a third;
+each fails lint naming the rule and pointer. A union wrapper without either keyword passes.
+
+**AC-55 Pathological regex input is bounded.** For each of the 14 contract patterns (§2.10 item 4): (a) a static
+check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the pattern safe; (b) the generated zod
+schema, given adversarial strings (the pattern's near-miss repeated to its `maxLength`, then to 10 times its
+`maxLength`, then 1 MB), returns within **5 ms per input** on the CI runner, and over-length strings are rejected by
+`maxLength` before the pattern runs; (c) over HTTP, a 1 MB value in a patterned query, path or header parameter, and
+in a patterned body field, gets a `4xx` envelope within **200 ms** (`413 payload_too_large` or `422`). **(mut)** A
+scratch contract with `pattern: "^(a+)+$"` fails (a). *(The body-size limit itself is BE-001's; this AC needs only
+that one exists and returns the envelope.)*
+
+**AC-56 Safe error responses.** For every error response the boundary can produce (`422`, `415`, `413`, `500`):
+the body is a valid envelope (AC-29); it never contains the submitted value (AC-27); and it never contains a stack
+trace, exception class name, file path, `node_modules`, SQL text, the operation name or the zod `message`. **(neg)**
+A stub handler that throws `new Error("SYNTHETIC-INTERNAL at /srv/app.js:12")` gives the generic `500`, whose
+`message` is exactly the fixed text of §2.5.3, and whose body contains none of `SYNTHETIC-INTERNAL`, `/srv`, `Error:`
+or `at `.
+
+**AC-57 Response-violation diagnostic.** For AC-26's two cases, exactly one log record with
+`event: contract.response_violation` is written, with `correlation_id` equal to the response's, `operation_id:
+getJob`, `route: /jobs/{jobId}` (template, no concrete id), `status`, `violation_count`, and per violation a
+`schema_path` into the contract, an `instance_path` and a zod issue `code`; for the undeclared field, `keys:
+["internal_note"]`. **(neg)** The record contains neither `SYNTHETIC-SECRET` nor `exploded`, no zod `message`, no
+request or response body, no header or cookie value, no `job_SYNTH1`, and no stack trace. **(neg)** An unrecognised
+key `"<img src=x>"` appears as `<redacted-key>`. The counter `contract_response_violations_total` increases by one
+per case.
+
+**AC-58 Toolchain versions verified in CI.** The CI `toolchain` job (§2.13) passes on the branch. **(mut)** Each of
+the following, alone, fails it with a message naming the tool: `.nvmrc` set to a different patch version; a
+different `packageManager` version; one workspace `package.json` with `typescript: "~6.0.3"`; a second TypeScript
+version in the lockfile; an orval (or the approved generator's) pin changed without the lockfile; `MANIFEST.json`
+naming a different generator version than the installed one.
+
+**AC-59 TypeScript 6 compatibility proven.** The three proofs of §2.12 are in the repo and pass: (1) a script
+generates `types.gen.ts` under TypeScript 5.9.3 and 6.0.3 and the outputs are byte-identical; (2) the `expectTypeOf`
+tests for the seven listed operations pass under 6.0.3, each with at least one `@ts-expect-error` negative; (3) the
+runtime client tests for the same operations pass against a mocked `fetch`.
+
+**AC-60 Lint baseline only shrinks.** On `main`, `lint-baseline.json` has 134 entries (110 `operation-4xx-response`,
+24 `tag-description`). **(mut)** Add a new operation with no explicit 4xx: `contracts:lint` fails. **(mut)** Add its
+pointer to `.redocly.lint-ignore.yaml` and to `lint-baseline.json`: the baseline check fails (baseline grew).
+**(mut)** Fix one tag description but leave its baseline entry: the check fails (stale entry). Fix it and remove the
+entry: passes, and the baseline is 133.
+
+**AC-61 Exceptions are approved and expire.** **(mut)** An ignore-file entry with no `lint-exceptions.yaml` entry
+fails. An exception entry missing `reason`, `approved_by`, `pr`, or both `expires_on` and `review_trigger` fails. An
+`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that changes the
+`oauthCallback` operation without re-confirming E-1 fails.
+
+**AC-62 One-writer enforcement.** The path-ownership job (§2.14) passes on each ARC-001 PR. **(mut)** A PR whose body
+says `Owner agent: bp-frontend-platform` and which changes `apps/api/src/platform/x.ts` fails, naming the file and its
+owner; adding `Handoff: apps/api/src/platform/x.ts from bp-backend — <reason>` makes it pass and prints the handoff.
+A file matching no glob in `ownership.yaml` fails. `ownership.yaml` disagreeing with `CLAUDE.md` §3 fails the QA test.
+
+**AC-63 QA independence is visible.** The history shows `bp-qa`'s tests for each ARC-001 implementation PR committed
+before that PR's implementation commits were merged into it (rule 6a), and each PR lists every removed or weakened
+assertion or says "none" (AC-50).
+
+### 3.10 Traceability
+
+**The owner's eight items, mapped:**
+
+| Item | Already covered by | Added |
+|---|---|---|
+| Deterministic double generation | AC-7, AC-8, AC-11 | AC-51 (every CI run) |
+| Schema coverage (every operation and schema) | AC-12 (operations) | AC-52 (schemas) |
+| Validator agreement (zod vs Ajv) | AC-30 | AC-53 (per object class) |
+| Unknown-field handling per D-4 | AC-20, AC-26 | AC-53, AC-54 |
+| Pathological regex input | none | AC-55 |
+| Safe error responses | AC-26, AC-27, AC-29 | AC-56, AC-57 |
+| Stale generated output | AC-39, AC-41, AC-42, AC-43 | — |
+| Toolchain reproducibility | AC-44, AC-45, AC-46 | AC-58, AC-59 |
+
+**Every AC:**
+
+| AC | Requirement | Decision | AC | Requirement | Decision |
+|---|---|---|---|---|---|
+| AC-1 | R1 | D-11 | AC-33 | R5, R6 | D-5 |
+| AC-2 | R1 | — | AC-34 | R5, R6 | D-5 |
+| AC-3 | R1 | — | AC-35 | R5, R6 | D-5 |
+| AC-4 | R1 | — | AC-36 | R5 | D-5 |
+| AC-5 | R1, R4 | — | AC-37 | R5 | D-10 |
+| AC-6 | R1, R2 | — | AC-38 | R6 | — |
+| AC-7 | R2 | — | AC-39 | R6 | — |
+| AC-8 | R2 | — | AC-40 | R6 | — |
+| AC-9 | R2 | — | AC-41 | R6, R2 | D-3 |
+| AC-10 | R2 | D-13 | AC-42 | R6, R3 | — |
+| AC-11 | R2, R7 | — | AC-43 | R6 | D-5 |
+| AC-12 | R3, R1 | — | AC-44 | R7 | — |
+| AC-13 | R3 | — | AC-45 | R7 | — |
+| AC-14 | R3 | — | AC-46 | R7 | — |
+| AC-15 | R3 | — | AC-47 | R7 | — |
+| AC-16 | R3, R1 | — | AC-48 | sequencing rule | D-1 |
+| AC-17 | R3 | — | AC-49 | R4 (supply chain) | D-3 |
+| AC-18 | R4 | — | AC-50 | D-019 | — |
+| AC-19 | R4 | D-8 | AC-51 | R2, R6 | D-5 |
+| AC-20 | R4 | D-4 | AC-52 | R3, R1 | — |
+| AC-21 | R4 | — | AC-53 | R4, R1 | D-4 |
+| AC-22 | R4 | — | AC-54 | R1 | D-4, D-11 |
+| AC-23 | R4 | — | AC-55 | R4 | — |
+| AC-24 | R4 | — | AC-56 | R4 | D-6, D-8 |
+| AC-25 | R4 | — | AC-57 | R4 | D-6 |
+| AC-26 | R4 | D-6 | AC-58 | R7, R2 | D-13 |
+| AC-27 | R4 | D-8 | AC-59 | R3, R7 | D-12 |
+| AC-28 | R4 | — | AC-60 | R1 | D-11 |
+| AC-29 | R4 | — | AC-61 | R1 | D-11 |
+| AC-30 | R4, R1 | D-3 | AC-62 | `CLAUDE.md` §3 | D-10 |
+| AC-31 | R4 | — | AC-63 | D-019 | — |
+| AC-32 | R5 | D-5 | | | |
+
 ---
 
 ## 4. Test harness contract
@@ -577,6 +956,9 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
   `operations.gen.ts`, so a bug in our generator cannot hide itself.
 - **Fixtures.** SYNTHETIC values only: emails under `example.test`, job IDs `job_SYNTH*`, correlation IDs `synth-*`.
 - **Pass signal.** `pnpm test` exits 0 and prints the differential corpus size and exception count.
+- **Independence (D-019).** `bp-qa` authors its tests independently, from this spec, before seeing the
+  implementation, and commits them before the implementation branch merges (AC-63). It must disclose every removed or
+  weakened assertion in the PR and its report, or say "none".
 
 ---
 
@@ -587,27 +969,27 @@ Ordered steps. At most three implementers run at once (`CLAUDE.md` §4.6b), each
 
 | Step | Story | Agent | Writes only | Depends on | Concurrent with |
 |---|---|---|---|---|---|
-| A | ARC-001 phase A (this PR): spec, ADR-0019, P-011 | `bp-architect` | `docs/03-build-pack/`, `docs/DECISIONS.md` (Proposed entry only) | — | — |
-| B0 | Spike, timebox half a day: orval settings against §2.7 and AC-20 to AC-24; result recorded in the B1 PR; fallback hey-api (D-3) | `bp-architect` | scratch only | owner approves this plan | QA-1 |
-| C1 | Contract PR C-1 (§2.10) | `bp-architect` | `docs/03-build-pack/contracts/` | owner approves; D-4, D-8 | QA-1 |
-| QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | owner approves | B0, C1, B1 |
-| B1 | Pipeline: package, scripts, generated output, exceptions file, README | `bp-architect` | `packages/contracts/` | C1 merged | QA-1 |
-| B2 | CI `contracts` job; root scripts; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/workflows/`, root config files | B1 merged | B3, B4 |
-| B3 | API boundary (§2.5): decorator, registry, decoder, interceptor, minimum exception filter; health bound | `bp-backend` | `apps/api/src/platform/contract/`, `apps/api/src/app.module.ts`, `app.setup.ts`, `health.controller.ts`, `apps/api/package.json` | B1 merged | B2, B4 |
+| A | ARC-001 phase A (PR #6): spec, ADR-0017 amendment, ADR-0019, P-011 | `bp-architect` | `docs/03-build-pack/`, `docs/DECISIONS.md` | — | C0 |
+| C0 | OAuth callback success response (PR #7; owner instruction) | `bp-architect` | `docs/03-build-pack/contracts/` | — | A |
+| B0 | Generator trial (§2.11), evidence as a docs-only PR. **Owner gate: B1 starts only after the owner reviews it (D-3).** | `bp-architect` | `docs/03-build-pack/evidence/` | C0 merged; this plan approved | QA-1 |
+| C1 | Contract PR C-1 (§2.10): health, field errors, Appendix A and B values, `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 reviewed; D-4 and D-11 conditions met | QA-1 |
+| QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | this plan approved | B0, C1, B1 |
+| B1 | Pipeline: package, scripts (including `lint-baseline.ts`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; generator approved (D-3) | QA-1 |
+| B2 | CI jobs `toolchain` (§2.13), `contracts`, path ownership (§2.14); root scripts; exact `.nvmrc` and TypeScript pins; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/`, root configuration, `scripts/`; the three app `package.json` TypeScript pins through stated handoffs | B1 merged | B3, B4 |
+| B3 | API boundary (§2.5): decorator, registry, decoder, interceptor, minimum exception filter, response diagnostic; health bound | `bp-backend` | `apps/api/src/platform/contract/`, `apps/api/src/app.module.ts`, `app.setup.ts`, `health.controller.ts`, `apps/api/package.json` | B1 merged | B2, B4 |
 | B4 | Web client (§2.8) | `bp-frontend-platform` | `apps/web/src/app/api/`, `apps/web/package.json` | B1 merged | B2, B3 |
-| R | Review: `bp-security` on B3 (trust boundary: input validation, error leakage, response leakage, ReDoS from contract patterns) and on B1 (new dependencies); `bp-reviewer` on every PR | `bp-security`, `bp-reviewer` | none | each PR | — |
+| R | Review: `bp-security` on B3 (trust boundary: input validation, error and diagnostic redaction, response leakage, ReDoS) and on B0/B1 (new dependencies); `bp-reviewer` on every PR | `bp-security`, `bp-reviewer` | none | each PR | — |
 
 **Frontend agent choice.** `bp-frontend-platform`, because the client is created in `apps/web/src/app/`, which it
 owns (`CLAUDE.md` §3), and it is shared infrastructure for both frontend agents. The backlog labels C-03 `FE#1`
 (content operations), but no content-feature code is written here. `bp-frontend-content` consumes the client in its
 own stories.
 
-**Ownership gaps** (D-10): `apps/api/src/platform/` is not in the `CLAUDE.md` §3 table (proposed: `bp-backend`); root
-config files (`package.json`, `.gitattributes`, `eslint.config.mjs`, `.prettierignore`) are not listed either
-(proposed: `bp-devops`, who wrote them in PR #5).
+**Ownership** (D-10): the proposed `CLAUDE.md` §3 rows and the enforcement are in §2.14.
 
-**Merge order.** C1 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its branch before human review).
-Five PRs after this one, within the 3–5 a day the human reviewer can take.
+**Merge order.** C0 → B0 (owner review) → C1 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its
+branch before human review). At most three implementers run at once (B2, B3, B4), with `bp-qa` alongside. Seven PRs
+after this one.
 
 ---
 
@@ -618,6 +1000,7 @@ Five PRs after this one, within the 3–5 a day the human reviewer can take.
 - Any application API or business module: no controller other than health, nothing under `apps/api/src/modules/`.
 - Any screen or feature in `apps/web`.
 - `events.md` generation or validation (ARC-002, D-9).
+- Production shadow validation of success responses in the web client (ARC-003, D-7).
 - Webhook body validation (needs raw-body signature checks first; INT stories).
 - The rest of BE-001: idempotency, pagination helpers, rate-limit headers, the full error-code catalogue, publishing
   the OpenAPI file as a CI artefact (G1.4). ARC-001 makes publishing trivial (the linted file), but the artefact step
@@ -631,31 +1014,42 @@ Five PRs after this one, within the 3–5 a day the human reviewer can take.
 **Needed.** R4's ACs must say what a rejected request returns, and the contract already requires the envelope on every
 error. Without it, AC-19 to AC-29 have nothing to check.
 
-**Minimum defined here.** Only three codes: `validation_failed` (422), `unsupported_media_type` (415) and
-`internal_error` (500), all already in `ErrorCode`; `correlation_id` handling (§2.5.4); and the shape of
+**Minimum defined here.** Only four codes: `validation_failed` (422), `unsupported_media_type` (415),
+`payload_too_large` (413) and `internal_error` (500), all already in `ErrorCode`; `correlation_id` handling (§2.5.4); and the shape of
 `details` for `validation_failed` (§2.10 item 2), because the frontend maps field errors by path
 (`docs/01-discovery/frontend/frontend-architecture.md`, "Errors", which calls them `fieldErrors`; the contract's snake_case `details.field_errors`
 wins). Everything else in BE-001 stays in BE-001.
 
 ---
 
-## 7. Decisions needed from the owner
+## 7. Decisions from the product owner
 
-| ID | Question | Recommendation |
-|---|---|---|
-| D-1 | Story ID and scope: ARC-001 delivers C-03's generation and drift check and BE-001's minimum envelope (§6.2). | Accept. Mark C-03 "pipeline delivered by ARC-001; adoption in screens remains". |
-| D-2 | ADR-0017 says "OpenAPI is generated from code"; R1 says the authored file is the source. | Amend ADR-0017 to contract-first: the authored `openapi.yaml` is the source, code is generated from it, and CI publishes the linted file (G1.4). Recorded as P-011. |
-| D-3 | zod generator. | `orval@8.53.0`, zod output only, `strict` on, `coerce` off, after a half-day spike (B0). Fallback `@hey-api/openapi-ts@0.99.0`. Not hand-written. |
-| D-4 | Closed objects: every object schema declares `additionalProperties`, enforced by lint (104 to update in C-1). | Accept, with `false` as the default. It makes orval's strictness equal to the contract, and turns "unknown key" into a contract decision instead of a generator accident. |
-| D-5 | Commit generated files, or build them at install. | Commit (§2.4), with banner, manifest check and CI regenerate-and-diff. |
-| D-6 | Response that fails its schema: fail closed (500) or log and pass. | Fail closed in every environment, logging paths but not values. It stops undeclared fields (possibly personal data) leaving the API. Revisit if it causes incidents in staging. |
-| D-7 | Web client validating success responses. | Validate the error envelope always; success responses in development and tests only. Keeps the production bundle small and the server is the enforcement point. |
-| D-8 | Validation error status and details. | `422 validation_failed` (the contract's existing convention), `details.field_errors[] { location, path, code }`, no input values echoed (§2.10, AC-27). |
-| D-9 | `events.md` in scope? | No. Follow-up ARC-002: a JSON Schema 2020-12 catalogue in `contracts/events/` through this pipeline, before the first outbox consumer or SSE story. |
-| D-10 | Ownership of `apps/api/src/platform/` and root config files. | `bp-backend` and `bp-devops` respectively; the delivery lead adds both rows to `CLAUDE.md` §3. |
-| D-11 | Lint baseline. | §2.3: Redocly `recommended` plus the extra error rules; `operation-4xx-response` and `tag-description` off; one documented exception for the OAuth callback. |
-| D-12 | `openapi-typescript@7.13.0` declares `typescript ^5.x`; the repo is on 6.0.3. | Accept: it uses TypeScript only to print code; output verified to typecheck on 6.0.3. Allow the peer in `pnpm-workspace.yaml` with a comment; revisit at the TypeScript 7 move (ADR-0019). |
-| D-13 | Toolchain (PR #5 F1). | See ADR-0019 (Proposed): pnpm 11.x, Node 24 LTS, TypeScript 6.0.x until typescript-eslint supports 7. |
+The product owner reviewed PR #6 on 2026-12-14 and approved the direction with amendments. The rulings are quoted
+verbatim. **Status values:** "Approved (owner, 2026-12-14)", or "Approved with conditions; conditions pending", which
+stays until the owner has reviewed the evidence named in the last column. No conditional decision is marked approved
+before that.
+
+| ID | Question | Owner's ruling (verbatim) | Status | Condition and evidence |
+|---|---|---|---|---|
+| D-1 | Story ID and scope (ARC-001; C-03's generation and drift check; BE-001's minimum envelope). | "Approve ARC-001." | **Approved (owner, 2026-12-14)** | — |
+| D-2 | ADR-0017 said "OpenAPI is generated from code". | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | **Approved (owner, 2026-12-14)** | Amendment made in this PR (ADR-0017, "API contract"). |
+| D-3 | zod generator. | "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." | **Approved with conditions; conditions pending** | B0 trial evidence (§2.11), reviewed by the owner before B1. |
+| D-4 | `additionalProperties` on object schemas. | "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." | **Approved with conditions; conditions pending** | The owner reviews Appendix A (104 rows) and Appendix B (28 rows, 4 flagged) and the classification rule (§2.3.2); applied in C-1. |
+| D-5 | Commit generated files or build them. | "Approve committed generated files, protected by deterministic regeneration and drift verification." | **Approved (owner, 2026-12-14)** | Protection is AC-7, AC-8, AC-33 to AC-43, AC-51. |
+| D-6 | Response that fails its schema. | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | **Approved with conditions; conditions pending** | The diagnostic is specified in §2.5.3; condition met when AC-26, AC-56 and AC-57 pass and the owner reviews them in B3. |
+| D-7 | Web client validation of success responses. | "Approve error validation always and success validation in development and tests, with production shadow validation considered separately." | **Approved (owner, 2026-12-14)** | Production shadow validation is follow-up **ARC-003** (§2.8). |
+| D-8 | Validation error status and details. | "Approve 422 for validation failures. Never echo untrusted input." | **Approved (owner, 2026-12-14)** | Enforced by AC-19, AC-27, AC-56. |
+| D-9 | `events.md` in scope? | "Approve deferral of event contracts to ARC-002." | **Approved (owner, 2026-12-14)** | — |
+| D-10 | Ownership of `apps/api/src/platform/` and root configuration. | "Approve the ownership split, with explicit one-writer enforcement." | **Approved with conditions; conditions pending** | Enforcement mechanism (§2.14) built in B2 and AC-62 passing; the owner adds the `CLAUDE.md` §3 rows (exact text in §2.14). |
+| D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. |
+| D-12 | `openapi-typescript` peers TypeScript 5; repo is on 6.0. | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | **Approved with conditions; conditions pending** | The three proofs of §2.12 (AC-59), recorded in B1; the owner reviews them. Preliminary: TS 5.9.3 and 6.0.3 give byte-identical output (scratch). |
+| D-13 | Toolchain (PR #5 F1, ADR-0019). | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | **Approved with conditions; conditions pending** | CI `toolchain` job (§2.13) passing with its mutation cases (AC-58), built in B2. |
+
+**Separate instruction, recorded:** "Resolve the OAuth callback success-response defect in a separate contract PR
+before implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge.
+
+**QA, for the record:** `bp-qa` authors its tests independently, from this spec and before seeing the
+implementation, and must disclose every removed or weakened assertion (D-019; `CLAUDE.md` §4.6 and §4.6a).
 
 ---
 
@@ -666,7 +1060,7 @@ wins). Everything else in BE-001 stays in BE-001.
 | CP-R1 | Two generators read the contract differently (types say one thing, zod another). | Medium / High | Type conformance (§2.7.1) at compile time and the Ajv differential test (§2.7.2) at runtime; reviewed exceptions file. |
 | CP-R2 | Unsafe parameter coercion (§1.4): `?active=false` read as `true`, `confirm=true` always rejected. | High if generator coercion is used / High (wrong filter results; a broken delete confirmation) | Our own decoder (§2.5.2), generator coercion off, AC-22 and AC-23. |
 | CP-R3 | Closed objects (D-4) make additive server changes break strict clients. | Low / Medium | Web does not strictly validate success responses in production (D-7); additive changes go contract-first (§2.9). |
-| CP-R4 | Generator churn: orval releases often; hey-api is pre-1.0; `openapi-typescript` peers TypeScript 5. | Medium / Medium | Exact pins, upgrades as their own PR with regeneration diff, spike-validated fallback; D-12. |
+| CP-R4 | Generator churn: orval releases often; hey-api is pre-1.0; `openapi-typescript` peers TypeScript 5. | Medium / Medium | Exact pins, upgrades as their own PR with regeneration diff, trial-validated fallback; D-12. |
 | CP-R5 | Supply chain: orval brings a large dev-only dependency tree. | Medium / Medium | Dev-only (AC-49); lockfile; pnpm 11 blocks install scripts unless allowed; `bp-security` reviews B1's dependency list. |
 | CP-R6 | ReDoS: the contract's 14 `pattern`s become server-side regexes run on attacker input. | Low / High | `bp-security` reviews each pattern in B3; length limits apply before patterns where the contract has `maxLength`; follow-up lint for unsafe regexes if any pattern is flagged. |
 | CP-R7 | Response validation fail-closed (D-6) turns a harmless server bug into a 500. | Medium / Medium | Caught first in tests and staging; logs name the operation and path; owner can revisit D-6. |
@@ -674,3 +1068,240 @@ wins). Everything else in BE-001 stays in BE-001.
 | CP-R9 | Format semantics differ between zod and JSON Schema (email, date-time). | High / Low | Differential test finds them; each becomes a config change or a listed exception. |
 | CP-R10 | Webhooks: automatic body parsing would break signature verification. | Medium / High | Webhook routes excluded from automatic body validation until the webhook story, recorded in the registry (§2.5.2). |
 | CP-R11 | The boundary layer grows into an application framework and pulls business logic in. | Low / Medium | AC-48; this story adds no module; reviewer checks scope. |
+| CP-R12 | The B0 trial finds both generators unfit (for example, neither handles flattened or composed audit schemas). | Low / High | The trial stops and returns to the owner (§2.11); the contract can be simplified (flattening) before any code exists. |
+| CP-R13 | Classification mistakes in Appendix A or B: an object marked `closed` that clients extend, or `extensible` that should be closed. | Medium / Medium | Row-by-row owner review (D-4); AC-53 tests every row; a reclassification is an ordinary contract PR. |
+| CP-R14 | The lint baseline (134) normalises debt that is never paid. | Medium / Low | Shrink-only check (AC-60); new operations must declare a 4xx; tag descriptions are a cheap first shrink. |
+| CP-R15 | Path ownership check is bypassed by stating handoffs freely. | Medium / Medium | Every handoff is printed in the job output for the human reviewer, who approves it by merging (§2.14). |
+| CP-R16 | Exact Node pin (`.nvmrc`) lags security releases. | Medium / Medium | Patch upgrades are a one-line `bp-devops` PR; the `toolchain` job makes the mismatch visible, not silent. |
+
+---
+
+## Appendix A. Review of the 104 object schemas without `additionalProperties` (D-4)
+
+Source: `openapi.yaml` after C0. Pointers are JSON Pointers; "`GET <path>` 200 body" names an inline response schema.
+Classification: **closed, application-owned** (`false`), **extensible**, **provider payload**, or **other**. All 104
+are response schemas except `FieldProvenance`, which is also used in a request (`BrandProfileVersionCreate`). No
+extensible object or provider payload is among the 104: in this contract those already declare `true` or a schema
+(Appendix B), which is why the review below proposes `false` for every true object here. **Counts: 101 closed
+application-owned, 0 extensible, 0 provider payload, 3 other.**
+
+| # | Schema | Classification | Proposed `additionalProperties` | Reason |
+|---|---|---|---|---|
+| 1 | `SessionCreated` | Closed, application-owned | `false` | Sign-in response carrying the CSRF token; nothing undeclared may ride along with a credential. |
+| 2 | `Session` | Closed, application-owned | `false` | Session metadata; closed so no session secret or internal field can leak. |
+| 3 | `Membership` | Closed, application-owned | `false` | Tenant membership and role; authorisation data the API owns. |
+| 4 | `GET /auth/sessions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 5 | `PageInfo` | Closed, application-owned | `false` | Pagination info; fixed by the pagination convention. |
+| 6 | `Me` | Closed, application-owned | `false` | Caller identity; closed so no other user or tenant field leaks. |
+| 7 | `Me/properties/user` | Closed, application-owned | `false` | User summary (id, display name); personal data kept to the declared fields. |
+| 8 | `GET /me/memberships` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 9 | `Tenant` | Closed, application-owned | `false` | Tenant record incl. GSTIN; closed to keep billing and legal fields to the declared set. |
+| 10 | `EntitlementSet` | Closed, application-owned | `false` | Plan entitlements computed by the API. |
+| 11 | `Entitlement` | Closed, application-owned | `false` | One entitlement; keys are an enum the API owns. |
+| 12 | `GET /usage` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 13 | `UsageMeter` | Closed, application-owned | `false` | Usage meter computed by the API. |
+| 14 | `GET /usage/ledger` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 15 | `UsageLedgerEntry` | Closed, application-owned | `false` | Metering ledger row; cost data the API owns. |
+| 16 | `GET /workspaces` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 17 | `Workspace` | Closed, application-owned | `false` | Workspace record owned by the API. |
+| 18 | `GET /workspaces/{workspaceId}/members` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 19 | `GET /workspaces/{workspaceId}/invitations` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 20 | `Invitation` | Closed, application-owned | `false` | Invitation with a masked email; closed so the unmasked address can never be added by accident. |
+| 21 | `GET /workspaces/{workspaceId}/brands` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 22 | `Brand` | Closed, application-owned | `false` | Brand record owned by the API. |
+| 23 | `BrandProfileVersion` | Closed, application-owned | `false` | Profile version envelope; the open part is `content` (already `true`), not the envelope. |
+| 24 | `FieldProvenance` | Closed, application-owned | `false` | Used in a request (BrandProfileVersionCreate) and responses; closed rejects unknown keys from clients. |
+| 25 | `GET /brands/{brandId}/profile/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 26 | `GET /brands/{brandId}/rules` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 27 | `BrandRule` | Closed, application-owned | `false` | Rule envelope; the per-kind open part is `body` (already `true`). |
+| 28 | `GET /brands/{brandId}/rules/{ruleKey}/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 29 | `GET /brands/{brandId}/knowledge-sources` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 30 | `KnowledgeSource` | Closed, application-owned | `false` | Knowledge source record; URL reduced to `url_host` on purpose. |
+| 31 | `JobAccepted` | Closed, application-owned | `false` | 202 wrapper around Job. |
+| 32 | `Job` | Closed, application-owned | `false` | Job envelope; per-kind parts are `result` and `error` (already `true`). |
+| 33 | `Job/properties/links` | Closed, application-owned | `false` | Link relations the API defines; a new relation is a contract change. |
+| 34 | `GET /workspaces/{workspaceId}/social/connections` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 35 | `SocialConnection` | Closed, application-owned | `false` | Connection record; token material is never part of it, and closed keeps it so. |
+| 36 | `OAuthStartResponse` | Closed, application-owned | `false` | Authorize URL and state expiry produced by the API. |
+| 37 | `GET /social/connections/{connectionId}/webhook-subscriptions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 38 | `WebhookSubscription` | Closed, application-owned | `false` | Subscription status as the API records it; no provider payload inside. |
+| 39 | `GET /workspaces/{workspaceId}/social/accounts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 40 | `ConnectedAccount` | Closed, application-owned | `false` | Account record normalised by the API; `capability_summary` is a typed map (already explicit). |
+| 41 | `GET /social/accounts/{accountId}/capabilities` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 42 | `CapabilitySnapshot` | Closed, application-owned | `false` | Snapshot normalised by the API; `capabilities` is a typed map (already explicit). |
+| 43 | `Capability` | Closed, application-owned | `false` | Normalised capability entry; the provider-shaped `limit` stays `true` (already). |
+| 44 | `GET /workspaces/{workspaceId}/policies` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 45 | `PolicyRule` | Closed, application-owned | `false` | Rule envelope; the per-type `definition` stays `true` (already). |
+| 46 | `PolicyRule/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
+| 47 | `AutonomySettings` | Closed, application-owned | `false` | Autonomy settings version owned by the API. |
+| 48 | `AutonomySettings/properties/overrides/items` | Closed, application-owned | `false` | Override entry; fixed shape (see note B-1 on the request-side twin). |
+| 49 | `AutonomySettings/properties/quiet_hours` | Closed, application-owned | `false` | tz, start, end; fixed shape (note B-1). |
+| 50 | `AutonomySettings/properties/frequency` | Closed, application-owned | `false` | Two numeric limits; fixed shape (note B-1). |
+| 51 | `GET /workspaces/{workspaceId}/autonomy/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 52 | `GET /pauses` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 53 | `Pause` | Closed, application-owned | `false` | Pause record; safety control the API owns. |
+| 54 | `Pause/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
+| 55 | `GET /workspaces/{workspaceId}/campaigns` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 56 | `Campaign` | Closed, application-owned | `false` | Campaign record owned by the API. |
+| 57 | `GET /workspaces/{workspaceId}/content-pillars` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 58 | `ContentPillar` | Closed, application-owned | `false` | Content pillar owned by the API. |
+| 59 | `GET /workspaces/{workspaceId}/content-items` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 60 | `ContentItem` | Closed, application-owned | `false` | Content item owned by the API. |
+| 61 | `GET /content-items/{itemId}/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 62 | `ContentVersion` | Closed, application-owned | `false` | Version envelope; the open part is `body` (already `true`). |
+| 63 | `ContentVersion/properties/quality_verdicts/items` | Closed, application-owned | `false` | Quality verdict (check, verdict, reason codes) from our Quality Agent (AI-010 owns its schema). |
+| 64 | `GET /workspaces/{workspaceId}/assets` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 65 | `Asset` | Closed, application-owned | `false` | Asset record; signed read URL is declared, nothing else from storage. |
+| 66 | `AssetUploadGrant` | Closed, application-owned | `false` | Upload grant wrapper. |
+| 67 | `AssetUploadGrant/properties/upload` | Closed, application-owned | `false` | Our normalised signed-upload instruction; provider-specific headers stay in the open `headers` map (already explicit). |
+| 68 | `GET /workspaces/{workspaceId}/approvals` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 69 | `ApprovalRequest` | Closed, application-owned | `false` | Approval record; governance data the API owns. |
+| 70 | `GET /approval-events` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 71 | `ApprovalEvent` | Closed, application-owned | `false` | Approval history row; governance data the API owns. |
+| 72 | `GET /approvals/{approvalId}/external-links` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 73 | `ExternalApprovalLink` | Closed, application-owned | `false` | External link metadata; the secret URL is only in the issue response. |
+| 74 | `ExternalApprovalLinkIssued` | Closed, application-owned | `false` | One-time response carrying the link URL; closed so nothing else accompanies a bearer URL. |
+| 75 | `ExternalApproval` | Closed, application-owned | `false` | Shown to a no-account outside reviewer; closed so no internal field reaches them. |
+| 76 | `ExternalApproval/properties/content` | Closed, application-owned | `false` | Caption map (already typed) and media list; fixed shape. |
+| 77 | `ExternalApproval/properties/content/properties/media/items` | Closed, application-owned | `false` | Signed media URL and provenance; fixed shape. |
+| 78 | `ExternalDecisionResult` | Closed, application-owned | `false` | Result shown to the outside reviewer. |
+| 79 | `GET /workspaces/{workspaceId}/publish-jobs` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 80 | `PublishJob` | Closed, application-owned | `false` | Publish job record; `last_error` stays `true` (already). |
+| 81 | `PublishJob/properties/links` | Closed, application-owned | `false` | Link relations the API defines. |
+| 82 | `PublishRequestAccepted` | Closed, application-owned | `false` | 202 wrapper. |
+| 83 | `PublishRequestAccepted/properties/publish_request` | Closed, application-owned | `false` | Request id and targets; fixed shape. |
+| 84 | `PublishRequestAccepted/properties/publish_request/properties/targets/items` | Closed, application-owned | `false` | One target; fixed shape. |
+| 85 | `GET /publish-jobs/{jobId}/attempts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 86 | `PublishAttempt` | Closed, application-owned | `false` | Attempt row; platform detail reduced to `error_class` and `platform_code` on purpose. |
+| 87 | `GET /workspaces/{workspaceId}/calendar` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 88 | `CalendarEntry` | Closed, application-owned | `false` | Calendar projection computed by the API. |
+| 89 | `GET /workspaces/{workspaceId}/published-posts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 90 | `PlatformPost` | Closed, application-owned | `false` | Post record normalised by the API; no raw platform payload. |
+| 91 | `GET /workspaces/{workspaceId}/analytics/posts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 92 | `PostMetricsRow` | Closed, application-owned | `false` | Row wrapper; `metrics` is a typed map (already explicit). |
+| 93 | `PostMetricsRow/properties/metrics/additionalProperties` | Other | none (exempt) | A `oneOf` union (number or state object), not an object; the rule exempts union wrappers. Its object branch is the next row. |
+| 94 | `PostMetricsRow/properties/metrics/additionalProperties/oneOf/1` | Closed, application-owned | `false` | Capability-state marker `{ state }`; fixed shape. |
+| 95 | `GET /workspaces/{workspaceId}/assisted-tasks` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 96 | `AssistedTask` | Closed, application-owned | `false` | Assisted task record owned by the API. |
+| 97 | `PublishKit` | Closed, application-owned | `false` | Manual publish kit we assemble; fixed shape. |
+| 98 | `PublishKit/properties/media/items` | Closed, application-owned | `false` | Signed media URL, provenance, file name; fixed shape. |
+| 99 | `GET /audit-events` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 100 | `AuditEvent` | Closed, application-owned | `false` | Audit row; governance data. Closing it requires the AuditEventDetail change in the next row. |
+| 101 | `AuditEventDetail` | Other | false, after flattening | `allOf: [AuditEvent, {...}]`. With AuditEvent closed, `allOf` would reject every detail field. Proposed: write AuditEventDetail as one flat object (AuditEvent fields plus detail fields), `false`. Alternative (`unevaluatedProperties: false`) only if the B0 trial shows both generators support it. |
+| 102 | `AuditEventDetail/allOf/1` | Other | removed by flattening | The detail half of the `allOf`; disappears into the flat AuditEventDetail. Its `before`, `after` and `policy_decision` stay `true` (already). |
+| 103 | `GET /data-requests` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| 104 | `DataRequest` | Closed, application-owned | `false` | Data request record; `consequences` stays `true` (already). |
+
+## Appendix B. Review of the 28 objects that already declare `additionalProperties`
+
+Reviewed for completeness, since the lint rule now requires every object to carry a reviewed value. Four are flagged:
+**B-1** (three request-side autonomy objects) and **B-2** (approval quality verdicts) are fixed-shape objects marked
+`true`, so they accept unknown keys; proposed `false` in C-1, subject to the owner. The rest keep their value. **Counts:
+4 closed (flagged: B16 to B18 are B-1, B21 is B-2), 21 extensible (6 of them typed maps), 3 provider payload.**
+
+| # | Object | Current | Classification | Proposal |
+|---|---|---|---|---|
+| B1 | `POST /webhooks/{provider}` request body | `true` | Provider payload | Raw platform webhook; verified by signature, validated by the worker. Keep `true`. |
+| B2 | `Error.error.details` | `true` | Extensible | Typed per `code`; `ValidationFailedDetails` (C-1) documents one shape. Keep `true`. |
+| B3 | `Job.result` | `true` | Extensible | Shape depends on job kind. Keep `true`. |
+| B4 | `Job.error` | `true` | Extensible | Same envelope as `Error.error`. Keep `true`; could become a `$ref` later. |
+| B5 | `BrandProfileVersion.content` | `true` | Extensible | Structured profile, evolving with onboarding. Keep `true`. |
+| B6 | `BrandProfileVersion.field_provenance` | `schema` | Extensible (typed map) | Keys are profile fields; values `FieldProvenance`. Keep. |
+| B7 | `BrandProfileVersionCreate.content` | `true` | Extensible | Request twin of the above. Keep `true`. |
+| B8 | `BrandProfileVersionCreate.field_provenance` | `schema` | Extensible (typed map) | Keep. |
+| B9 | `BrandRule.body` | `true` | Extensible | Per-kind body (word list, claim pattern, caption). Keep `true`. |
+| B10 | `BrandRuleWrite.body` | `true` | Extensible | Request twin. Keep `true`. |
+| B11 | `ConnectedAccount.capability_summary` | `schema` | Extensible (typed map) | Keys are capability names. Keep. |
+| B12 | `Capability.limit` | `true` | Provider payload (normalised) | Platform-specific limits (Gap G5). Keep `true`. |
+| B13 | `CapabilitySnapshot.capabilities` | `schema` | Extensible (typed map) | Keys are capability names. Keep. |
+| B14 | `PolicyRule.definition` | `true` | Extensible | Per rule type. Keep `true`. |
+| B15 | `PolicyRuleWrite.definition` | `true` | Extensible | Request twin. Keep `true`. |
+| B16 | `AutonomySettingsWrite.overrides[]` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape on a request; `true` accepts unknown keys from clients. Recommend `false` in C-1. |
+| B17 | `AutonomySettingsWrite.quiet_hours` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape `{ tz, start, end }`. Recommend `false` in C-1. |
+| B18 | `AutonomySettingsWrite.frequency` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape, two limits. Recommend `false` in C-1. |
+| B19 | `ContentVersion.body` | `true` | Extensible | Per content type and platform. Keep `true`. |
+| B20 | `AssetUploadGrant.upload.headers` | `schema` | Provider payload (typed map) | Storage-provider signing headers. Keep. |
+| B21 | `ApprovalRequest.quality_verdicts[]` | `true` | **Closed, application-owned (flag B-2)** | Same verdict shape that `ContentVersion` closes (Appendix A row 63). Recommend `false`, or a shared `$ref`, in C-1. |
+| B22 | `ExternalApproval.content.caption_by_platform` | `schema` | Extensible (typed map) | Keys are platforms. Keep. |
+| B23 | `PublishJob.last_error` | `true` | Extensible | Error fields without correlation. Keep `true`. |
+| B24 | `PostMetricsRow.metrics` | `schema` | Extensible (typed map) | Keys are metric names that differ per platform. Keep. |
+| B25 | `AuditEventDetail` `before` | `true` | Extensible | Snapshot of the changed entity. Keep `true`. |
+| B26 | `AuditEventDetail` `after` | `true` | Extensible | Keep `true`. |
+| B27 | `AuditEventDetail` `policy_decision` | `true` | Extensible | Keep `true`. |
+| B28 | `DataRequest.consequences` | `true` | Extensible | Erasure consequences text and lists. Keep `true`. |
+
+## Appendix C. Lint rules and severities (D-11)
+
+`@redocly/cli@2.91.0`, ruleset `recommended` for OpenAPI 3.1, plus the structural rules and our three rules. "Ours" is
+the severity in `docs/03-build-pack/contracts/redocly.yaml`. Every rule that runs is an `error`; current findings are
+in the baseline (§2.3.3) or the exception register (§2.3.4).
+
+| Rule | Redocly default | Ours | Reason |
+|---|---|---|---|
+| `struct` | error | **error** | Kept as error. |
+| `no-unresolved-refs` | error | **error** | Kept as error. |
+| `array-parameter-serialization` | off | **off** | No array parameters in the contract today; revisit when one is added. |
+| `boolean-parameter-prefixes` | off | **off** | Style only; existing names (`active`, `confirm`) are deliberate. |
+| `component-name-unique` | off | **off** | Single-file contract. |
+| `info-contact` | off | **off** | Internal API. |
+| `info-license` | warn | **error** | Promoted; the contract already declares a licence. |
+| `info-license-strict` | warn | **error** | Promoted to error; no current findings. |
+| `no-ambiguous-paths` | warn | **error** | Promoted to error; no current findings. |
+| `no-duplicated-enum-values` | warn | **error** | Promoted to error; no current findings. |
+| `no-duplicated-tag-names` | warn | **error** | Promoted to error; no current findings. |
+| `no-empty-servers` | error | **error** | Kept as error. |
+| `no-enum-type-mismatch` | error | **error** | Kept as error. |
+| `no-http-verbs-in-paths` | off | **off** | Custom methods use `:verb` suffixes (`:cancel`, `:retry`) by design. |
+| `no-identical-paths` | error | **error** | Kept as error. |
+| `no-illogical-composition-keywords` | warn | **error** | Promoted to error; no current findings. |
+| `no-invalid-media-type-examples` | warn | **error** | Promoted to error; no current findings. |
+| `no-invalid-parameter-examples` | warn | **error** | Promoted to error; no current findings. |
+| `no-invalid-schema-examples` | warn | **error** | Promoted to error; no current findings. |
+| `no-mixed-number-range-constraints` | warn | **error** | Promoted to error; no current findings. |
+| `no-path-trailing-slash` | error | **error** | Kept as error. |
+| `no-required-schema-properties-undefined` | warn | **error** | Promoted to error; no current findings. |
+| `no-schema-type-mismatch` | error | **error** | Kept as error. |
+| `no-server-example.com` | warn | **error** | Promoted to error; no current findings. |
+| `no-server-trailing-slash` | error | **error** | Kept as error. |
+| `no-server-variables-empty-enum` | error | **error** | Kept as error. |
+| `no-undefined-server-variable` | error | **error** | Kept as error. |
+| `no-unsafe-markdown` | warn | **error** | Promoted to error; no current findings. |
+| `no-unused-components` | warn | **error** | Promoted to error; no current findings. |
+| `operation-2xx-response` | warn | **error** | One reviewed exception: `oauthCallback` (302 redirect, C0, PR #7). |
+| `operation-4xx-problem-details-rfc7807` | off | **off** | Not used: the contract has its own error envelope (`Error`), not RFC 7807. |
+| `operation-4xx-response` | warn | **error** | Baseline holds the 110 current operations, which return errors through `default`. A new operation must declare at least one explicit 4xx (DoD B1: every error code documented). |
+| `operation-description` | off | **off** | Every operation has a summary (`operation-summary`, error); long descriptions are optional. |
+| `operation-operationId` | warn | **error** | Promoted to error; no current findings. |
+| `operation-operationId-unique` | error | **error** | Kept as error. |
+| `operation-operationId-url-safe` | error | **error** | Kept as error. |
+| `operation-parameters-unique` | error | **error** | Kept as error. |
+| `operation-singular-tag` | off | **off** | Style only. |
+| `operation-summary` | error | **error** | Kept as error. |
+| `operation-tag-defined` | off | **off** | Tags are declared anyway; style only. |
+| `parameter-description` | off | **off** | Style only. |
+| `path-declaration-must-exist` | error | **error** | Kept as error. |
+| `path-http-verbs-order` | off | **off** | Style only. |
+| `path-not-include-query` | error | **error** | Kept as error. |
+| `path-params-defined` | off | **off** | Deprecated alias of `path-parameters-defined` (error). |
+| `path-parameters-defined` | error | **error** | Kept as error. |
+| `path-segment-plural` | off | **off** | Style only. |
+| `paths-kebab-case` | off | **off** | Style only. |
+| `request-mime-type` | off | **off** | Configurable rule, not configured; media types are checked in review and by the boundary (415). |
+| `required-string-property-missing-min-length` | off | **off** | Too noisy for ids and enums; length rules are set per field. |
+| `request-contains-parameter` | off | **off** | Configurable rule, not configured. |
+| `response-contains-header` | off | **off** | Configurable rule, not configured. |
+| `response-contains-property` | off | **off** | Configurable rule, not configured. |
+| `response-mime-type` | off | **off** | Configurable rule, not configured. |
+| `scalar-property-missing-example` | off | **off** | Examples are encouraged, not required. |
+| `security-defined` | error | **error** | Kept as error. |
+| `security-scopes-defined` | warn | **error** | Promoted to error; no current findings. |
+| `spec-components-invalid-map-name` | error | **error** | Kept as error. |
+| `spec-example-values` | error | **error** | Kept as error. |
+| `spec-no-invalid-parameter-combinations` | warn | **error** | Promoted to error; no current findings. |
+| `spec-ref-siblings` | warn | **error** | Promoted to error; no current findings. |
+| `spec-strict-refs` | off | **off** | Off in `recommended`; `$ref` siblings are covered by `spec-ref-siblings`. |
+| `tag-description` | warn | **error** | Baseline holds the 24 current tags; a new tag needs a description. |
+| `tags-alphabetical` | off | **off** | Tags follow product order. |
+| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every node with `type: object` (alone or in a type array) or with `properties` declares `additionalProperties`. Union wrappers (`oneOf` or `anyOf` without `type`) are exempt (D-4). |
+| `rule/object-class-declared` (ours) | — | **error** | Every such node declares `x-bp-object-class` from §2.3.2, consistent with its `additionalProperties` (D-4). |
+| `rule/pattern-has-max-length` (ours) | — | **error** | Every string schema with a `pattern` also has a `maxLength`, which bounds regex input (AC-55). Current patterns without one get a `maxLength` in C-1. |

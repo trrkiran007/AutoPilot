@@ -2,7 +2,9 @@
 
 - **Status:** Accepted for the deployment shape (one modular monolith with async workers), which the blueprint Decided
   (§5) and the report marks Decided (§8). The OpenAPI tooling and module-lint details are Proposed.
-- **Date:** 2026-12-13
+  **Amended 2026-12-14 (ARC-001 D-2, approved by the product owner):** the authored OpenAPI contract is the
+  authoritative API source; code is generated from it, not the other way round.
+- **Date:** 2026-12-13; amended 2026-12-14
 - **Owner:** Architect.
 
 ## Context
@@ -50,21 +52,27 @@ The API and worker share an image digest, promoted from staging to prod (infrast
 
 **API contract.**
 - Prefix `/api/v1`. A breaking change needs `/api/v2`.
-- OpenAPI is generated from code. CI fails on drift between the spec and the generated TypeScript client.
+- **Contract-first (amended 2026-12-14, D-2).** The authored contract, `docs/03-build-pack/contracts/openapi.yaml`, is
+  the authoritative API source. Owner's ruling, verbatim: "Approve. Amend ADR-0017 so the authored OpenAPI contract is
+  the authoritative API source." Types, the typed client and the zod schemas are generated from it and committed; CI
+  fails if they are stale or inconsistent with it, and every API route must bind to one of its operations. A contract
+  change is its own PR and merges first. "OpenAPI published from CI" (DoD G1.4) means CI publishes the authored,
+  linted file. Pipeline: `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` (ARC-001). *Superseded text: "OpenAPI is
+  generated from code. CI fails on drift between the spec and the generated TypeScript client."*
 - Typed client: `openapi-typescript` for types and `openapi-fetch` for the client (frontend §0, A-07).
 - Every create or publish accepts `Idempotency-Key` (ADR-0006).
 - Runtime validation at the API boundary uses zod (B-13, D-014, decided 2026-12-13), as do configuration, webhooks and
   inter-service messages. The OpenAPI file stays the contract, and the zod schemas must not drift from it.
 - Consistent error envelope with `code`, a user-safe `message`, `fieldErrors`, `correlationId` and `retryAfter`.
 - Cursor pagination. Long operations return a job resource that the client polls or follows over SSE (ADR-0011).
-- Contract tests run in CI against the generated spec (ADR candidates ADR-014).
+- Contract tests run in CI against the authored spec (ADR candidates ADR-014; amended 2026-12-14, D-2).
 
 ## Consequences
 
 - Module rules are enforced by lint rules in CI (for example `eslint-plugin-boundaries` or `dependency-cruiser`), since
   the API is NestJS (ADR-0001). Import-linter is not used.
 - Any module that needs independent scaling or deployment must go through a new ADR. Splitting it is a design change, not a ticket.
-- The OpenAPI document becomes an interface others build against. Changes must be reviewed as contract changes.
+- The authored OpenAPI document is the interface others build against. Changes must be reviewed as contract changes.
 - The SSE events endpoint (`GET /api/v1/events`, frontend §6.1) must be added to the spec. It is a Gap (G-FE-01).
 
 ## Revisit triggers

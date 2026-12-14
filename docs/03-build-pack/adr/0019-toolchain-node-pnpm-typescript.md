@@ -1,7 +1,10 @@
 # ADR-0019: Toolchain: Node 24 LTS, pnpm 11 workspaces, TypeScript 6.0
 
-- **Status:** Proposed (2026-12-14). Not Decided: the product owner decides. Raised by `bp-reviewer` finding F1 on
-  PR #5 (OPS-001a monorepo scaffold), which merged with these choices in place.
+- **Status:** Approved with conditions; conditions pending (product owner, 2026-12-14, as ARC-001 decision D-13).
+  Owner's ruling, verbatim: "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions
+  in CI." The condition is met when the CI `toolchain` job (CONTRACT-PIPELINE-SPEC §2.13, AC-58) passes with its
+  mutation cases and the owner has reviewed it; until then this ADR is not Accepted. Raised by `bp-reviewer` finding
+  F1 on PR #5 (OPS-001a monorepo scaffold), which merged with these choices in place.
 - **Date:** 2026-12-14
 - **Owner:** Architect (`bp-architect`) authored this record. Decision owner: the product owner, with the human tech
   lead (D-020).
@@ -54,15 +57,20 @@ moving to 7 now would break `pnpm lint`.
 
 ## Decision (proposed)
 
-- **Node 24 LTS**, from `.nvmrc`; `engines.node` `>=24 <25`. Moving to the next LTS is its own PR.
+- **Node 24 LTS**, from `.nvmrc`, pinned to an exact version (owner condition, D-13); `engines.node` `>=24 <25`.
+  Patch upgrades and moving to the next LTS are their own PRs.
 - **pnpm 11.x**, exact version in `packageManager`, run through Corepack; `pnpm install --frozen-lockfile` in CI.
   Dependency install scripts stay blocked unless listed with a reason in `pnpm-workspace.yaml`.
-- **TypeScript 6.0.x** (`~6.0.3`) in every package, one version across the monorepo.
+- **TypeScript 6.0.x**, pinned to one exact version (for example `6.0.3`, replacing `~6.0.3`) in every package, one
+  version across the monorepo (owner condition, D-13).
+- **CI verifies all pins** (owner condition, D-13): a `toolchain` job fails on any difference between the pinned and
+  the running Node, pnpm and TypeScript versions, or the pinned and installed contract generators.
 - **TypeScript upgrade policy:** move to 7 (or to 6.1+) only when the installed typescript-eslint declares support
   for it, in one PR that upgrades both, runs lint, typecheck, test and build, and regenerates the contract outputs
-  (ARC-001) to show they still typecheck. A tool that peers an older TypeScript but only prints code (for example
-  `openapi-typescript`, which peers `^5.x`) may be allowed explicitly, with a comment, if its output typechecks
-  (CONTRACT-PIPELINE-SPEC D-12).
+  (ARC-001) to show they still typecheck. A tool that peers an older TypeScript (for example `openapi-typescript`,
+  which peers `^5.x`) may be allowed explicitly, with a comment, only with the proof the owner required for D-12:
+  byte-identical output under both compilers, type-level tests and runtime client tests
+  (CONTRACT-PIPELINE-SPEC §2.12). Compiler success alone is not enough.
 
 ## Consequences
 
