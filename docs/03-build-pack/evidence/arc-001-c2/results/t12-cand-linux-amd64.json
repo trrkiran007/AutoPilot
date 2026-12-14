@@ -1,0 +1,339 @@
+{
+ "summary": {
+  "host": {
+   "platform": "linux",
+   "arch": "x64",
+   "node": "v24.18.0",
+   "cpus": 12,
+   "cpu_model": "VirtualApple @ 2.50GHz"
+  },
+  "generation_ms": [
+   1641,
+   1503,
+   1567,
+   1501,
+   1542
+  ],
+  "generation_exits": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "generation_max_ms": 1641,
+  "lists_timed": 34,
+  "all_pages_valid": true,
+  "worst_p95_ms": 0.8948,
+  "worst_p95_list": "listAssets response 200",
+  "median_of_p95_ms": 0.1812
+ },
+ "lists": [
+  {
+   "id": "listAssets response 200",
+   "bytes": 50771,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.5999,
+   "p95_ms": 0.8948,
+   "p99_ms": 1.1032,
+   "max_ms": 2.3003
+  },
+  {
+   "id": "listPublishJobs response 200",
+   "bytes": 88971,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.455,
+   "p95_ms": 0.6441,
+   "p99_ms": 1.1855,
+   "max_ms": 2.9168
+  },
+  {
+   "id": "listPublishedPosts response 200",
+   "bytes": 48671,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.4505,
+   "p95_ms": 0.5329,
+   "p99_ms": 0.6277,
+   "max_ms": 1.3944
+  },
+  {
+   "id": "listApprovalRequests response 200",
+   "bytes": 67571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.3004,
+   "p95_ms": 0.3665,
+   "p99_ms": 0.494,
+   "max_ms": 1.1169
+  },
+  {
+   "id": "listContentVersions response 200",
+   "bytes": 53771,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.2961,
+   "p95_ms": 0.3602,
+   "p99_ms": 0.4723,
+   "max_ms": 0.9707
+  },
+  {
+   "id": "listAutonomySettingsVersions response 200",
+   "bytes": 47771,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.2726,
+   "p95_ms": 0.3546,
+   "p99_ms": 0.4993,
+   "max_ms": 0.755
+  },
+  {
+   "id": "listCapabilitySnapshots response 200",
+   "bytes": 50871,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.2092,
+   "p95_ms": 0.2821,
+   "p99_ms": 0.4499,
+   "max_ms": 0.7405
+  },
+  {
+   "id": "listAssistedTasks response 200",
+   "bytes": 48071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.195,
+   "p95_ms": 0.2721,
+   "p99_ms": 0.4122,
+   "max_ms": 1.1604
+  },
+  {
+   "id": "listBrandProfileVersions response 200",
+   "bytes": 35571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1855,
+   "p95_ms": 0.2575,
+   "p99_ms": 0.3476,
+   "max_ms": 0.5822
+  },
+  {
+   "id": "listContentItems response 200",
+   "bytes": 52771,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.2258,
+   "p95_ms": 0.2545,
+   "p99_ms": 0.3862,
+   "max_ms": 1.5123
+  },
+  {
+   "id": "listCampaigns response 200",
+   "bytes": 30571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1428,
+   "p95_ms": 0.2503,
+   "p99_ms": 0.3851,
+   "max_ms": 1.6247
+  },
+  {
+   "id": "listPauses response 200",
+   "bytes": 42271,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.2039,
+   "p95_ms": 0.2305,
+   "p99_ms": 0.3629,
+   "max_ms": 0.5358
+  },
+  {
+   "id": "listBrandRules response 200",
+   "bytes": 18071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1274,
+   "p95_ms": 0.2234,
+   "p99_ms": 0.5964,
+   "max_ms": 1.0759
+  },
+  {
+   "id": "listSocialConnections response 200",
+   "bytes": 35371,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.15,
+   "p95_ms": 0.2226,
+   "p99_ms": 0.4077,
+   "max_ms": 1.1592
+  },
+  {
+   "id": "listConnectedAccounts response 200",
+   "bytes": 39371,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1549,
+   "p95_ms": 0.2173,
+   "p99_ms": 0.3588,
+   "max_ms": 1.1203
+  },
+  {
+   "id": "listPolicyRules response 200",
+   "bytes": 31371,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.161,
+   "p95_ms": 0.184,
+   "p99_ms": 0.3078,
+   "max_ms": 1.5869
+  },
+  {
+   "id": "listDataRequests response 200",
+   "bytes": 29171,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.149,
+   "p95_ms": 0.1836,
+   "p99_ms": 0.3972,
+   "max_ms": 0.8871
+  },
+  {
+   "id": "listExternalApprovalLinks response 200",
+   "bytes": 32671,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1392,
+   "p95_ms": 0.1812,
+   "p99_ms": 0.2944,
+   "max_ms": 0.9511
+  },
+  {
+   "id": "listBrands response 200",
+   "bytes": 26071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1241,
+   "p95_ms": 0.172,
+   "p99_ms": 0.3014,
+   "max_ms": 0.8935
+  },
+  {
+   "id": "listAuditEvents response 200",
+   "bytes": 42671,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1472,
+   "p95_ms": 0.1692,
+   "p99_ms": 0.3,
+   "max_ms": 1.0002
+  },
+  {
+   "id": "listKnowledgeSources response 200",
+   "bytes": 36171,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1444,
+   "p95_ms": 0.1655,
+   "p99_ms": 0.3002,
+   "max_ms": 1.3452
+  },
+  {
+   "id": "getCalendar response 200",
+   "bytes": 32571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.133,
+   "p95_ms": 0.1646,
+   "p99_ms": 0.2873,
+   "max_ms": 0.9647
+  },
+  {
+   "id": "listApprovalEvents response 200",
+   "bytes": 37871,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1389,
+   "p95_ms": 0.1643,
+   "p99_ms": 0.292,
+   "max_ms": 1.1241
+  },
+  {
+   "id": "listPublishAttempts response 200",
+   "bytes": 27371,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1292,
+   "p95_ms": 0.1589,
+   "p99_ms": 0.2868,
+   "max_ms": 0.9793
+  },
+  {
+   "id": "listMemberships response 200",
+   "bytes": 30971,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.112,
+   "p95_ms": 0.1571,
+   "p99_ms": 0.3189,
+   "max_ms": 1.3285
+  },
+  {
+   "id": "listUsageLedger response 200",
+   "bytes": 23971,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0975,
+   "p95_ms": 0.1456,
+   "p99_ms": 0.3103,
+   "max_ms": 1.2193
+  },
+  {
+   "id": "listMembers response 200",
+   "bytes": 30971,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1148,
+   "p95_ms": 0.1371,
+   "p99_ms": 0.2342,
+   "max_ms": 0.3441
+  },
+  {
+   "id": "listSessions response 200",
+   "bytes": 27071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0973,
+   "p95_ms": 0.1307,
+   "p99_ms": 0.2903,
+   "max_ms": 1.1314
+  },
+  {
+   "id": "listBrandRuleVersions response 200",
+   "bytes": 18071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1037,
+   "p95_ms": 0.1213,
+   "p99_ms": 0.2382,
+   "max_ms": 0.51
+  },
+  {
+   "id": "listWebhookSubscriptions response 200",
+   "bytes": 26410,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0973,
+   "p95_ms": 0.1212,
+   "p99_ms": 0.2586,
+   "max_ms": 0.9275
+  },
+  {
+   "id": "listContentPillars response 200",
+   "bytes": 22571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.1022,
+   "p95_ms": 0.1165,
+   "p99_ms": 0.2259,
+   "max_ms": 0.7973
+  },
+  {
+   "id": "listInvitations response 200",
+   "bytes": 25071,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0921,
+   "p95_ms": 0.1123,
+   "p99_ms": 0.2294,
+   "max_ms": 0.7795
+  },
+  {
+   "id": "listPostMetrics response 200",
+   "bytes": 11571,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0806,
+   "p95_ms": 0.1028,
+   "p99_ms": 0.2148,
+   "max_ms": 0.5476
+  },
+  {
+   "id": "listWorkspaces response 200",
+   "bytes": 15371,
+   "valid_zod_and_ajv": true,
+   "p50_ms": 0.0708,
+   "p95_ms": 0.0805,
+   "p99_ms": 0.185,
+   "max_ms": 0.8863
+  }
+ ]
+}

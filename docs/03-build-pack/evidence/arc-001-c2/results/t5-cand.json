@@ -1,0 +1,115 @@
+{
+ "summary": {
+  "roots": 437,
+  "roots_missing_zod": 0,
+  "cases": 11330,
+  "agree": 11330,
+  "disagree": 0,
+  "zod_looser_on_request_parts": 0,
+  "zod_looser_total": 0,
+  "zod_stricter_total": 0,
+  "valid_instances_rejected_by_ajv": [],
+  "corpus_defects": [],
+  "by_kind": {
+   "valid": {
+    "cases": 437,
+    "disagree": 0
+   },
+   "example": {
+    "cases": 38,
+    "disagree": 0
+   },
+   "wrong-type": {
+    "cases": 3043,
+    "disagree": 0
+   },
+   "drop-required": {
+    "cases": 1549,
+    "disagree": 0
+   },
+   "unknown-key-closed": {
+    "cases": 489,
+    "disagree": 0
+   },
+   "null": {
+    "cases": 2216,
+    "disagree": 0
+   },
+   "enum": {
+    "cases": 397,
+    "disagree": 0
+   },
+   "minimum": {
+    "cases": 238,
+    "disagree": 0
+   },
+   "non-integer": {
+    "cases": 255,
+    "disagree": 0
+   },
+   "unknown-key-open": {
+    "cases": 71,
+    "disagree": 0
+   },
+   "maximum": {
+    "cases": 119,
+    "disagree": 0
+   },
+   "pattern": {
+    "cases": 54,
+    "disagree": 0
+   },
+   "maxLength": {
+    "cases": 230,
+    "disagree": 0
+   },
+   "format": {
+    "cases": 988,
+    "disagree": 0
+   },
+   "format-near-miss": {
+    "cases": 988,
+    "disagree": 0
+   },
+   "minProperties": {
+    "cases": 12,
+    "disagree": 0
+   },
+   "minLength": {
+    "cases": 112,
+    "disagree": 0
+   },
+   "unknown-key-map": {
+    "cases": 19,
+    "disagree": 0
+   },
+   "map-good": {
+    "cases": 19,
+    "disagree": 0
+   },
+   "map-wrong": {
+    "cases": 19,
+    "disagree": 0
+   },
+   "maxItems": {
+    "cases": 18,
+    "disagree": 0
+   },
+   "minItems": {
+    "cases": 10,
+    "disagree": 0
+   },
+   "const": {
+    "cases": 7,
+    "disagree": 0
+   },
+   "branch": {
+    "cases": 2,
+    "disagree": 0
+   }
+  }
+ },
+ "looser": {},
+ "stricter": {},
+ "disagreements": []
+}

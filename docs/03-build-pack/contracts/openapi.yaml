@@ -3551,7 +3551,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         slug: { type: string, pattern: "^[a-z0-9-]{3,48}$", maxLength: 48 }
-        timezone: { type: string, default: Asia/Kolkata, example: Asia/Kolkata }
+        timezone: { type: string, example: Asia/Kolkata, description: "Always present. Set when the workspace is created; `WorkspaceCreate.timezone` defaults to Asia/Kolkata." }
         created_at: { type: string, format: date-time }
 
     WorkspaceCreate:
@@ -4608,7 +4608,7 @@ components:
         scheduled_for: { type: [string, "null"], format: date-time }
         next_attempt_at: { type: [string, "null"], format: date-time }
         attempt_count: { type: integer, minimum: 0 }
-        max_attempts: { type: integer, minimum: 1, maximum: 5, default: 3 }
+        max_attempts: { type: integer, minimum: 1, maximum: 5, description: "Always present. Set by the server: the default cap is 3 (`schema.sql` column default; `connector-interface.md`)." }
         idempotency_key:
           type: string
           description: Server-derived stable key. Shown to admins on the job detail page (PUB-02).
