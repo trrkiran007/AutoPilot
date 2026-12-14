@@ -5,14 +5,18 @@
 #   trial-pnpm-lock.yaml (pnpm install --frozen-lockfile). Writes into <trial-dir>/verify/ only.
 # stdout: lines starting with "#" describe the host (expected to differ); every other line is "<sha256>  <file>"
 # and must be identical on every host.
-set -eu
+set -euo pipefail
+trap 'echo "verify-hashes.sh: failed at line $LINENO (logs in ${W:-the verify folder})" >&2' ERR
 REPO=$(cd "$1" && pwd); TRIAL=$(cd "$2" && pwd)
 EV="$REPO/docs/03-build-pack/evidence"; C="$REPO/docs/03-build-pack/contracts"; BIN="$TRIAL/node_modules/.bin"
 W="$TRIAL/verify"; mkdir -p "$W"
 cd "$TRIAL"
 v() { node -p "require('$TRIAL/node_modules/.pnpm/node_modules/$1/package.json').version" 2>/dev/null || node -p "require('$TRIAL/node_modules/$1/package.json').version"; }
-echo "# host $(node -p 'process.platform+"/"+process.arch') node $(node --version) pnpm $(pnpm --version)"
-echo "# tools orval $(v orval) openapi-typescript $(v openapi-typescript) zod $(v zod) ajv $(v ajv) ajv-formats $(v ajv-formats) typescript $(v typescript) yaml $(v yaml) @redocly/cli $(v @redocly/cli)"
+HOST=$(node -p 'process.platform+"/"+process.arch'); NODE_V=$(node --version); PNPM_V=$(pnpm --version)
+TOOLS=""
+for t in orval openapi-typescript zod ajv ajv-formats typescript yaml @redocly/cli; do TV=$(v "$t"); TOOLS="$TOOLS $t $TV"; done
+echo "# host $HOST node $NODE_V pnpm $PNPM_V"
+echo "# tools${TOOLS}"
 node "$EV/arc-001-b0/inventory.mjs" --input "$C/openapi.yaml" --out "$W/inventory" > "$W/inventory.log" 2>&1
 B0_INPUT="$C/openapi.yaml" B0_OUT="$W/orval" "$BIN/orval" --config "$EV/arc-001-b0-round2/orval.config.candidate.mjs" > "$W/orval.log" 2>&1
 "$BIN/openapi-typescript" "$C/openapi.yaml" --redocly "$C/redocly.generate.yaml" -o "$W/openapi-typescript.ts" > "$W/ots.log" 2>&1
