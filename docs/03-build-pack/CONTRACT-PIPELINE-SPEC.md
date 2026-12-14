@@ -3,7 +3,10 @@
 **Status:** Phase A, revised after the product owner's review of PR #6 (2026-12-14). The owner approved the direction
 with amendments; each ruling is recorded verbatim in §7, with its status. Conditional decisions stay "conditions
 pending" until their evidence is reviewed. Owner: `bp-architect`. The product owner reviews the B0 trial evidence
-(§2.11) before B1 starts. `bp-security` reviews the runtime-validation boundary (§2.5) and
+(§2.11) before B1 starts. **Second review (2026-12-14):** the D-4 counts are now machine-derived and reconciled
+(§2.3.2), the appendices separate object schemas from composition nodes, AC-53 and AC-54 are corrected, and B0 round
+1 has been run against both the committed and the D-4-revised contract. That evidence is submitted for review, not
+approved, and B1 has not started. `bp-security` reviews the runtime-validation boundary (§2.5) and
 the dependency additions (§2.2) when they are built.
 
 **Story ID.** `BACKLOG.md` has no item for the pipeline itself. The nearest items are **C-03** (typed client,
@@ -95,7 +98,7 @@ The file parses, declares `openapi: 3.1.0`, has 118 operations, each with an `op
 |---|---|---|---|
 | `@redocly/cli@2.91.0 lint` (ruleset `recommended`) | 0 | 135 | 110 × `operation-4xx-response` (operations return errors through `default`, by design); 24 × `tag-description`; 1 × `operation-2xx-response` |
 | Same, `recommended-strict` plus `no-invalid-schema-examples`, `no-invalid-media-type-examples`, `no-unused-components`, `operation-operationId-unique`, `no-ambiguous-paths`; 4xx and tag rules off | **1** | 0 | `operation-2xx-response` on `GET /social/oauth/callback` |
-| Same, plus a rule requiring every object schema to declare `additionalProperties` (D-4) | 105 | 0 | 104 object schemas do not declare it (of 176: 45 `false`, 21 `true`, 7 a schema) |
+| Same, plus a rule requiring every object schema to declare `additionalProperties` (D-4) | — | — | Superseded by the machine inventory (§2.3.2): **103 of the 176 object nodes** declare no value (the others: 45 `false`, 21 `true`, 7 a schema), and there are 2 composition nodes. The first draft reported 104 here; that figure counted the two composition nodes and missed `Job/properties/progress` (Appendix A). |
 
 Every example in the file validates against its schema. No unused components, ambiguous paths or duplicate
 operation IDs.
@@ -180,7 +183,7 @@ and the owner reviews the evidence before B1. Nothing in B1 is built on a genera
 1. **orval, zod output only (preferred, subject to B0).** For: `strictObject`, offsets, semver-stable 8.x, schemas per operation
    and part (`<Op>Body`, `<Op>QueryParams`, `<Op>Params`, `<Op>Header`, `<Op>Response`). Against: `strict` applies to
    every object, not only those with `additionalProperties: false`, so it is stricter than the contract wherever the
-   keyword is missing (104 schemas). D-4 closes that by making the contract say what it means. A large dev-only
+   keyword is missing (103 object nodes, §2.3.2). D-4 closes that by making the contract say what it means. A large dev-only
    dependency tree.
 2. **`@hey-api/openapi-ts` zod plugin.** For: component and operation schemas, the error envelope included, active
    project. Against: strips unknown keys instead of rejecting them, so a request the contract calls invalid is
@@ -237,11 +240,62 @@ There is no default value. Every object schema carries two explicit, reviewed ke
 | `provider` | Shape set by a third party (platform webhooks, storage signing headers). | `true`, or a schema |
 
 `rule/object-class-declared` fails if either keyword is missing or they disagree (for example `closed` with `true`).
-Union wrappers (`oneOf`/`anyOf` with no `type`) are exempt; their object branches are not. Adding or changing either
-keyword is a contract change, reviewed in the contract PR like any other. Appendix A records the review of the 104
-schemas that declare nothing today; Appendix B reviews the 28 that already declare `true` or a schema.
+Adding or changing either keyword is a contract change, reviewed in the contract PR like any other.
 
-Whether orval and hey-api ignore `x-bp-object-class` cleanly is B0 test T11.
+**What counts as a node (the D-4 scope).** Every schema in the document, not only `components/schemas`: inline
+schemas under paths (parameters, request bodies, responses, headers), the other `components` sections, and nested
+schemas reached through `properties`, `items`, `additionalProperties`, composition branches and the other subschema
+keywords. A `$ref` is not a node; its target is classified where it is defined. This is the scope because the lint
+rule (Appendix C) checks every node, and because inline objects are real wire shapes: 35 of the object nodes are
+inline list envelopes that zod validates like any component. Two kinds of node exist:
+
+- **Object node:** `type: object`, or a type array that contains `object` (for example `type: [object, "null"]`), or
+  `properties`. A *typed map* is an object node with no `properties` whose `additionalProperties` is a schema.
+  Every object node takes both keywords.
+- **Composition node:** a schema whose own keywords are `oneOf`, `anyOf` or `allOf`, with no `type: object` and no
+  `properties`. **A composition wrapper does not itself take `additionalProperties` or `x-bp-object-class`, and the
+  lint rule fails if it does.** Each branch is a node of its own: an object branch is classified like any object, and
+  a `$ref` branch carries the class of its target. `allOf` may not combine a closed object with another branch that
+  adds properties (each closed branch would reject the other's fields), so such a schema is written as one flat
+  object. That is the handling of `AuditEventDetail` (Appendix D, D2). A closed object branch inside a `oneOf` must
+  keep the branches distinguishable: closing a branch narrows what it matches, so it can make a value match no
+  branch, never two (Appendix D, D1).
+
+**The inventory is machine-derived.** `docs/03-build-pack/evidence/arc-001-b0/inventory.mjs` walks the contract and
+writes, for every object and composition node, its JSON pointer, kind (`object`, `map`, `oneOf`, `anyOf`, `allOf`,
+`other`), property count, current `additionalProperties` value, appendix group and proposed classification
+(`d4-inventory.csv` and `.json`, with `d4-summary.json` and their sha256 in `d4-inventory.sha256`). The review
+decisions live in the script as reviewed data, so it fails if an open-valued node has no review entry, if an entry
+matches no node, or if a node proposed `closed` has no properties and no stated shape source. Two runs give
+byte-identical output (evidence README). `verify-appendices.mjs` checks that Appendices A, B, D and E list exactly the
+inventory's nodes, each once, and that the totals below match `d4-summary.json`. **Every count of D-4 objects in this
+spec, the ACs, the PR description and `DECISIONS.md` is one of these numbers.**
+
+<!-- d4-totals:start -->
+| D-4 count (contract at `4b6a9a7`; identical for C0 at `1baccb5`) | Number | Where |
+|---|---|---|
+| Schema nodes in scope | **178** | object nodes plus composition nodes |
+| Object nodes | **176** | Appendices A, B and E |
+| Composition nodes | **2** | Appendix D: 1 `oneOf` wrapper, 1 `allOf` (`AuditEventDetail`) |
+| Objects with no value (Appendix A) | **103** | A.1 plus A.2 |
+| Objects declaring `false` (Appendix E) | **45** | unchanged |
+| Objects declaring `true` (Appendix B) | **21** | 17 kept, 4 flagged closed |
+| Objects declaring a schema (Appendix B) | **7** | typed maps, all kept |
+| A.1 retained, proposed closed | **102** | proposed `false` |
+| A.2 folded into AuditEventDetail | **1** | `AuditEventDetail/allOf/1`, removed by flattening |
+| Retained object schemas after C-1 | **176** | 176 object nodes, minus the folded branch, plus the flattened `AuditEventDetail` |
+| Closed after C-1 | **152** | 102 (A.1) + 4 (B-1, B-2) + 45 (E) + 1 (`AuditEventDetail`) |
+| Extensible after C-1 | **21** | Appendix B; 6 of them typed maps |
+| Provider after C-1 | **3** | Appendix B (B1, B12, B20); 1 of them a typed map |
+| Typed maps after C-1 | **7** | 6 extensible + 1 provider |
+<!-- d4-totals:end -->
+
+176 object nodes = 103 + 45 + 21 + 7. The first draft of this spec stated 104 objects without a value and 176 in
+all, and its numbers added to 177: its 104 included the two composition nodes and missed `Job/properties/progress`
+(Appendix A explains). The owner's ruling above says "all 104 schemas"; it is quoted verbatim, and the review covers
+all 103 object nodes without a value plus both composition nodes.
+
+Whether orval and hey-api ignore `x-bp-object-class` cleanly is B0 test T11 (they do: evidence README).
 
 #### 2.3.3 Warning baseline
 
@@ -351,7 +405,7 @@ signature must be checked on the raw body first. The registry records the exclus
 #### 2.5.3 Responses
 
 After the handler, the same interceptor validates the returned body against the response schema for the status code
-(`strictObject` for every object classified `closed`, Appendix A, so undeclared fields fail). Owner ruling D-6:
+(`strictObject` for every object classified `closed`, Appendices A, B and E, so undeclared fields fail). Owner ruling D-6:
 "Server-side response contract violations must fail closed, return a generic 500 response and produce a structured,
 redacted internal diagnostic." Error responses produced by the exception filter are validated against `Error` in
 tests.
@@ -468,11 +522,15 @@ infrastructure that every feature, content or platform, imports).
 2. Add `components/schemas/ValidationFailedDetails`: `{ field_errors: [{ location: body|query|path|header, path:
    string (JSON Pointer), code: string }] }`, `additionalProperties: false`, documented as the `details` of
    `validation_failed` (§6.2). Additive: `Error.details` is already an open object.
-3. D-4 as revised by the owner: declare `additionalProperties` on each of the 104 object schemas that lack it, with
-   the value reviewed row by row in Appendix A (101 closed application-owned → `false`; 3 others handled as that table
-   says, including flattening `AuditEventDetail`), and add `x-bp-object-class` to every object schema (§2.3.2). The 28
-   objects that already declare a value are reviewed in Appendix B; four of them are flagged (B-1, B-2) as fixed-shape
-   objects marked `true`, proposed `false` in C-1, subject to the owner.
+3. D-4 as revised by the owner, exactly as the inventory proposes (§2.3.2; the B0 trial's input (b) is this change,
+   produced by `inventory.mjs --revised`): `additionalProperties: false` on the 102 retained object nodes that declare
+   nothing today (Appendix A.1); `AuditEventDetail` flattened into one closed object, which removes its `allOf` and
+   folds the detail branch (Appendix D, D2; A.2); the four flagged objects B16 to B18 and B21 given their read-side
+   twin's shape and then `false` (Appendix B); no change to the 24 other Appendix B objects or the 45 of Appendix E;
+   and `x-bp-object-class` on all 176 object nodes. Composition wrappers get neither keyword (Appendix D). Result:
+   176 object nodes (152 closed, 21 extensible, 3 provider) and 1 composition node. Items 1 and 2 add three more
+   closed object nodes (the `getHealth` 200 body, `ValidationFailedDetails` and its `field_errors` item), so the full
+   C-1 contract has **179 object nodes, 155 closed**; QA regenerates the inventory from it (AC-53).
 4. Add `maxLength` to the 14 string schemas that have a `pattern` but no length limit (`rule/pattern-has-max-length`,
    AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers.
 5. Optional, to shrink the baseline: tag descriptions (24 entries).
@@ -485,43 +543,98 @@ Owner ruling D-3: "Keep orval as the preferred Zod generator, conditional on doc
 the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is
 reviewed."
 
-**Who and when.** `bp-architect`, after C0 merges and before B1. Timebox: one day. Scratch directory only; nothing
-generated is committed. The evidence is a docs-only PR; **the owner reviews it before B1 is dispatched.**
+**Who and when.** `bp-architect`. Round 1 ran on 2026-12-14 at the owner's request, as B0 evidence, before C0 merges
+and before any B1 work. It used the contract as committed at `4b6a9a7`; C0 (PR #7) changes only a description, and
+its D-4 inventory is byte-identical. The trial runs in a throwaway npm project outside the repo. The repo gets the
+tooling, the inventory, small result files and a few generated excerpts, never a generated tree. **Evidence:
+`docs/03-build-pack/evidence/arc-001-b0/README.md`, submitted for the owner's review. The owner reviews it before B1
+is dispatched; D-3 stays conditional until then.**
 
-**Inputs.** (a) `openapi.yaml` on `main` after C0; (b) a scratch copy with the C-1 changes applied (Appendix A and B
-values, `x-bp-object-class`, flattened `AuditEventDetail`, `getHealth`, `ValidationFailedDetails`, the 14
-`maxLength`s). Both candidates run on both inputs with the same tests: `orval@8.53.0` (`client: 'zod'`, strict on,
-coerce off) and `@hey-api/openapi-ts@0.99.0` (zod plugin, `dates.offset` on). If a newer release of either exists
-on the trial date, the trial also reports it, but the candidates are these pins.
+**Inputs.** Generation, determinism and coverage run on both, and every semantic test is judged against the contract
+as that input means it:
 
-| Test | What is checked | Pass |
+- **(a) the contract as committed:** `openapi.yaml`, sha256 `f889560256f3…63f0`.
+- **(b) the D-4-revised contract:** written by `inventory.mjs --revised` from (a) (sha256 `01a372d726b5…7f0c`):
+  §2.10 item 3 exactly, meaning `additionalProperties` per the inventory, `x-bp-object-class` on every object node,
+  B16 to B18 and B21 given their twin's shape, and `AuditEventDetail` flattened. C-1's other items (`getHealth`,
+  `ValidationFailedDetails`, `maxLength`s) are not in round 1. They do not change unknown-key semantics, and the C-1
+  PR re-runs the trial (`run-b0.sh`) on the real C-1 contract.
+
+**Candidates and pins.** `orval@8.53.0` (`client: 'zod'`; `strict` on for param, query, header, body and response;
+`coerce` off; `generateReusableSchemas`; zod version 4; `dateTimeOptions.offset`), and `@hey-api/openapi-ts@0.99.0`
+(zod plugin, `dates.offset`). Runtime and oracle: `zod@4.6.7`, `ajv@8.20.0` (`ajv/dist/2020`), `ajv-formats@3.0.1`,
+`typescript@6.0.3`, `yaml@2.9.1`, `@redocly/cli@2.91.0`. The configurations are committed next to the evidence. If a
+newer release of either generator exists on the trial date, the trial also reports it, but the candidates are these
+pins (on 2026-12-14, `npm view` gave 8.53.0 and 0.99.0 as the latest).
+
+**What the contract means, per input (the expected result of every semantic cell, fixed before the run):**
+
+| Node (inventory group) | Input (a): contract as committed | Input (b): D-4-revised |
 |---|---|---|
-| T1 Generation | Runs on both inputs with exit 0; list every construct the generator warns about, skips or degrades. | Exit 0; no construct silently dropped. |
-| T2 Determinism | Two runs; then `TZ=UTC` vs `Asia/Kolkata`, `LC_ALL=C` vs `tr_TR.UTF-8`, a different working directory. sha256 of every output file per run. | All hashes identical. |
-| T3 Coverage | Every operation part (body, path, query, header, each 2xx JSON response) and every component schema has a zod export; counts compared with a parse of the contract. | 100%. |
-| T4 Unknown keys | For every object in Appendices A and B: a valid instance plus one unknown key. `closed` must reject; `extensible` and `provider` must accept; typed maps must validate their values. | Zero mismatches. |
-| T5 Validator agreement | The §2.7.2 corpus (examples plus mutations) under zod and Ajv 2020-12 with formats. | Every disagreement either fixed by configuration or listed with a proposed exception; **none where zod accepts a request body the contract rejects.** |
-| T6 OpenAPI 3.1 constructs | `type: [x, "null"]`, `const`, `enum`, `default`, `oneOf` (PostMetricsRow), `allOf` (AuditEventDetail before flattening, and `unevaluatedProperties: false` as the alternative), formats `uuid`, `email`, `uri`, `date-time` with `Z` and `+05:30`, all 14 patterns. | Each construct accepted and rejected as the contract says, or listed. |
-| T7 Type agreement | `z.output` of each operation part against the `openapi-typescript` type (mutual assignability). | Every mismatch explained and normalisable (§2.7.1) or listed. |
-| T8 TypeScript | Output typechecks with TypeScript 6.0.3 under the repo's strict settings. | Zero errors. |
-| T9 No coercion | The output contains no `z.coerce`. | None. |
-| T10 Dependencies | Package count, install scripts needed (pnpm 11 `allowBuilds`), `pnpm audit` on all (not only prod) dependencies, licences. | No high or critical advisory; no install script needed; permissive licences. |
-| T11 Vendor extensions | `x-bp-object-class` present on every object. | Ignored without warning or output change. |
-| T12 Performance | Generation time; parse time of a 100-item list response (p95 of 1,000 runs). | Generation under 60 s; parse p95 under 5 ms. |
+| Object with no value (A.1, 102 nodes) | **open**: an unknown key is valid | **closed**: an unknown key is invalid |
+| Object declaring `false` (E, 45) | closed: invalid | closed: invalid |
+| Extensible or provider, `true` (B, 17 kept) | open: valid, and the key must survive parsing | same |
+| Flagged B16 to B18, B21 (`true`, no properties) | open: anything is valid | closed with the twin's shape: `{}` and unknown keys invalid |
+| Typed map (B, 7) | new key with a valid value: valid and kept; with a wrong-typed value: invalid | same |
+| `oneOf` object branch (A61, under D1) | open | closed; `5` and `{ state }` stay valid, `{ state, x }` invalid |
+| `AuditEventDetail` (D2) | `allOf` of two open objects: every documented field valid; an unknown key valid | flat and closed: every documented field valid; an unknown key invalid |
 
-**Outcome rules.** orval is recommended for approval if it passes T1 to T4 and T8 to T11, and T5 to T7 meet their
-pass column. If orval fails and hey-api passes, the trial recommends hey-api. If both fail, the trial stops and
-returns the failing tests to the owner; nothing is built.
+So under (a), a zod schema that rejects an unknown key on an A.1 object **disagrees** with the contract; under (b) it
+must reject. Under either input, a zod schema that "accepts" an open object by stripping the unknown key is recorded as
+**accepts but strips**, a failure for extensible and provider objects. Ajv 2020-12 is the independent oracle: each
+case's Ajv result must equal the expected result, or the expectation is wrong and the case does not count.
 
-**Evidence format.** `docs/03-build-pack/evidence/ARC-001-B0-generator-trial.md`, containing:
-1. Environment: OS, CPU architecture, Node, pnpm and TypeScript versions, the contract commit SHA and file sha256.
-2. Every command run, verbatim, and the scratch scripts under `docs/03-build-pack/evidence/arc-001-b0/` (not run
-   in CI).
-3. A results table, T1 to T12 by candidate and input, with pass or fail and the measured numbers.
+**Trial matrix.** "Pass" for a semantic cell means the zod result equals the expected result above, and an accepted
+unknown key on an open object is kept.
+
+| Test | What is checked | Pass (expected result, both inputs unless stated) | Round 1 |
+|---|---|---|---|
+| T1 Generation | Runs on both inputs with exit 0; list every construct the generator warns about, skips or degrades. | Exit 0; no construct silently dropped. | Run |
+| T2 Determinism | Two runs; then `TZ=UTC` vs `Asia/Kolkata`, `LC_ALL=C` vs `tr_TR.UTF-8`, a different working directory. sha256 of every output file per run. | All hashes identical. | Two runs, and one run with `TZ=Asia/Kolkata LC_ALL=tr_TR.UTF-8`; the working-directory variant not run |
+| T3 Coverage | Every operation part (body, path, query, header, each 2xx JSON response) and every component schema has a zod export; counts compared with a parse of the contract (101 schemas, 39 bodies, 94 path, 39 query, 53 header, 109 response: 435). | 100%. | Run (one response export per operation; see the README's limits) |
+| T4 Unknown keys | For every retained object (inventory): a valid instance plus one unknown key; plus 31 named cases on real schemas, with the expected result per case and input written in `semantics.mjs` before the run, covering `true` objects with and without properties, typed maps (good and wrong-typed values), the `oneOf` branch and `AuditEventDetail`. `closed` must reject; `extensible` and `provider` must accept and keep the key; typed maps must validate their values. | Zero mismatches. Under (a), a strict generator is expected to fail the 7 named cases on objects that (a) leaves open. | Run (per-object part as T5's unknown-key probes) |
+| T5 Validator agreement | The §2.7.2 corpus (examples plus mutations) under zod and Ajv 2020-12 with formats. Round 1 runs its unknown-field slice: every object node reachable from a component schema, inline JSON request body or inline 2xx JSON response (175 of 176; the 176th, the `oneOf` branch, is T4-13), with an unknown key at each object node and a good and a wrong-typed value in each typed map. Expected from the inventory; Ajv as oracle; zod as subject. | Every disagreement either fixed by configuration or listed with a proposed exception; **none where zod accepts a request body the contract rejects.** | Unknown-field slice run; examples and other mutations not run |
+| T6 OpenAPI 3.1 constructs | `type: [x, "null"]`, `const`, `enum`, `default`, `oneOf` (PostMetricsRow), `allOf` (AuditEventDetail before flattening, and `unevaluatedProperties: false` as the alternative), formats `uuid`, `email`, `uri`, `date-time` with `Z` and `+05:30`, all 14 patterns. | Each construct accepted and rejected as the contract says, or listed. | `oneOf`, `allOf` before flattening and `[object, "null"]` run (T4, T5); the rest not run |
+| T7 Type agreement | `z.output` of each operation part against the `openapi-typescript` type (mutual assignability). | Every mismatch explained and normalisable (§2.7.1) or listed. | Not run |
+| T8 TypeScript | Output typechecks with TypeScript 6.0.3 under the repo's strict settings (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`). | Zero errors. | Run |
+| T9 No coercion | The output contains no `z.coerce`. | None. | Run |
+| T10 Dependencies | Package count, install scripts needed (pnpm 11 `allowBuilds`), `pnpm audit` on all (not only prod) dependencies, licences. | No high or critical advisory; no install script needed; permissive licences. | Not run (npm reported one install script, `esbuild`, under orval) |
+| T11 Vendor extensions | `x-bp-object-class` present on every object; input (b) with and without it. | Ignored without warning or output change. | Run |
+| T12 Performance | Generation time; parse time of a 100-item list response (p95 of 1,000 runs). | Generation under 60 s; parse p95 under 5 ms. | Not run |
+
+**Round 1 result (detail, hashes and excerpts in the evidence README):**
+
+| Generator, input | T1 | T2 | T3 | T4 (31) | T5 (cases) | T8 | T9 | T11 |
+|---|---|---|---|---|---|---|---|---|
+| orval, (a) | Pass | Pass | Pass | **7 fail**, as expected: strict rejects unknown keys on objects (a) leaves open | 195 of 431 disagree, all "contract open, zod rejects", on the 102 nodes without a value | Pass | Pass | — |
+| orval, (b) | Pass | Pass | Pass | **31 pass** | **430 of 430 agree** | Pass | Pass | Pass |
+| hey-api, (a) | Pass | Pass | Pass | **9 fail**: strips unknown keys, and accepts them on `false` objects (`PauseCreate`) | 54 disagree (closed `false` objects accept unknown keys) + 198 accept but strip | Pass | Pass | — |
+| hey-api, (b) | Pass | Pass | Pass | **11 fail**: closed objects accept unknown keys; `Capability.limit` strips provider keys | 253 disagree (closed objects accept unknown keys) + 3 accept but strip | Pass | Pass | Pass |
+
+Ajv equalled the expected result in every case on both inputs (0 mismatches), so the expectations are the contract's
+own. **orval strict met all three semantics the owner named** on input (b): it keeps `additionalProperties: true` open
+(`z.record(z.string(), z.unknown())` with no properties, `z.looseObject` with properties), validates schema-valued maps
+(`z.record(z.string(), <value schema>)`), and rejects unknown keys on closed objects (`z.strictObject`). It is correct
+only once D-4 lands. On input (a) it closes every object the contract leaves open, so orval strict must not be used
+against the contract before C-1. hey-api fails T4 on both inputs. It emits `z.object` for every object, which strips
+unknown keys instead of rejecting them, so a request body the contract rejects is accepted (`PauseCreate` with
+`is_admin`). It also strips provider keys from objects that declare properties and `true`.
+
+**Outcome rules.** orval is recommended for approval if it passes T1 to T4 and T8 to T11, and T5 to T7 meet their pass
+column. If orval fails and hey-api passes, the trial recommends hey-api. If both fail, the trial stops and returns the
+failing tests to the owner; nothing is built. **Round 1 proposal, for the owner (not a decision):** orval is on track.
+It passes T1 to T4, T8, T9 and T11 on input (b), and the T5 unknown-field slice. T5's full corpus, T6's formats and
+patterns, T7, T10 and T12 are still to run, in round 2 on the C-1 contract. hey-api is not a viable fallback for closed
+objects without a post-processing step. D-3 stays "Approved with conditions; conditions pending".
+
+**Evidence format.** `docs/03-build-pack/evidence/arc-001-b0/README.md`, containing:
+1. Environment: OS, CPU architecture, Node and npm versions, every package pin, the contract commit and file sha256.
+2. Every command run, verbatim, and the scripts under `docs/03-build-pack/evidence/arc-001-b0/` (not run in CI).
+3. A results table by test, candidate and input, with expected against actual and the measured numbers.
 4. Every disagreement from T4 to T7: pointer, instance (SYNTHETIC), zod result, Ajv or TypeScript result, and
    proposed handling (configuration change, contract change, or exception).
-5. The output hashes from T2.
-6. The dependency report from T10.
+5. The output hashes for both runs of each generator and input.
+6. The dependency report from T10 (round 2).
 7. A recommendation, stated as a proposal for the owner. The generator stays unlocked until the owner approves.
 
 ### 2.12 Proof of TypeScript 6 compatibility for `openapi-typescript` (D-12)
@@ -813,6 +926,8 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 
 ### 3.9 Added after the owner's review (AC-51 to AC-63)
 
+AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed.
+
 **AC-51 Double generation in CI.** **(neg)** The CI `contracts` job generates twice into two temporary directories
 and byte-compares them with each other and with the committed directory, on every run (not only once in QA). A
 generator that embeds anything run-specific (a time, a random id, an absolute path) fails the job. *(Strengthens
@@ -823,17 +938,52 @@ AC-7.)*
 the expected list from the contract with its own parser. **(mut)** Adding a component schema to a scratch copy
 without regenerating fails `contracts:check`. *(With AC-12, covers every operation and every schema.)*
 
-**AC-53 Unknown fields follow the D-4 classification.** For every object listed in Appendices A and B (after C-1),
-a valid SYNTHETIC instance plus one unknown key is checked with the generated zod schema **and** Ajv:
-`closed` → both reject; `extensible` or `provider` → both accept; typed maps → both accept a new key and reject a
-wrong value type. Over HTTP: an unknown key in a closed request body gives `422` with a field error (AC-20), and an
-unknown key in a closed response gives the generic `500` (AC-26). **(neg)** An unknown key inside an extensible part
-of a request (for example a new key in `BrandRuleWrite.body`) is accepted.
+**AC-53 Unknown fields follow the D-4 classification, object by object.** The set under test is the **retained
+object schemas** of the C-1 contract: every object node, found by QA's own walker over the whole document (scope of
+§2.3.2), with composition wrappers excluded. QA's walker must find the same pointers, kinds and classes as
+`inventory.mjs` run on the C-1 contract (the C-1 PR moves the script's review entries for `AuditEventDetail` to their
+flattened pointers and commits the regenerated inventory). Expected, by the arithmetic of §2.10 item 3: 179 object
+nodes, of which 155 are closed, 21 extensible and 3 provider; 7 of them are typed maps. Any difference fails, and is resolved by a contract or
+inventory change, never by editing the expected list. For **each** retained object, a valid SYNTHETIC instance of the
+schema that contains it gets one unknown key at that object. The instance is checked with the generated zod schema
+**and** with Ajv 2020-12 on the contract:
+- `closed`: both reject.
+- `extensible` or `provider`: both accept, and the key is still present in zod's parsed output (stripping counts as a
+  failure).
+- Typed maps: both accept a new key with a valid value and keep it, and both reject a new key with a wrong-typed
+  value. This covers `AssetUploadGrant.upload.headers` (string values), `ConnectedAccount.capability_summary` (an enum
+  `$ref`), `BrandProfileVersion.field_provenance` (closed object values) and `PostMetricsRow.metrics` (`oneOf` values).
 
-**AC-54 Every object is classified.** `contracts:lint` passes only if every object schema declares both
-`additionalProperties` and `x-bp-object-class`, and they agree (§2.3.2). **(mut)** In a scratch copy: remove
-`additionalProperties` from one object; remove `x-bp-object-class` from another; set `closed` with `true` on a third;
-each fails lint naming the rule and pointer. A union wrapper without either keyword passes.
+**Composition wrappers:** the `oneOf` wrapper (Appendix D, D1) is not closed: it has neither keyword, and the `metrics`
+map accepts `5` and `{ "state": "pending" }`. Its closed object branch rejects `{ "state": "pending", "x": 1 }`, and
+rejects `{ "state": "bogus" }` and `"five"`. Discrimination holds: no SYNTHETIC value in the test set is accepted by
+both branches; Ajv's `oneOf` (exactly one) and zod agree on every value. **Flattened `AuditEventDetail`** (D2): an
+instance with every documented field (the 11 `AuditEvent` properties and `before`, `after`, `policy_decision`,
+`approval_request_id`) is accepted by zod and Ajv, both for the component and for `getAuditEvent`'s 200 response, and
+so is one with only the `AuditEvent` fields. An unknown top-level key is rejected by both. An unknown key inside
+`before`, `after` or `policy_decision` is accepted and kept. A wrong type for `before` is rejected. The C-1 contract
+contains no `allOf`.
+
+Over HTTP: an unknown key in a closed request body gives `422` with a field error (AC-20), and an unknown key in a
+closed response gives the generic `500` (AC-26). **(neg)** An unknown key inside an extensible part of a request (for
+example a new key in `BrandRuleWrite.body`) is accepted and reaches the handler. **(neg)** An unknown key in a closed
+request body nested inside a typed map value (`field_provenance.<key>.<unknown>` on `createBrandProfileVersion`) gives
+`422`. The test prints the number of retained objects checked; it must equal the inventory's count.
+
+**AC-54 Every object is classified; no wrapper is.** `contracts:lint` passes only if every object node (`type: object`,
+a type array containing `object`, or `properties`) declares both `additionalProperties` and `x-bp-object-class`, and
+they agree (§2.3.2). It also requires that no composition wrapper declares either keyword, and that no `allOf` combines
+a closed object branch (direct or through `$ref`) with another branch that adds properties. **(mut)** In scratch
+copies, each of the following fails lint, naming the rule and pointer:
+- `additionalProperties` removed from one object;
+- `x-bp-object-class` removed from another;
+- `closed` with `true` on a third;
+- `additionalProperties` removed from `Job/properties/progress` (a `type: [object, "null"]` node, which the first
+  draft missed);
+- `additionalProperties: false` added to the `oneOf` wrapper of D1;
+- `AuditEventDetail` restored as `allOf: [AuditEvent, {…}]` with `AuditEvent` closed.
+
+The unmodified C-1 contract passes, with its one `oneOf` wrapper carrying neither keyword.
 
 **AC-55 Pathological regex input is bounded.** For each of the 14 contract patterns (§2.10 item 4): (a) a static
 check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the pattern safe; (b) the generated zod
@@ -900,7 +1050,7 @@ assertion or says "none" (AC-50).
 | Deterministic double generation | AC-7, AC-8, AC-11 | AC-51 (every CI run) |
 | Schema coverage (every operation and schema) | AC-12 (operations) | AC-52 (schemas) |
 | Validator agreement (zod vs Ajv) | AC-30 | AC-53 (per object class) |
-| Unknown-field handling per D-4 | AC-20, AC-26 | AC-53, AC-54 |
+| Unknown-field handling per D-4 | AC-20, AC-26 | AC-53 (every retained object, composition wrappers, flattened `AuditEventDetail`), AC-54 (lint, including wrappers and `allOf`) |
 | Pathological regex input | none | AC-55 |
 | Safe error responses | AC-26, AC-27, AC-29 | AC-56, AC-57 |
 | Stale generated output | AC-39, AC-41, AC-42, AC-43 | — |
@@ -930,7 +1080,7 @@ assertion or says "none" (AC-50).
 | AC-18 | R4 | — | AC-50 | D-019 | — |
 | AC-19 | R4 | D-8 | AC-51 | R2, R6 | D-5 |
 | AC-20 | R4 | D-4 | AC-52 | R3, R1 | — |
-| AC-21 | R4 | — | AC-53 | R4, R1 | D-4 |
+| AC-21 | R4 | — | AC-53 | R4, R1 | D-4, D-3 |
 | AC-22 | R4 | — | AC-54 | R1 | D-4, D-11 |
 | AC-23 | R4 | — | AC-55 | R4 | — |
 | AC-24 | R4 | — | AC-56 | R4 | D-6, D-8 |
@@ -942,6 +1092,18 @@ assertion or says "none" (AC-50).
 | AC-30 | R4, R1 | D-3 | AC-62 | `CLAUDE.md` §3 | D-10 |
 | AC-31 | R4 | — | AC-63 | D-019 | — |
 | AC-32 | R5 | D-5 | | | |
+
+**AC-53 and AC-54, second review (2026-12-14).**
+
+| AC | Before | After |
+|---|---|---|
+| AC-53 | "Every object listed in Appendices A and B": 104 + 28 rows. That set held 2 composition nodes, which it would have tested as objects, and the folded `allOf` branch. It missed `Job/properties/progress` and the 45 objects already `false`. It did not check that accepted keys survive parsing, and had no test for wrappers or the flattened `AuditEventDetail`. | Every **retained object schema** in the machine inventory of the C-1 contract (179, of which 155 closed, 21 extensible, 3 provider), found by QA's own walker and compared with `inventory.mjs`. Accepted unknown keys must be kept. Typed maps cover a good and a wrong-typed value each. New explicit cases: the `oneOf` wrapper is not closed, its closed branch does not break discrimination, and the flattened `AuditEventDetail` accepts every documented field and rejects unknown ones. One new HTTP negative (unknown key in a closed map value). |
+| AC-54 | Lint requires both keywords on "every object schema"; "a union wrapper without either keyword passes". | Object node defined to include type arrays containing `object`. Lint also fails a wrapper that carries either keyword, and an `allOf` with a closed branch. Three new mutation cases (`Job.progress`, a keyword on the D1 wrapper, `AuditEventDetail` restored as `allOf`). |
+
+**Removed or weakened:** none. The only narrowing: the two composition nodes are no longer in AC-53's per-object
+unknown-key set. Under the old wording they would have been tested as if they were objects, which they are not. They
+are now tested as wrappers, by the composition-wrapper cases in AC-53 and the mutations in AC-54. Every other
+assertion is kept or strengthened.
 
 ---
 
@@ -971,8 +1133,8 @@ Ordered steps. At most three implementers run at once (`CLAUDE.md` §4.6b), each
 |---|---|---|---|---|---|
 | A | ARC-001 phase A (PR #6): spec, ADR-0017 amendment, ADR-0019, P-011 | `bp-architect` | `docs/03-build-pack/`, `docs/DECISIONS.md` | — | C0 |
 | C0 | OAuth callback success response (PR #7; owner instruction) | `bp-architect` | `docs/03-build-pack/contracts/` | — | A |
-| B0 | Generator trial (§2.11), evidence as a docs-only PR. **Owner gate: B1 starts only after the owner reviews it (D-3).** | `bp-architect` | `docs/03-build-pack/evidence/` | C0 merged; this plan approved | QA-1 |
-| C1 | Contract PR C-1 (§2.10): health, field errors, Appendix A and B values, `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 reviewed; D-4 and D-11 conditions met | QA-1 |
+| B0 | Generator trial (§2.11). Round 1 done in this PR at the owner's request (evidence `evidence/arc-001-b0/`, submitted for review); round 2 (T5 full corpus, T6 formats and patterns, T7, T10, T12) on the C-1 contract. **Owner gate: B1 starts only after the owner reviews it (D-3).** | `bp-architect` | `docs/03-build-pack/evidence/` | Round 1: none (run on `4b6a9a7`; C0's inventory is identical). Round 2: C-1 open | QA-1 |
+| C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 reviewed; D-4 and D-11 conditions met | QA-1 |
 | QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | this plan approved | B0, C1, B1 |
 | B1 | Pipeline: package, scripts (including `lint-baseline.ts`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; generator approved (D-3) | QA-1 |
 | B2 | CI jobs `toolchain` (§2.13), `contracts`, path ownership (§2.14); root scripts; exact `.nvmrc` and TypeScript pins; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/`, root configuration, `scripts/`; the three app `package.json` TypeScript pins through stated handoffs | B1 merged | B3, B4 |
@@ -987,7 +1149,7 @@ own stories.
 
 **Ownership** (D-10): the proposed `CLAUDE.md` §3 rows and the enforcement are in §2.14.
 
-**Merge order.** C0 → B0 (owner review) → C1 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its
+**Merge order.** C0 → B0 (owner review; round 1 evidence is in this PR) → C1 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its
 branch before human review). At most three implementers run at once (B2, B3, B4), with `bp-qa` alongside. Seven PRs
 after this one.
 
@@ -1033,8 +1195,8 @@ before that.
 |---|---|---|---|---|
 | D-1 | Story ID and scope (ARC-001; C-03's generation and drift check; BE-001's minimum envelope). | "Approve ARC-001." | **Approved (owner, 2026-12-14)** | — |
 | D-2 | ADR-0017 said "OpenAPI is generated from code". | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | **Approved (owner, 2026-12-14)** | Amendment made in this PR (ADR-0017, "API contract"). |
-| D-3 | zod generator. | "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." | **Approved with conditions; conditions pending** | B0 trial evidence (§2.11), reviewed by the owner before B1. |
-| D-4 | `additionalProperties` on object schemas. | "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." | **Approved with conditions; conditions pending** | The owner reviews Appendix A (104 rows) and Appendix B (28 rows, 4 flagged) and the classification rule (§2.3.2); applied in C-1. |
+| D-3 | zod generator. | "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." | **Approved with conditions; conditions pending** | B0 trial evidence (§2.11), reviewed by the owner before B1. **Round 1 evidence submitted for review, 2026-12-14** (`evidence/arc-001-b0/README.md`); not approved. Round 2 (T5 full corpus, T6 formats and patterns, T7, T10, T12) still to run. |
+| D-4 | `additionalProperties` on object schemas. | "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." | **Approved with conditions; conditions pending** | The owner reviews the machine inventory and the appendices generated from it: Appendix A (103 object nodes: 102 retained, 1 folded), B (28, 4 flagged), D (2 composition nodes), E (45 already `false`), and the classification rule (§2.3.2); applied in C-1. **Evidence submitted for review, 2026-12-14** (`evidence/arc-001-b0/`); not approved. |
 | D-5 | Commit generated files or build them. | "Approve committed generated files, protected by deterministic regeneration and drift verification." | **Approved (owner, 2026-12-14)** | Protection is AC-7, AC-8, AC-33 to AC-43, AC-51. |
 | D-6 | Response that fails its schema. | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | **Approved with conditions; conditions pending** | The diagnostic is specified in §2.5.3; condition met when AC-26, AC-56 and AC-57 pass and the owner reviews them in B3. |
 | D-7 | Web client validation of success responses. | "Approve error validation always and success validation in development and tests, with production shadow validation considered separately." | **Approved (owner, 2026-12-14)** | Production shadow validation is follow-up **ARC-003** (§2.8). |
@@ -1068,167 +1230,187 @@ implementation, and must disclose every removed or weakened assertion (D-019; `C
 | CP-R9 | Format semantics differ between zod and JSON Schema (email, date-time). | High / Low | Differential test finds them; each becomes a config change or a listed exception. |
 | CP-R10 | Webhooks: automatic body parsing would break signature verification. | Medium / High | Webhook routes excluded from automatic body validation until the webhook story, recorded in the registry (§2.5.2). |
 | CP-R11 | The boundary layer grows into an application framework and pulls business logic in. | Low / Medium | AC-48; this story adds no module; reviewer checks scope. |
-| CP-R12 | The B0 trial finds both generators unfit (for example, neither handles flattened or composed audit schemas). | Low / High | The trial stops and returns to the owner (§2.11); the contract can be simplified (flattening) before any code exists. |
-| CP-R13 | Classification mistakes in Appendix A or B: an object marked `closed` that clients extend, or `extensible` that should be closed. | Medium / Medium | Row-by-row owner review (D-4); AC-53 tests every row; a reclassification is an ordinary contract PR. |
+| CP-R12 | The B0 trial finds both generators unfit (for example, neither handles flattened or composed audit schemas). | Low / High | The trial stops and returns to the owner (§2.11); the contract can be simplified (flattening) before any code exists. Round 1: orval strict matches the D-4-revised contract on every unknown-field case; hey-api does not reject unknown keys. |
+| CP-R17 | orval strict is used against a contract that still has objects with no `additionalProperties` value, so valid payloads are rejected (round 1: 102 nodes on the committed contract). | Medium / High | C-1 (D-4) merges before B1; AC-54 makes a missing value a lint error, so the condition cannot return. |
+| CP-R13 | Classification mistakes in the D-4 review: an object marked `closed` that clients extend, `extensible` that should be closed, or a node missed (the first draft missed `Job.progress` and miscounted wrappers). | Medium / Medium | Machine inventory with a reviewed-data table and refusal rules (§2.3.2); `verify-appendices.mjs` ties the appendices to it; row-by-row owner review (D-4); AC-53 tests every retained object against an independent QA walker; a reclassification is an ordinary contract PR. |
 | CP-R14 | The lint baseline (134) normalises debt that is never paid. | Medium / Low | Shrink-only check (AC-60); new operations must declare a 4xx; tag descriptions are a cheap first shrink. |
 | CP-R15 | Path ownership check is bypassed by stating handoffs freely. | Medium / Medium | Every handoff is printed in the job output for the human reviewer, who approves it by merging (§2.14). |
 | CP-R16 | Exact Node pin (`.nvmrc`) lags security releases. | Medium / Medium | Patch upgrades are a one-line `bp-devops` PR; the `toolchain` job makes the mismatch visible, not silent. |
 
 ---
 
-## Appendix A. Review of the 104 object schemas without `additionalProperties` (D-4)
+## Appendix A. Object schemas with no `additionalProperties` today (103) (D-4)
 
-Source: `openapi.yaml` after C0. Pointers are JSON Pointers; "`GET <path>` 200 body" names an inline response schema.
-Classification: **closed, application-owned** (`false`), **extensible**, **provider payload**, or **other**. All 104
-are response schemas except `FieldProvenance`, which is also used in a request (`BrandProfileVersionCreate`). No
-extensible object or provider payload is among the 104: in this contract those already declare `true` or a schema
-(Appendix B), which is why the review below proposes `false` for every true object here. **Counts: 101 closed
-application-owned, 0 extensible, 0 provider payload, 3 other.**
+Generated from, and checked against, the machine inventory `evidence/arc-001-b0/d4-inventory.csv` (§2.3.2; rows with
+`group` = `A` or `folded`), by `evidence/arc-001-b0/verify-appendices.mjs`. Source contract: `openapi.yaml` at this
+branch's base (`4b6a9a7`). The inventory of the C0 contract (PR #7, `1baccb5`) is byte-identical, because C0 changes
+only a description. Pointers are JSON Pointers into `openapi.yaml`. Composition nodes are **not** in this appendix;
+they are in Appendix D.
 
-| # | Schema | Classification | Proposed `additionalProperties` | Reason |
+**Counts: 103 object nodes = 102 retained (A.1, all closed application-owned, proposed `false`) + 1 object branch
+folded into the flattened `AuditEventDetail` (A.2).** No extensible object or provider payload is among them: in this
+contract those already declare `true` or a schema (Appendix B).
+
+*Correction from the first draft.* The first draft had 104 rows: 102 object nodes plus the two composition nodes (its
+rows 93 and 101). It missed `Job/properties/progress`, a `type: [object, "null"]` node. That is why its D-4 totals added
+to 177. Row A3 below is the missed node; the composition nodes are now in Appendix D.
+
+### A.1 Retained object schemas, closed application-owned (102)
+
+| # | JSON pointer | Classification | Proposed `additionalProperties` | Reason |
 |---|---|---|---|---|
-| 1 | `SessionCreated` | Closed, application-owned | `false` | Sign-in response carrying the CSRF token; nothing undeclared may ride along with a credential. |
-| 2 | `Session` | Closed, application-owned | `false` | Session metadata; closed so no session secret or internal field can leak. |
-| 3 | `Membership` | Closed, application-owned | `false` | Tenant membership and role; authorisation data the API owns. |
-| 4 | `GET /auth/sessions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 5 | `PageInfo` | Closed, application-owned | `false` | Pagination info; fixed by the pagination convention. |
-| 6 | `Me` | Closed, application-owned | `false` | Caller identity; closed so no other user or tenant field leaks. |
-| 7 | `Me/properties/user` | Closed, application-owned | `false` | User summary (id, display name); personal data kept to the declared fields. |
-| 8 | `GET /me/memberships` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 9 | `Tenant` | Closed, application-owned | `false` | Tenant record incl. GSTIN; closed to keep billing and legal fields to the declared set. |
-| 10 | `EntitlementSet` | Closed, application-owned | `false` | Plan entitlements computed by the API. |
-| 11 | `Entitlement` | Closed, application-owned | `false` | One entitlement; keys are an enum the API owns. |
-| 12 | `GET /usage` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 13 | `UsageMeter` | Closed, application-owned | `false` | Usage meter computed by the API. |
-| 14 | `GET /usage/ledger` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 15 | `UsageLedgerEntry` | Closed, application-owned | `false` | Metering ledger row; cost data the API owns. |
-| 16 | `GET /workspaces` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 17 | `Workspace` | Closed, application-owned | `false` | Workspace record owned by the API. |
-| 18 | `GET /workspaces/{workspaceId}/members` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 19 | `GET /workspaces/{workspaceId}/invitations` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 20 | `Invitation` | Closed, application-owned | `false` | Invitation with a masked email; closed so the unmasked address can never be added by accident. |
-| 21 | `GET /workspaces/{workspaceId}/brands` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 22 | `Brand` | Closed, application-owned | `false` | Brand record owned by the API. |
-| 23 | `BrandProfileVersion` | Closed, application-owned | `false` | Profile version envelope; the open part is `content` (already `true`), not the envelope. |
-| 24 | `FieldProvenance` | Closed, application-owned | `false` | Used in a request (BrandProfileVersionCreate) and responses; closed rejects unknown keys from clients. |
-| 25 | `GET /brands/{brandId}/profile/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 26 | `GET /brands/{brandId}/rules` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 27 | `BrandRule` | Closed, application-owned | `false` | Rule envelope; the per-kind open part is `body` (already `true`). |
-| 28 | `GET /brands/{brandId}/rules/{ruleKey}/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 29 | `GET /brands/{brandId}/knowledge-sources` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 30 | `KnowledgeSource` | Closed, application-owned | `false` | Knowledge source record; URL reduced to `url_host` on purpose. |
-| 31 | `JobAccepted` | Closed, application-owned | `false` | 202 wrapper around Job. |
-| 32 | `Job` | Closed, application-owned | `false` | Job envelope; per-kind parts are `result` and `error` (already `true`). |
-| 33 | `Job/properties/links` | Closed, application-owned | `false` | Link relations the API defines; a new relation is a contract change. |
-| 34 | `GET /workspaces/{workspaceId}/social/connections` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 35 | `SocialConnection` | Closed, application-owned | `false` | Connection record; token material is never part of it, and closed keeps it so. |
-| 36 | `OAuthStartResponse` | Closed, application-owned | `false` | Authorize URL and state expiry produced by the API. |
-| 37 | `GET /social/connections/{connectionId}/webhook-subscriptions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 38 | `WebhookSubscription` | Closed, application-owned | `false` | Subscription status as the API records it; no provider payload inside. |
-| 39 | `GET /workspaces/{workspaceId}/social/accounts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 40 | `ConnectedAccount` | Closed, application-owned | `false` | Account record normalised by the API; `capability_summary` is a typed map (already explicit). |
-| 41 | `GET /social/accounts/{accountId}/capabilities` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 42 | `CapabilitySnapshot` | Closed, application-owned | `false` | Snapshot normalised by the API; `capabilities` is a typed map (already explicit). |
-| 43 | `Capability` | Closed, application-owned | `false` | Normalised capability entry; the provider-shaped `limit` stays `true` (already). |
-| 44 | `GET /workspaces/{workspaceId}/policies` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 45 | `PolicyRule` | Closed, application-owned | `false` | Rule envelope; the per-type `definition` stays `true` (already). |
-| 46 | `PolicyRule/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
-| 47 | `AutonomySettings` | Closed, application-owned | `false` | Autonomy settings version owned by the API. |
-| 48 | `AutonomySettings/properties/overrides/items` | Closed, application-owned | `false` | Override entry; fixed shape (see note B-1 on the request-side twin). |
-| 49 | `AutonomySettings/properties/quiet_hours` | Closed, application-owned | `false` | tz, start, end; fixed shape (note B-1). |
-| 50 | `AutonomySettings/properties/frequency` | Closed, application-owned | `false` | Two numeric limits; fixed shape (note B-1). |
-| 51 | `GET /workspaces/{workspaceId}/autonomy/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 52 | `GET /pauses` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 53 | `Pause` | Closed, application-owned | `false` | Pause record; safety control the API owns. |
-| 54 | `Pause/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
-| 55 | `GET /workspaces/{workspaceId}/campaigns` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 56 | `Campaign` | Closed, application-owned | `false` | Campaign record owned by the API. |
-| 57 | `GET /workspaces/{workspaceId}/content-pillars` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 58 | `ContentPillar` | Closed, application-owned | `false` | Content pillar owned by the API. |
-| 59 | `GET /workspaces/{workspaceId}/content-items` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 60 | `ContentItem` | Closed, application-owned | `false` | Content item owned by the API. |
-| 61 | `GET /content-items/{itemId}/versions` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 62 | `ContentVersion` | Closed, application-owned | `false` | Version envelope; the open part is `body` (already `true`). |
-| 63 | `ContentVersion/properties/quality_verdicts/items` | Closed, application-owned | `false` | Quality verdict (check, verdict, reason codes) from our Quality Agent (AI-010 owns its schema). |
-| 64 | `GET /workspaces/{workspaceId}/assets` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 65 | `Asset` | Closed, application-owned | `false` | Asset record; signed read URL is declared, nothing else from storage. |
-| 66 | `AssetUploadGrant` | Closed, application-owned | `false` | Upload grant wrapper. |
-| 67 | `AssetUploadGrant/properties/upload` | Closed, application-owned | `false` | Our normalised signed-upload instruction; provider-specific headers stay in the open `headers` map (already explicit). |
-| 68 | `GET /workspaces/{workspaceId}/approvals` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 69 | `ApprovalRequest` | Closed, application-owned | `false` | Approval record; governance data the API owns. |
-| 70 | `GET /approval-events` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 71 | `ApprovalEvent` | Closed, application-owned | `false` | Approval history row; governance data the API owns. |
-| 72 | `GET /approvals/{approvalId}/external-links` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 73 | `ExternalApprovalLink` | Closed, application-owned | `false` | External link metadata; the secret URL is only in the issue response. |
-| 74 | `ExternalApprovalLinkIssued` | Closed, application-owned | `false` | One-time response carrying the link URL; closed so nothing else accompanies a bearer URL. |
-| 75 | `ExternalApproval` | Closed, application-owned | `false` | Shown to a no-account outside reviewer; closed so no internal field reaches them. |
-| 76 | `ExternalApproval/properties/content` | Closed, application-owned | `false` | Caption map (already typed) and media list; fixed shape. |
-| 77 | `ExternalApproval/properties/content/properties/media/items` | Closed, application-owned | `false` | Signed media URL and provenance; fixed shape. |
-| 78 | `ExternalDecisionResult` | Closed, application-owned | `false` | Result shown to the outside reviewer. |
-| 79 | `GET /workspaces/{workspaceId}/publish-jobs` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 80 | `PublishJob` | Closed, application-owned | `false` | Publish job record; `last_error` stays `true` (already). |
-| 81 | `PublishJob/properties/links` | Closed, application-owned | `false` | Link relations the API defines. |
-| 82 | `PublishRequestAccepted` | Closed, application-owned | `false` | 202 wrapper. |
-| 83 | `PublishRequestAccepted/properties/publish_request` | Closed, application-owned | `false` | Request id and targets; fixed shape. |
-| 84 | `PublishRequestAccepted/properties/publish_request/properties/targets/items` | Closed, application-owned | `false` | One target; fixed shape. |
-| 85 | `GET /publish-jobs/{jobId}/attempts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 86 | `PublishAttempt` | Closed, application-owned | `false` | Attempt row; platform detail reduced to `error_class` and `platform_code` on purpose. |
-| 87 | `GET /workspaces/{workspaceId}/calendar` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 88 | `CalendarEntry` | Closed, application-owned | `false` | Calendar projection computed by the API. |
-| 89 | `GET /workspaces/{workspaceId}/published-posts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 90 | `PlatformPost` | Closed, application-owned | `false` | Post record normalised by the API; no raw platform payload. |
-| 91 | `GET /workspaces/{workspaceId}/analytics/posts` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 92 | `PostMetricsRow` | Closed, application-owned | `false` | Row wrapper; `metrics` is a typed map (already explicit). |
-| 93 | `PostMetricsRow/properties/metrics/additionalProperties` | Other | none (exempt) | A `oneOf` union (number or state object), not an object; the rule exempts union wrappers. Its object branch is the next row. |
-| 94 | `PostMetricsRow/properties/metrics/additionalProperties/oneOf/1` | Closed, application-owned | `false` | Capability-state marker `{ state }`; fixed shape. |
-| 95 | `GET /workspaces/{workspaceId}/assisted-tasks` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 96 | `AssistedTask` | Closed, application-owned | `false` | Assisted task record owned by the API. |
-| 97 | `PublishKit` | Closed, application-owned | `false` | Manual publish kit we assemble; fixed shape. |
-| 98 | `PublishKit/properties/media/items` | Closed, application-owned | `false` | Signed media URL, provenance, file name; fixed shape. |
-| 99 | `GET /audit-events` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 100 | `AuditEvent` | Closed, application-owned | `false` | Audit row; governance data. Closing it requires the AuditEventDetail change in the next row. |
-| 101 | `AuditEventDetail` | Other | false, after flattening | `allOf: [AuditEvent, {...}]`. With AuditEvent closed, `allOf` would reject every detail field. Proposed: write AuditEventDetail as one flat object (AuditEvent fields plus detail fields), `false`. Alternative (`unevaluatedProperties: false`) only if the B0 trial shows both generators support it. |
-| 102 | `AuditEventDetail/allOf/1` | Other | removed by flattening | The detail half of the `allOf`; disappears into the flat AuditEventDetail. Its `before`, `after` and `policy_decision` stay `true` (already). |
-| 103 | `GET /data-requests` 200 body | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
-| 104 | `DataRequest` | Closed, application-owned | `false` | Data request record; `consequences` stays `true` (already). |
+| A1 | `#/components/schemas/PageInfo` | Closed, application-owned | `false` | Pagination info; fixed by the pagination convention. |
+| A2 | `#/components/schemas/Job` | Closed, application-owned | `false` | Job envelope; per-kind parts are `result` and `error` (already `true`). |
+| A3 | `#/components/schemas/Job/properties/progress` | Closed, application-owned | `false` | Job progress counters `{ done, total }`, nullable; fixed shape. Missed by the first draft (a `type: [object, "null"]` node). |
+| A4 | `#/components/schemas/Job/properties/links` | Closed, application-owned | `false` | Link relations the API defines; a new relation is a contract change. |
+| A5 | `#/components/schemas/JobAccepted` | Closed, application-owned | `false` | 202 wrapper around Job. |
+| A6 | `#/components/schemas/Me` | Closed, application-owned | `false` | Caller identity; closed so no other user or tenant field leaks. |
+| A7 | `#/components/schemas/Me/properties/user` | Closed, application-owned | `false` | User summary (id, display name); personal data kept to the declared fields. |
+| A8 | `#/components/schemas/Session` | Closed, application-owned | `false` | Session metadata; closed so no session secret or internal field can leak. |
+| A9 | `#/components/schemas/SessionCreated` | Closed, application-owned | `false` | Sign-in response carrying the CSRF token; nothing undeclared may ride along with a credential. |
+| A10 | `#/components/schemas/Tenant` | Closed, application-owned | `false` | Tenant record incl. GSTIN; closed to keep billing and legal fields to the declared set. |
+| A11 | `#/components/schemas/Entitlement` | Closed, application-owned | `false` | One entitlement; keys are an enum the API owns. |
+| A12 | `#/components/schemas/EntitlementSet` | Closed, application-owned | `false` | Plan entitlements computed by the API. |
+| A13 | `#/components/schemas/UsageMeter` | Closed, application-owned | `false` | Usage meter computed by the API. |
+| A14 | `#/components/schemas/UsageLedgerEntry` | Closed, application-owned | `false` | Metering ledger row; cost data the API owns. |
+| A15 | `#/components/schemas/Workspace` | Closed, application-owned | `false` | Workspace record owned by the API. |
+| A16 | `#/components/schemas/Membership` | Closed, application-owned | `false` | Tenant membership and role; authorisation data the API owns. |
+| A17 | `#/components/schemas/Invitation` | Closed, application-owned | `false` | Invitation with a masked email; closed so the unmasked address can never be added by accident. |
+| A18 | `#/components/schemas/Brand` | Closed, application-owned | `false` | Brand record owned by the API. |
+| A19 | `#/components/schemas/FieldProvenance` | Closed, application-owned | `false` | Used in a request (BrandProfileVersionCreate) and responses; closed rejects unknown keys from clients. |
+| A20 | `#/components/schemas/BrandProfileVersion` | Closed, application-owned | `false` | Profile version envelope; the open part is `content` (B5), not the envelope. |
+| A21 | `#/components/schemas/BrandRule` | Closed, application-owned | `false` | Rule envelope; the per-kind open part is `body` (already `true`). |
+| A22 | `#/components/schemas/KnowledgeSource` | Closed, application-owned | `false` | Knowledge source record; URL reduced to `url_host` on purpose. |
+| A23 | `#/components/schemas/SocialConnection` | Closed, application-owned | `false` | Connection record; token material is never part of it, and closed keeps it so. |
+| A24 | `#/components/schemas/OAuthStartResponse` | Closed, application-owned | `false` | Authorize URL and state expiry produced by the API. |
+| A25 | `#/components/schemas/ConnectedAccount` | Closed, application-owned | `false` | Account record normalised by the API; `capability_summary` is a typed map (already explicit). |
+| A26 | `#/components/schemas/Capability` | Closed, application-owned | `false` | Normalised capability entry; the provider-shaped `limit` stays `true` (already). |
+| A27 | `#/components/schemas/CapabilitySnapshot` | Closed, application-owned | `false` | Snapshot normalised by the API; `capabilities` is a typed map (already explicit). |
+| A28 | `#/components/schemas/WebhookSubscription` | Closed, application-owned | `false` | Subscription status as the API records it; no provider payload inside. |
+| A29 | `#/components/schemas/PolicyRule` | Closed, application-owned | `false` | Rule envelope; the per-type `definition` stays `true` (already). |
+| A30 | `#/components/schemas/PolicyRule/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
+| A31 | `#/components/schemas/AutonomySettings` | Closed, application-owned | `false` | Autonomy settings version owned by the API. |
+| A32 | `#/components/schemas/AutonomySettings/properties/overrides/items` | Closed, application-owned | `false` | Override entry; fixed shape (request twin: B16). |
+| A33 | `#/components/schemas/AutonomySettings/properties/quiet_hours` | Closed, application-owned | `false` | tz, start, end; fixed shape (request twin: B16 to B18). |
+| A34 | `#/components/schemas/AutonomySettings/properties/frequency` | Closed, application-owned | `false` | Two numeric limits; fixed shape (request twin: B16 to B18). |
+| A35 | `#/components/schemas/Pause` | Closed, application-owned | `false` | Pause record; safety control the API owns. |
+| A36 | `#/components/schemas/Pause/properties/scope` | Closed, application-owned | `false` | Scope level and id; fixed shape. |
+| A37 | `#/components/schemas/Campaign` | Closed, application-owned | `false` | Campaign record owned by the API. |
+| A38 | `#/components/schemas/ContentPillar` | Closed, application-owned | `false` | Content pillar owned by the API. |
+| A39 | `#/components/schemas/ContentItem` | Closed, application-owned | `false` | Content item owned by the API. |
+| A40 | `#/components/schemas/ContentVersion` | Closed, application-owned | `false` | Version envelope; the open part is `body` (already `true`). |
+| A41 | `#/components/schemas/ContentVersion/properties/quality_verdicts/items` | Closed, application-owned | `false` | Quality verdict (check, verdict, reason codes) from our Quality Agent (AI-010 owns its schema). |
+| A42 | `#/components/schemas/Asset` | Closed, application-owned | `false` | Asset record; signed read URL is declared, nothing else from storage. |
+| A43 | `#/components/schemas/AssetUploadGrant` | Closed, application-owned | `false` | Upload grant wrapper. |
+| A44 | `#/components/schemas/AssetUploadGrant/properties/upload` | Closed, application-owned | `false` | Our normalised signed-upload instruction; provider-specific headers stay in the open `headers` map (already explicit). |
+| A45 | `#/components/schemas/ApprovalRequest` | Closed, application-owned | `false` | Approval record; governance data the API owns. |
+| A46 | `#/components/schemas/ApprovalEvent` | Closed, application-owned | `false` | Approval history row; governance data the API owns. |
+| A47 | `#/components/schemas/ExternalApprovalLink` | Closed, application-owned | `false` | External link metadata; the secret URL is only in the issue response. |
+| A48 | `#/components/schemas/ExternalApprovalLinkIssued` | Closed, application-owned | `false` | One-time response carrying the link URL; closed so nothing else accompanies a bearer URL. |
+| A49 | `#/components/schemas/ExternalApproval` | Closed, application-owned | `false` | Shown to a no-account outside reviewer; closed so no internal field reaches them. |
+| A50 | `#/components/schemas/ExternalApproval/properties/content` | Closed, application-owned | `false` | Caption map (already typed) and media list; fixed shape. |
+| A51 | `#/components/schemas/ExternalApproval/properties/content/properties/media/items` | Closed, application-owned | `false` | Signed media URL and provenance; fixed shape. |
+| A52 | `#/components/schemas/ExternalDecisionResult` | Closed, application-owned | `false` | Result shown to the outside reviewer. |
+| A53 | `#/components/schemas/PublishRequestAccepted` | Closed, application-owned | `false` | 202 wrapper. |
+| A54 | `#/components/schemas/PublishRequestAccepted/properties/publish_request` | Closed, application-owned | `false` | Request id and targets; fixed shape. |
+| A55 | `#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items` | Closed, application-owned | `false` | One target; fixed shape. |
+| A56 | `#/components/schemas/PublishJob` | Closed, application-owned | `false` | Publish job record; `last_error` stays `true` (already). |
+| A57 | `#/components/schemas/PublishJob/properties/links` | Closed, application-owned | `false` | Link relations the API defines. |
+| A58 | `#/components/schemas/PublishAttempt` | Closed, application-owned | `false` | Attempt row; platform detail reduced to `error_class` and `platform_code` on purpose. |
+| A59 | `#/components/schemas/PlatformPost` | Closed, application-owned | `false` | Post record normalised by the API; no raw platform payload. |
+| A60 | `#/components/schemas/PostMetricsRow` | Closed, application-owned | `false` | Row wrapper; `metrics` is a typed map (already explicit). |
+| A61 | `#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties/oneOf/1` | Closed, application-owned | `false` | Capability-state marker `{ state }`; fixed shape. |
+| A62 | `#/components/schemas/AssistedTask` | Closed, application-owned | `false` | Assisted task record owned by the API. |
+| A63 | `#/components/schemas/PublishKit` | Closed, application-owned | `false` | Manual publish kit we assemble; fixed shape. |
+| A64 | `#/components/schemas/PublishKit/properties/media/items` | Closed, application-owned | `false` | Signed media URL, provenance, file name; fixed shape. |
+| A65 | `#/components/schemas/CalendarEntry` | Closed, application-owned | `false` | Calendar projection computed by the API. |
+| A66 | `#/components/schemas/AuditEvent` | Closed, application-owned | `false` | Audit row; governance data. Closing it requires flattening AuditEventDetail (Appendix D, D2). |
+| A67 | `#/components/schemas/DataRequest` | Closed, application-owned | `false` | Data request record; `consequences` stays `true` (already). |
+| A68 | `#/paths/~1auth~1sessions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A69 | `#/paths/~1me~1memberships/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A70 | `#/paths/~1usage/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A71 | `#/paths/~1usage~1ledger/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A72 | `#/paths/~1workspaces/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A73 | `#/paths/~1workspaces~1{workspaceId}~1members/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A74 | `#/paths/~1workspaces~1{workspaceId}~1invitations/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A75 | `#/paths/~1workspaces~1{workspaceId}~1brands/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A76 | `#/paths/~1brands~1{brandId}~1profile~1versions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A77 | `#/paths/~1brands~1{brandId}~1rules/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A78 | `#/paths/~1brands~1{brandId}~1rules~1{ruleKey}~1versions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A79 | `#/paths/~1brands~1{brandId}~1knowledge-sources/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A80 | `#/paths/~1workspaces~1{workspaceId}~1social~1connections/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A81 | `#/paths/~1social~1connections~1{connectionId}~1webhook-subscriptions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A82 | `#/paths/~1workspaces~1{workspaceId}~1social~1accounts/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A83 | `#/paths/~1social~1accounts~1{accountId}~1capabilities/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A84 | `#/paths/~1workspaces~1{workspaceId}~1policies/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A85 | `#/paths/~1workspaces~1{workspaceId}~1autonomy~1versions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A86 | `#/paths/~1pauses/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A87 | `#/paths/~1workspaces~1{workspaceId}~1campaigns/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A88 | `#/paths/~1workspaces~1{workspaceId}~1content-pillars/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A89 | `#/paths/~1workspaces~1{workspaceId}~1content-items/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A90 | `#/paths/~1content-items~1{itemId}~1versions/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A91 | `#/paths/~1workspaces~1{workspaceId}~1assets/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A92 | `#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A93 | `#/paths/~1approval-events/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A94 | `#/paths/~1approvals~1{approvalId}~1external-links/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A95 | `#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A96 | `#/paths/~1publish-jobs~1{jobId}~1attempts/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A97 | `#/paths/~1workspaces~1{workspaceId}~1calendar/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A98 | `#/paths/~1workspaces~1{workspaceId}~1published-posts/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A99 | `#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A100 | `#/paths/~1workspaces~1{workspaceId}~1assisted-tasks/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A101 | `#/paths/~1audit-events/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
+| A102 | `#/paths/~1data-requests/get/responses/200/content/application~1json/schema` | Closed, application-owned | `false` | List envelope `{ data, page }` (or `{ data }`); fixed by the pagination convention. |
 
-## Appendix B. Review of the 28 objects that already declare `additionalProperties`
+### A.2 Object branch folded by flattening (1)
 
-Reviewed for completeness, since the lint rule now requires every object to carry a reviewed value. Four are flagged:
-**B-1** (three request-side autonomy objects) and **B-2** (approval quality verdicts) are fixed-shape objects marked
-`true`, so they accept unknown keys; proposed `false` in C-1, subject to the owner. The rest keep their value. **Counts:
-4 closed (flagged: B16 to B18 are B-1, B21 is B-2), 21 extensible (6 of them typed maps), 3 provider payload.**
-
-| # | Object | Current | Classification | Proposal |
+| # | JSON pointer | Classification | Proposed `additionalProperties` | Handling |
 |---|---|---|---|---|
-| B1 | `POST /webhooks/{provider}` request body | `true` | Provider payload | Raw platform webhook; verified by signature, validated by the worker. Keep `true`. |
-| B2 | `Error.error.details` | `true` | Extensible | Typed per `code`; `ValidationFailedDetails` (C-1) documents one shape. Keep `true`. |
-| B3 | `Job.result` | `true` | Extensible | Shape depends on job kind. Keep `true`. |
-| B4 | `Job.error` | `true` | Extensible | Same envelope as `Error.error`. Keep `true`; could become a `$ref` later. |
-| B5 | `BrandProfileVersion.content` | `true` | Extensible | Structured profile, evolving with onboarding. Keep `true`. |
-| B6 | `BrandProfileVersion.field_provenance` | `schema` | Extensible (typed map) | Keys are profile fields; values `FieldProvenance`. Keep. |
-| B7 | `BrandProfileVersionCreate.content` | `true` | Extensible | Request twin of the above. Keep `true`. |
-| B8 | `BrandProfileVersionCreate.field_provenance` | `schema` | Extensible (typed map) | Keep. |
-| B9 | `BrandRule.body` | `true` | Extensible | Per-kind body (word list, claim pattern, caption). Keep `true`. |
-| B10 | `BrandRuleWrite.body` | `true` | Extensible | Request twin. Keep `true`. |
-| B11 | `ConnectedAccount.capability_summary` | `schema` | Extensible (typed map) | Keys are capability names. Keep. |
-| B12 | `Capability.limit` | `true` | Provider payload (normalised) | Platform-specific limits (Gap G5). Keep `true`. |
-| B13 | `CapabilitySnapshot.capabilities` | `schema` | Extensible (typed map) | Keys are capability names. Keep. |
-| B14 | `PolicyRule.definition` | `true` | Extensible | Per rule type. Keep `true`. |
-| B15 | `PolicyRuleWrite.definition` | `true` | Extensible | Request twin. Keep `true`. |
-| B16 | `AutonomySettingsWrite.overrides[]` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape on a request; `true` accepts unknown keys from clients. Recommend `false` in C-1. |
-| B17 | `AutonomySettingsWrite.quiet_hours` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape `{ tz, start, end }`. Recommend `false` in C-1. |
-| B18 | `AutonomySettingsWrite.frequency` | `true` | **Closed, application-owned (flag B-1)** | Fixed shape, two limits. Recommend `false` in C-1. |
-| B19 | `ContentVersion.body` | `true` | Extensible | Per content type and platform. Keep `true`. |
-| B20 | `AssetUploadGrant.upload.headers` | `schema` | Provider payload (typed map) | Storage-provider signing headers. Keep. |
-| B21 | `ApprovalRequest.quality_verdicts[]` | `true` | **Closed, application-owned (flag B-2)** | Same verdict shape that `ContentVersion` closes (Appendix A row 63). Recommend `false`, or a shared `$ref`, in C-1. |
-| B22 | `ExternalApproval.content.caption_by_platform` | `schema` | Extensible (typed map) | Keys are platforms. Keep. |
-| B23 | `PublishJob.last_error` | `true` | Extensible | Error fields without correlation. Keep `true`. |
-| B24 | `PostMetricsRow.metrics` | `schema` | Extensible (typed map) | Keys are metric names that differ per platform. Keep. |
-| B25 | `AuditEventDetail` `before` | `true` | Extensible | Snapshot of the changed entity. Keep `true`. |
-| B26 | `AuditEventDetail` `after` | `true` | Extensible | Keep `true`. |
-| B27 | `AuditEventDetail` `policy_decision` | `true` | Extensible | Keep `true`. |
-| B28 | `DataRequest.consequences` | `true` | Extensible | Erasure consequences text and lists. Keep `true`. |
+| A103 | `#/components/schemas/AuditEventDetail/allOf/1` | Folded into the flattened `AuditEventDetail` | none: the node is removed | The detail half of the `allOf`. Its four properties (`before`, `after`, `policy_decision`, `approval_request_id`) move into the flat, closed `AuditEventDetail` (Appendix D, D2). `before`, `after` and `policy_decision` keep `true` (B25 to B27). Not counted as a retained object. |
+
+## Appendix B. Object schemas that already declare `true` or a schema (28)
+
+Generated from, and checked against, the inventory (rows with `group` = `B`). Reviewed because the lint rule now
+requires every object to carry a reviewed value. **Counts: 28 = 21 `true` + 7 schema-valued (typed maps). Proposed:
+24 keep their value (21 extensible, 6 of them typed maps; 3 provider payload, 1 of them a typed map), and 4 are
+flagged as closed application-owned (B-1: B16 to B18; B-2: B21).**
+
+*Correction from the first draft.* B16 to B18 and B21 declare **no properties** today (`{ type: object,
+additionalProperties: true }`). Setting `false` on them as they stand would accept only `{}`. The proposal is
+therefore to give each the shape its read-side twin already declares (`AutonomySettings` `overrides[]`,
+`quiet_hours` and `frequency`; `ContentVersion` `quality_verdicts[]`), including the twin's `required`, and then set
+`false`. The inventory script refuses any closed object that has no properties and no stated shape source.
+
+| # | JSON pointer | Current | Classification | Proposal |
+|---|---|---|---|---|
+| B1 | `#/paths/~1webhooks~1{provider}/post/requestBody/content/application~1json/schema` | `true` | Provider payload | Raw platform webhook; verified by signature, validated by the worker. Keep `true`. |
+| B2 | `#/components/schemas/Error/properties/error/properties/details` | `true` | Extensible | Typed per `code`; `ValidationFailedDetails` (C-1) documents one shape. Keep `true`. |
+| B3 | `#/components/schemas/Job/properties/result` | `true` | Extensible | Shape depends on job kind. Keep `true`. |
+| B4 | `#/components/schemas/Job/properties/error` | `true` | Extensible | Same envelope as `Error.error`. Keep `true`; could become a `$ref` later. |
+| B5 | `#/components/schemas/BrandProfileVersion/properties/content` | `true` | Extensible | Structured profile, evolving with onboarding. Keep `true`. |
+| B6 | `#/components/schemas/BrandProfileVersion/properties/field_provenance` | schema | Extensible (typed map) | Keys are profile fields; values `FieldProvenance`. Keep. |
+| B7 | `#/components/schemas/BrandProfileVersionCreate/properties/content` | `true` | Extensible | Request twin of the above. Keep `true`. |
+| B8 | `#/components/schemas/BrandProfileVersionCreate/properties/field_provenance` | schema | Extensible (typed map) | Keep. |
+| B9 | `#/components/schemas/BrandRule/properties/body` | `true` | Extensible | Per-kind body (word list, claim pattern, caption). Keep `true`. |
+| B10 | `#/components/schemas/BrandRuleWrite/properties/body` | `true` | Extensible | Request twin. Keep `true`. |
+| B11 | `#/components/schemas/ConnectedAccount/properties/capability_summary` | schema | Extensible (typed map) | Keys are capability names. Keep. |
+| B12 | `#/components/schemas/Capability/properties/limit` | `true` | Provider payload (normalised) | Platform-specific limits (Gap G5). Keep `true`. |
+| B13 | `#/components/schemas/CapabilitySnapshot/properties/capabilities` | schema | Extensible (typed map) | Keys are capability names. Keep. |
+| B14 | `#/components/schemas/PolicyRule/properties/definition` | `true` | Extensible | Per rule type. Keep `true`. |
+| B15 | `#/components/schemas/PolicyRuleWrite/properties/definition` | `true` | Extensible | Request twin. Keep `true`. |
+| B16 | `#/components/schemas/AutonomySettingsWrite/properties/overrides/items` | `true` | **Closed, application-owned (flag B-1)** | Request twin of `AutonomySettings` `overrides[]`. Declares no properties today, so `true` accepts anything. Recommend: the twin's shape (`scope_type`, `scope_value`, `action`, `mode`, all required), then `false`, in C-1. |
+| B17 | `#/components/schemas/AutonomySettingsWrite/properties/quiet_hours` | `true` | **Closed, application-owned (flag B-1)** | Request twin of `AutonomySettings.quiet_hours`. Declares no properties today. Recommend: the twin's shape (`tz`, `start`, `end`, all required), then `false`, in C-1. |
+| B18 | `#/components/schemas/AutonomySettingsWrite/properties/frequency` | `true` | **Closed, application-owned (flag B-1)** | Request twin of `AutonomySettings.frequency`. Declares no properties today. Recommend: the twin's shape (two optional limits), then `false`, in C-1. |
+| B19 | `#/components/schemas/ContentVersion/properties/body` | `true` | Extensible | Per content type and platform. Keep `true`. |
+| B20 | `#/components/schemas/AssetUploadGrant/properties/upload/properties/headers` | schema | Provider payload (typed map) | Storage-provider signing headers. Keep. |
+| B21 | `#/components/schemas/ApprovalRequest/properties/quality_verdicts/items` | `true` | **Closed, application-owned (flag B-2)** | Same verdict as `ContentVersion` `quality_verdicts[]` (A.1). Declares no properties today. Recommend: that shape (`check` and `verdict` required, `reason_codes`), or a shared `$ref`, then `false`, in C-1. |
+| B22 | `#/components/schemas/ExternalApproval/properties/content/properties/caption_by_platform` | schema | Extensible (typed map) | Keys are platforms. Keep. |
+| B23 | `#/components/schemas/PublishJob/properties/last_error` | `true` | Extensible | Error fields without correlation. Keep `true`. |
+| B24 | `#/components/schemas/PostMetricsRow/properties/metrics` | schema | Extensible (typed map) | Keys are metric names that differ per platform. Keep. |
+| B25 | `#/components/schemas/AuditEventDetail/allOf/1/properties/before` | `true` | Extensible | Snapshot of the changed entity. Keep `true`. |
+| B26 | `#/components/schemas/AuditEventDetail/allOf/1/properties/after` | `true` | Extensible | Keep `true`. |
+| B27 | `#/components/schemas/AuditEventDetail/allOf/1/properties/policy_decision` | `true` | Extensible | Keep `true`. |
+| B28 | `#/components/schemas/DataRequest/properties/consequences` | `true` | Extensible | Erasure consequences text and lists. Keep `true`. |
 
 ## Appendix C. Lint rules and severities (D-11)
 
@@ -1302,6 +1484,75 @@ in the baseline (§2.3.3) or the exception register (§2.3.4).
 | `spec-strict-refs` | off | **off** | Off in `recommended`; `$ref` siblings are covered by `spec-ref-siblings`. |
 | `tag-description` | warn | **error** | Baseline holds the 24 current tags; a new tag needs a description. |
 | `tags-alphabetical` | off | **off** | Tags follow product order. |
-| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every node with `type: object` (alone or in a type array) or with `properties` declares `additionalProperties`. Union wrappers (`oneOf` or `anyOf` without `type`) are exempt (D-4). |
-| `rule/object-class-declared` (ours) | — | **error** | Every such node declares `x-bp-object-class` from §2.3.2, consistent with its `additionalProperties` (D-4). |
+| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every object node (`type: object`, a type array containing `object`, or `properties`) anywhere in the document declares `additionalProperties`. A composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must **not** declare it; its branches are checked as nodes of their own. An `allOf` that combines a closed object branch (direct or through `$ref`) with another branch that adds properties fails (D-4, §2.3.2, Appendix D). |
+| `rule/object-class-declared` (ours) | — | **error** | Every object node declares `x-bp-object-class` from §2.3.2, consistent with its `additionalProperties`; a composition wrapper must not declare it (D-4). |
 | `rule/pattern-has-max-length` (ours) | — | **error** | Every string schema with a `pattern` also has a `maxLength`, which bounds regex input (AC-55). Current patterns without one get a `maxLength` in C-1. |
+
+## Appendix D. Composition nodes (2) (D-4)
+
+Generated from, and checked against, the inventory (rows with `group` = `composition`). A composition node is a schema
+whose own keywords are `oneOf`, `anyOf` or `allOf`, with no `type: object` and no `properties`. **Rule (§2.3.2): a
+composition wrapper does not itself take `additionalProperties` or `x-bp-object-class`.** Each branch is a schema of
+its own. An object branch is an object node and is classified like any other (Appendices A, B and E). A `$ref` branch
+carries the class of the schema it points to. `allOf` may not combine a closed object with another branch that adds
+properties, because under JSON Schema each closed branch rejects the other's fields; such a schema is written as one
+flat object instead. **Counts: 2 composition nodes today (1 `oneOf`, 1 `allOf`); after C-1, 1 (the `oneOf`).**
+
+| # | JSON pointer | Kind | Classification | Handling of the wrapper and each branch |
+|---|---|---|---|---|
+| D1 | `#/components/schemas/PostMetricsRow/properties/metrics/additionalProperties` | `oneOf` | Wrapper, exempt | The value schema of the typed map `metrics` (B24). The wrapper carries no `additionalProperties` and no `x-bp-object-class`. Branch 0 is `type: number`, not an object. Branch 1 is the object `{ state }`, which is row A61 in A.1 and is closed (`false`). The branches are told apart by JSON type (number or object), so closing branch 1 cannot make a value match both branches. It only makes `{ state, <unknown> }` match neither, which is the intended rejection. Proven in B0 (T4-13a to T4-13e). |
+| D2 | `#/components/schemas/AuditEventDetail` | `allOf` | Flatten to one closed object | Today it is `allOf: [AuditEvent, { before, after, policy_decision, approval_request_id }]`. With `AuditEvent` closed (A.1), the `allOf` would reject every detail field. C-1 rewrites it as one object: `type: object`, the 11 `AuditEvent` properties plus the 4 detail properties, `required` equal to `AuditEvent`'s five, `additionalProperties: false` and `x-bp-object-class: closed`. Branch 0 (`$ref AuditEvent`) is replaced by a copy of its properties; branch 1 is folded (A.2). After C-1 it is an object node, counted among the 152 closed. The alternative, `unevaluatedProperties: false`, is not proposed, because flattening needs no generator support. Proven in B0 (T4-16a to T4-16e, T4-17). |
+
+## Appendix E. Object schemas that already declare `false` (45)
+
+Generated from, and checked against, the inventory (rows with `group` = `E`). Listed so that every object node is in
+exactly one appendix. All are closed application-owned objects, mostly request bodies. No change to their value is
+proposed; C-1 adds `x-bp-object-class: closed` to each.
+
+| # | JSON pointer |
+|---|---|
+| E1 | `#/components/schemas/Error` |
+| E2 | `#/components/schemas/Error/properties/error` |
+| E3 | `#/components/schemas/OtpStartRequest` |
+| E4 | `#/components/schemas/OtpVerifyRequest` |
+| E5 | `#/components/schemas/TenantUpdate` |
+| E6 | `#/components/schemas/WorkspaceCreate` |
+| E7 | `#/components/schemas/WorkspaceUpdate` |
+| E8 | `#/components/schemas/InvitationCreate` |
+| E9 | `#/components/schemas/BrandCreate` |
+| E10 | `#/components/schemas/BrandUpdate` |
+| E11 | `#/components/schemas/BrandProfileVersionCreate` |
+| E12 | `#/components/schemas/BrandRuleWrite` |
+| E13 | `#/components/schemas/KnowledgeSourceCreate` |
+| E14 | `#/components/schemas/OAuthStartRequest` |
+| E15 | `#/components/schemas/PolicyRuleWrite` |
+| E16 | `#/components/schemas/PolicyRuleWrite/properties/scope` |
+| E17 | `#/components/schemas/AutonomySettingsWrite` |
+| E18 | `#/components/schemas/PauseCreate` |
+| E19 | `#/components/schemas/PauseCreate/properties/scope` |
+| E20 | `#/components/schemas/CampaignCreate` |
+| E21 | `#/components/schemas/CampaignUpdate` |
+| E22 | `#/components/schemas/ContentPillarWrite` |
+| E23 | `#/components/schemas/ContentItemCreate` |
+| E24 | `#/components/schemas/ContentItemUpdate` |
+| E25 | `#/components/schemas/MediaRef` |
+| E26 | `#/components/schemas/ContentVersionCreate` |
+| E27 | `#/components/schemas/ContentVersionCreate/properties/body` |
+| E28 | `#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items` |
+| E29 | `#/components/schemas/AssetUploadCreate` |
+| E30 | `#/components/schemas/AssetUpdate` |
+| E31 | `#/components/schemas/ApprovalRequestCreate` |
+| E32 | `#/components/schemas/ApprovalDecision` |
+| E33 | `#/components/schemas/ExternalApprovalLinkCreate` |
+| E34 | `#/components/schemas/ExternalDecision` |
+| E35 | `#/components/schemas/PublishTargetRequest` |
+| E36 | `#/components/schemas/PublishTargetRequest/properties/platform_options` |
+| E37 | `#/components/schemas/PublishRequestCreate` |
+| E38 | `#/components/schemas/UnknownOutcomeResolution` |
+| E39 | `#/components/schemas/AssistedTaskComplete` |
+| E40 | `#/components/schemas/DataRequestCreate` |
+| E41 | `#/components/schemas/DataRequestCreate/properties/subject` |
+| E42 | `#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/patch/requestBody/content/application~1json/schema` |
+| E43 | `#/paths/~1invitations:accept/post/requestBody/content/application~1json/schema` |
+| E44 | `#/paths/~1pauses~1{pauseId}:resume/post/requestBody/content/application~1json/schema` |
+| E45 | `#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema` |

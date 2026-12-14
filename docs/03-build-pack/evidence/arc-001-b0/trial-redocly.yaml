@@ -1,0 +1,8 @@
+# B0 trial lint configuration (scratch inputs only). Not the pipeline configuration of spec section 2.3.
+extends: [recommended]
+rules:
+  operation-4xx-response: off
+  tag-description: off
+  no-invalid-schema-examples: error
+  no-invalid-media-type-examples: error
+  no-unused-components: error
