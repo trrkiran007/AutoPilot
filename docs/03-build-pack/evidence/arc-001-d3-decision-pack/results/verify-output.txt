@@ -1,10 +1,14 @@
+Switched to a new branch 'bp/ARC-001-D3-decision-pack'
+branch 'bp/ARC-001-D3-decision-pack' set up to track 'origin/bp/ARC-001-D3-decision-pack'.
+== prerequisites
 v24.18.0
 11.20.0
 Docker version 29.6.1, build 8900f1d
-Switched to a new branch 'bp/ARC-001-D3-decision-pack'
-branch 'bp/ARC-001-D3-decision-pack' set up to track 'origin/bp/ARC-001-D3-decision-pack'.
-6b441a10babb2a194152f459e0c765ec5883f934
+== clone
+6d314e9388a3afd08a45deb36be90512aaa6a269
+== trial install (committed lockfile)
 trial install exit 0
+== hashes: macOS
 # host darwin/arm64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
 749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d  contracts/openapi.yaml
@@ -14,6 +18,7 @@ trial install exit 0
 ac46ac1795cdf6efb4d3f425e9fe772f1c5be020a214d0d8eef31b360a51c225  inventory/d4-summary.json
 c8f39bcc6d46a87c27b1da91b61abc5fc13fd5d6af9d920b1fe237bc6c26626f  orval-candidate/zod.gen.ts
 7722ce8ffabdeb27e9a8e199e42f3d35d494a9ebf0598c5463b6e5b073ee9db6  openapi-typescript.ts
+== hashes: Linux arm64 (container bp-d3-verify-linux-arm64)
 # host linux/arm64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
 749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d  contracts/openapi.yaml
@@ -24,6 +29,7 @@ ac46ac1795cdf6efb4d3f425e9fe772f1c5be020a214d0d8eef31b360a51c225  inventory/d4-s
 c8f39bcc6d46a87c27b1da91b61abc5fc13fd5d6af9d920b1fe237bc6c26626f  orval-candidate/zod.gen.ts
 7722ce8ffabdeb27e9a8e199e42f3d35d494a9ebf0598c5463b6e5b073ee9db6  openapi-typescript.ts
 bp-d3-verify-linux-arm64
+== hashes: Linux amd64, emulated (container bp-d3-verify-linux-amd64)
 # host linux/x64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
 749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d  contracts/openapi.yaml
@@ -34,14 +40,16 @@ ac46ac1795cdf6efb4d3f425e9fe772f1c5be020a214d0d8eef31b360a51c225  inventory/d4-s
 c8f39bcc6d46a87c27b1da91b61abc5fc13fd5d6af9d920b1fe237bc6c26626f  orval-candidate/zod.gen.ts
 7722ce8ffabdeb27e9a8e199e42f3d35d494a9ebf0598c5463b6e5b073ee9db6  openapi-typescript.ts
 bp-d3-verify-linux-amd64
-macOS = Linux arm64: IDENTICAL
-macOS = Linux amd64: IDENTICAL
+== compare
+macOS = linux-arm64: IDENTICAL
+macOS = linux-amd64: IDENTICAL
 # host darwin/arm64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
 # host linux/arm64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
 # host linux/x64 node v24.18.0 pnpm 11.20.0
 # tools orval 8.53.0 openapi-typescript 7.13.0 zod 4.6.7 ajv 8.20.0 ajv-formats 3.0.1 typescript 6.0.3 yaml 2.9.1 @redocly/cli 2.91.0
+== sample (expected 9/9)
 S1 PASS  zod=reject (expected reject)  ajv=reject (expected reject)  base-valid=true  unknown key on a closed object (Workspace) is rejected
 S2 PASS  zod=accept (expected accept)  ajv=accept (expected accept)  kept=true  base-valid=true  unknown key on an extensible object (BrandRule.body) is accepted AND kept in zod output
 S3 PASS  zod=reject (expected reject)  ajv=reject (expected reject)  base-valid=true  typed map with a wrong-typed value (PostMetricsRow.metrics value "fast") is rejected
@@ -52,6 +60,7 @@ S7 PASS  zod=reject (expected reject)  ajv=accept (expected accept)  base-valid=
 S8 PASS  zod=reject (expected reject)  ajv=accept (expected accept)  base-valid=true  format V9: date-time with a space separator in createPause.until (Ajv looser than RFC 3339)
 S9 PASS  zod=reject (expected reject)  ajv=reject (expected reject)  base-valid=true  format V6: email synthetic@localhost on startOtp (both stricter than RFC 5321)
 9/9 as expected
+== format values against the committed baseline
 V1   date-time  "2016-12-31T23:59:60Z"                             rfc=accept zod=reject ajv=accept n=327 req=14
 V2   date-time  "2026-12-14t10:00:00z"                             rfc=accept zod=reject ajv=accept n=327 req=14
 V3   uuid       "00000000-0000-0000-0000-000000000001"             rfc=accept zod=reject ajv=accept n=601 req=128
@@ -65,3 +74,5 @@ V10  date-time  "2026-12-14T10:00:00+0530"                         rfc=reject zo
 V11  date-time  "2026-12-14T10:00:00+05"                           rfc=reject zod=reject ajv=accept n=327 req=14
 V12  uuid       "urn:uuid:6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f"    rfc=reject zod=reject ajv=accept n=601 req=128
 {"date-time":{"sites":82,"request_sites":14,"response_only_sites":68},"uuid":{"sites":170,"request_sites":53,"response_only_sites":117},"email":{"sites":3,"request_sites":3,"response_only_sites":0},"uri":{"sites":12,"request_sites":4,"response_only_sites":8},"date":{"sites":8,"request_sites":6,"response_only_sites":2}}
+format values = committed baseline results/format-values-c2.json: IDENTICAL
+VERIFY PASSED
