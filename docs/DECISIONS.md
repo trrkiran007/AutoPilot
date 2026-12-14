@@ -256,6 +256,9 @@ pending" is not approved until the owner has reviewed the named evidence.
 | D-12 | TypeScript 6 and `openapi-typescript` | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | Approved with conditions; conditions pending | Three proofs (spec §2.12, AC-59), recorded in B1. |
 | D-13 | Toolchain (ADR-0019) | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | Approved with conditions; conditions pending | CI `toolchain` job (spec §2.13, AC-58). |
 
+D-3 decision pack submitted for the owner's review (2026-12-14), not a decision; D-3 remains open:
+`docs/03-build-pack/evidence/arc-001-d3-decision-pack/README.md`.
+
 Owner instruction, verbatim: "Resolve the OAuth callback success-response defect in a separate contract PR before
 implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge. QA, for the record: `bp-qa`
 authors its tests independently and must disclose every removed or weakened assertion (D-019).

@@ -737,6 +737,10 @@ PATCH bodies; `format: uri` on five bodies). A candidate configuration (`exactOp
 refinements) meets every gate's pass column, with listed differences. D-3 cannot close on the round-1 configuration;
 whether the candidate counts as "fixed by configuration" is for the owner. The generator is not locked.
 
+**D-3 decision pack (2026-12-14): submitted for the owner's review; not a decision.** Evidence and proposals on the
+format policy, platform scope and independent verification: `docs/03-build-pack/evidence/arc-001-d3-decision-pack/README.md`.
+D-3 remains open.
+
 **Evidence format.** `docs/03-build-pack/evidence/arc-001-b0/README.md`, containing:
 1. Environment: OS, CPU architecture, Node and npm versions, every package pin, the contract commit and file sha256.
 2. Every command run, verbatim, and the scripts under `docs/03-build-pack/evidence/arc-001-b0/` (not run in CI).
