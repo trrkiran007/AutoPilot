@@ -2299,7 +2299,7 @@ row's Status. **D-5 and D-7: Decided by the product owner on 2026-12-14**, with 
   role." The design is in §2.13 and §2.14. Conditions verified: AC-80 to AC-86, AC-88 to AC-90 and AC-95 pass; `bp-security` final check confirmed the conditions met at `4c53b1a`.
   Underlying condition: "The acknowledgement mechanism must require explicit, authorised action and leave an audit record. It must never become an ordinary application-level bypass of database protections."
 
-These decisions do not authorise application scaffolding (`docs/DECISIONS.md`, "Still blocking scaffolding").
+These decisions do not authorise application scaffolding (`docs/DECISIONS.md`, "Scaffolding gate"; scaffolding was authorised separately by D-018 to D-020 on 2026-12-14).
 
 | # | Decision | Options | Recommendation | Status |
 |---|---|---|---|---|

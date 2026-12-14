@@ -31,8 +31,9 @@ aimed at Indian SMEs. Claude Code agents build it under human review. Read
     account state before any external call, and reconcile before retrying an uncertain publish. The
     publish procedure is `docs/03-build-pack/contracts/connector-interface.md` §5.
   - These decisions do **not** approve scaffolding (see the next rule).
-- **Do not scaffold `apps/` (api, worker or web) until B-01 and B-04 (Governed v1 and delivery
-  option D) and D-01 (human tech lead) are recorded as Decided in `docs/DECISIONS.md`.**
+- **Scaffolding gate closed (2026-12-14):** B-01 (D-018, Governed v1), B-04 (D-019, delivery option D) and D-01
+  (D-020, human tech lead at 0.5 FTE) are Decided in `docs/DECISIONS.md`. Sprint 0 may scaffold `apps/` (api, worker,
+  web) within Governed v1, following `docs/04-delivery/STATUS.md`. Nothing outside Governed v1 is authorised.
 - The API contract is `docs/03-build-pack/contracts/openapi.yaml`, and the database is
   `docs/03-build-pack/contracts/schema.sql`. Code is generated from these and must not drift from
   them.
@@ -72,7 +73,8 @@ One writer per area at a time. An agent writes only inside its own areas.
 
 1. **One story per branch, worktree and PR.** The branch is named `bp/<story-id>-<slug>`. Fill in
    the PR template from the playbook §3.
-2. **Never merge, never push to `main`, never force-push.** A human merges.
+2. **Never merge, never push to `main`, never force-push.** The human tech lead (D-020) holds final technical and
+   merge authority and merges every PR.
 3. **Never use production credentials, real customer tokens or real personal data.** Use test
    accounts and synthetic data, labelled `SYNTHETIC`.
 4. **Never submit anything to Meta, Google, LinkedIn, customers or counsel.** Prepare drafts in
@@ -80,7 +82,12 @@ One writer per area at a time. An agent writes only inside its own areas.
 5. **Platform APIs are never coded from memory.** Cite the docs URL and the date you checked it in
    the PR, and test against recorded fixtures.
 6. **Don't edit a test to make code pass.** Changing a test needs a stated reason and `bp-qa`
-   agreement.
+   agreement. **Every removed or weakened assertion is listed in the PR and in the agent's report** (or the report
+   says "none"); silently dropping one is a defect (D-019).
+6a. **QA authors tests independently** from the acceptance criteria, before seeing the implementation, and commits
+   them before merging the fix branch, so the history shows they were written blind (D-019).
+6b. **Concurrency:** at most 3–4 implementer agents at once, each in its own isolated worktree, one writer per area
+   (§3). Contracts change first, in their own PR (D-019).
 7. **Tenant safety:**
    - every tenant table has `tenant_id` and forced RLS
    - every API request sets `app.tenant_id` in the transaction; worker transactions start with a claim or `bind_*` instead (the database ignores `app.tenant_id` for workers, BP-SCHEMA-B15 §2.12)
