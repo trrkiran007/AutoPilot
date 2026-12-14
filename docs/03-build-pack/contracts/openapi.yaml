@@ -1036,7 +1036,7 @@ paths:
       description: |
         `requested_scopes` must be a subset of the platform's approved scopes in the capability
         matrix. Otherwise `422 scope_not_approved`. The `state` value is single-use and expires in
-        10 minutes; the callback rejects a missing or reused state.
+        10 minutes; the callback returns 400 for a missing, unknown, invalid, expired or reused state.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1064,21 +1064,37 @@ paths:
       description: |
         Exchanges the code server-side, stores tokens in the vault, records permissions granted,
         runs a capability probe, and redirects to the app with `result=connected|denied|error` and
-        a correlation id. Never echoes the code or token. Unknown or reused state returns 400.
+        a correlation id. Never echoes the code or token. A missing, unknown, invalid, expired or reused
+        `state` returns 400 and no redirect.
       security: []
       parameters:
         - { name: code, in: query, required: false, schema: { type: string } }
-        - { name: state, in: query, required: true, schema: { type: string } }
+        - name: state
+          in: query
+          required: true
+          description: |
+            The single-use value issued by `startOAuthConnection` or `reauthorizeConnection`. A missing, unknown,
+            invalid, expired or reused `state` returns 400.
+          schema: { type: string }
         - { name: error, in: query, required: false, schema: { type: string } }
       responses:
         "302":
-          description: Redirect to the workspace channels page.
+          description: |
+            Success response. The callback is a top-level browser navigation from the platform, so it completes
+            with a redirect back into the app, never with a 2xx body: the browser must not be left on an API URL,
+            and no code, token or platform payload is ever rendered. Every callback with a valid `state` gets this
+            redirect, with `result=connected`, `denied` or `error`. Only a missing, unknown, invalid, expired or
+            reused `state` returns 400. The linter's `operation-2xx-response` rule does not count 3xx as success;
+            the reviewed exception is in `.redocly.lint-ignore.yaml` next to this file.
           headers:
             Location:
-              description: "/w/{workspaceSlug}/channels?result=...&correlation_id=..."
+              required: true
+              description: |
+                Always sent. A path into the web app, resolved against the deployed origin (see `servers`), for
+                example "/w/{workspaceSlug}/channels?result=...&correlation_id=...".
               schema: { type: string, format: uri-reference }
         "400":
-          description: Missing, expired or reused state.
+          description: Missing, unknown, invalid, expired or reused `state`. No redirect is sent.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

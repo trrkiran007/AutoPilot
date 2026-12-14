@@ -1,0 +1,13 @@
+# Reviewed exceptions to the Redocly lint rules for openapi.yaml. Read by `@redocly/cli lint` (it looks for this
+# file next to the lint configuration or in the working directory). `openapi-typescript@7.13.0` does NOT read it:
+# its bundled lint ignores this file (see ../evidence/ARC-001-C0-oauth-callback.md).
+#
+# Each entry needs: the rule, the JSON pointer, a reason, the approver and an expiry or review date.
+# Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3 (D-11).
+#
+# oauthCallback (GET /social/oauth/callback): success is a 302 redirect, not a 2xx (see the operation's
+#   302 description). Added by ARC-001-C0, 2026-12-14. Approver: product owner (on merge).
+#   Expiry: none while the callback is a browser redirect; review whenever the operation changes.
+openapi.yaml:
+  operation-2xx-response:
+    - '#/paths/~1social~1oauth~1callback/get/responses'
