@@ -63,6 +63,10 @@ The API and worker share an image digest, promoted from staging to prod (infrast
 - Every create or publish accepts `Idempotency-Key` (ADR-0006).
 - Runtime validation at the API boundary uses zod (B-13, D-014, decided 2026-12-13), as do configuration, webhooks and
   inter-service messages. The OpenAPI file stays the contract, and the zod schemas must not drift from it.
+- zod generator (ARC-001 D-3, owner's ruling 2026-12-14): `orval@8.53.0` is the preferred generator; the final
+  lock is not approved. `@hey-api/openapi-ts` was rejected in its tested configuration, and any other generator would
+  need its own compatibility trial. The lock waits for the round-2 gates on the actual C-1 contract (spec §2.11); the
+  pipeline implementation (B1) is blocked until D-3 is formally closed. Tooling status here stays Proposed.
 - Consistent error envelope with `code`, a user-safe `message`, `fieldErrors`, `correlationId` and `retryAfter`.
 - Cursor pagination. Long operations return a job resource that the client polls or follows over SSE (ADR-0011).
 - Contract tests run in CI against the authored spec (ADR candidates ADR-014; amended 2026-12-14, D-2).

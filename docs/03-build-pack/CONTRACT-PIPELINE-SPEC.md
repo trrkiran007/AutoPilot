@@ -7,7 +7,11 @@ pending" until their evidence is reviewed. Owner: `bp-architect`. The product ow
 (§2.3.2), the appendices separate object schemas from composition nodes, AC-53 and AC-54 are corrected, and B0 round
 1 has been run against both the committed and the D-4-revised contract. That evidence is submitted for review, not
 approved, and B1 has not started. `bp-security` reviews the runtime-validation boundary (§2.5) and
-the dependency additions (§2.2) when they are built.
+the dependency additions (§2.2) when they are built. **Third review (2026-12-14):** the owner ruled on D-3 (orval
+8.53.0 preferred, hey-api rejected in its tested configuration, lock not approved; round-2 gates on the actual C-1
+contract) and D-4 (approved for the current contract; C-1 subject to separate review). This revision records both
+verbatim (§7). It also corrects what §1.3 says about `openapi-typescript`, defines the lint-gate-then-generate sequence
+(§2.3.1, AC-64), and states AC-54's walker coverage. **B1 remains blocked** until D-3 is formally closed.
 
 **Story ID.** `BACKLOG.md` has no item for the pipeline itself. The nearest items are **C-03** (typed client,
 `openapi-typescript` and `openapi-fetch`, drift check in CI; Decided) and **BE-001** (service skeleton, error envelope,
@@ -33,7 +37,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -103,17 +107,28 @@ The file parses, declares `openapi: 3.1.0`, has 118 operations, each with an `op
 Every example in the file validates against its schema. No unused components, ambiguous paths or duplicate
 operation IDs.
 
-The one real finding is `GET /social/oauth/callback`, which correctly returns only `302` and `400`. It matters because
-**`openapi-typescript@7.13.0` refuses to generate from the contract as it stands**: it lints with Redocly's
-`recommended` rules and treats that warning as fatal. It generates once a `redocly.yaml` downgrades the rule. The fix is
-a lint configuration with a narrow exception for that operation (§2.3), not a fake `2xx`.
+The one real finding is `GET /social/oauth/callback`, which correctly returns only `302` and `400`. It matters for
+the lint gate, not for generation. **`openapi-typescript@7.13.0` generates from the original contract.** With no
+`redocly.yaml` its CLI lints with Redocly's `minimal` rules, under which this is not an error. It fails only when the
+strict Redocly configuration is passed to it explicitly (`--redocly <strict redocly.yaml>`). Then it stops on
+`operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`, with exit 1 and no file written, even
+when `.redocly.lint-ignore.yaml` is present, because the generator does not read that file (§2.3.1). Evidence: C0
+evidence §5, `docs/03-build-pack/evidence/ARC-001-C0-oauth-callback.md` on PR #7 (`1baccb5`). Its runs are:
+- `main`: exit 0 twice, sha256 `b63193c5…43fb`;
+- C0: exit 0 twice, `b4f4e666…c936`;
+- with `--redocly` and the strict configuration: exit 1 on every input.
+
+*Correction: the first draft said `openapi-typescript` "refuses to generate from the contract as it stands"; that was
+true only with a strict `redocly.yaml` in effect.* The fix for the lint gate is a narrow exception for that operation
+(§2.3), not a fake `2xx`.
 
 **Resolved first, in a separate contract PR (owner instruction): ARC-001-C0, PR #7.** The callback's success response
 is the existing `302` redirect, because the callback is a browser navigation and must land back in the app. C0
 states that in the `302` description and records one reviewed exception in
 `contracts/.redocly.lint-ignore.yaml`. With C0: Redocly `recommended` gives 0 errors and **134** warnings (110
-`operation-4xx-response`, 24 `tag-description`; 1 explicitly ignored); the strict set gives 0 problems; and
-`openapi-typescript` generates without any configuration. The baseline in §2.3.3 is those 134.
+`operation-4xx-response`, 24 `tag-description`; 1 explicitly ignored); the strict set gives 0 problems with the
+ignore file, and 1 error without it; and `openapi-typescript` generates without any configuration, as it already did
+on `main`. The baseline in §2.3.3 is those 134.
 
 ### 1.4 Generator probe (scratch, 2026-12-14; nothing committed)
 
@@ -122,7 +137,7 @@ Each generator was run twice on the contract and the outputs compared, then type
 
 | Generator | Ran on the contract | Two runs identical | Typechecks on TS 6 | Findings |
 |---|---|---|---|---|
-| `openapi-typescript@7.13.0` | Only with a `redocly.yaml` (§1.3) | Yes (6,989 lines) | Yes | Peers `typescript ^5.x`; the repo is on 6.0. Generation works; pnpm will warn. |
+| `openapi-typescript@7.13.0` | Yes with its default `minimal` rules; no with the strict `redocly.yaml` passed (§1.3) | Yes (6,989 lines) | Yes | Peers `typescript ^5.x`; the repo is on 6.0. Generation works; pnpm will warn. |
 | `orval@8.53.0` (`client: 'zod'`) | Yes | Yes (954 exports) | Yes | `strict` option gives `z.strictObject` (rejects unknown keys); `date-time` accepts offsets; `coerce` option is **unsafe** (below). Does not emit `default` (error) responses unless asked for reusable schemas. |
 | `@hey-api/openapi-ts@0.99.0` (zod plugin) | Yes | Yes (459 exports) | Yes | Emits component and per-operation schemas, including `zError`. `additionalProperties: false` becomes `z.object`, which **strips** unknown keys instead of rejecting them. `date-time` rejects `+05:30` offsets unless configured. No parameter coercion. Pre-1.0. |
 | `openapi-zod-client@1.18.3` | Not run | — | — | Built on zodios and zod 3; no 3.1-specific work. Not considered further. |
@@ -154,19 +169,23 @@ Root `package.json` scripts, each delegating to `packages/contracts`:
 
 | Command | What it does | Exit codes |
 |---|---|---|
-| `pnpm contracts:lint` | Lints the contract with the pinned Redocly CLI and `packages/contracts/redocly.yaml`. | 0 clean; 1 any error |
-| `pnpm contracts:generate [--input <file>] [--out <dir>]` | Lints, then generates every file in §2.4 into `--out` (default: the generated directory) from `--input` (default: the contract). Deletes files in `--out` that it did not write. Writes `MANIFEST.json` last. | 0 success; 1 lint failure (nothing written); 2 generator failure (nothing written: it writes to a temporary directory and renames) |
+| `pnpm contracts:lint` | **The lint gate.** Lints the contract with the pinned Redocly CLI, `docs/03-build-pack/contracts/redocly.yaml` (strict) and `.redocly.lint-ignore.yaml`, then runs the baseline and exception check (§2.3.3, §2.3.4). | 0 clean; 1 any error |
+| `pnpm contracts:generate [--input <file>] [--out <dir>]` | Runs the lint gate (`contracts:lint` on `--input`) and stops if it fails; only then generates, in the sequence of §2.3.1, every file in §2.4 into `--out` (default: the generated directory) from `--input` (default: the contract). Deletes files in `--out` that it did not write. Writes `MANIFEST.json` last. | 0 success; 1 lint failure (nothing written); 2 generator failure (nothing written: it writes to a temporary directory and renames) |
 | `pnpm contracts:check [--input <file>] [--dir <dir>]` | Verifies, without running the generators, that `MANIFEST.json` matches the contract's hash, the pinned generator versions, and the hash of every file in the directory, and that the directory holds no other file. Fast enough for pre-commit. | 0 consistent; 1 any mismatch, naming each file and reason |
 | `pnpm contracts:drift` | `contracts:generate` into a temporary directory, then byte-compares it with the committed generated directory. The CI drift job runs this. | 0 identical; 1 any difference, listing files |
 
 Every command prints nothing secret and needs no network after install. None reads the clock or the environment
 except `--input` and `--out`.
 
-### 2.2 Generator stack (orval preferred, not locked; D-3)
+### 2.2 Generator stack (orval 8.53.0 selected as preferred, final lock not approved; D-3)
 
-The owner's ruling: "Do not lock the generator choice until the trial evidence is reviewed." orval below is the
-**preferred** zod generator; the B0 trial (§2.11) tests orval and the fallback, hey-api, against the actual contract,
-and the owner reviews the evidence before B1. Nothing in B1 is built on a generator the owner has not approved.
+The owner's ruling (2026-12-14, after B0 round 1): "select Orval 8.53.0 as the preferred Zod generator. Do not retain
+hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet
+approving the final generator lock." orval is the only zod generator in this design. `@hey-api/openapi-ts` was
+**rejected in its tested configuration** (0.99.0, zod plugin): it strips provider fields and accepts unknown fields on
+closed objects (§2.11). Any other generator would need its own compatibility trial before it could be proposed. The
+lock waits for the B0 round-2 gates on the actual C-1 contract (§2.11, §5). B1 stays blocked until those gates pass and
+D-3 is formally closed.
 
 | Concern | Package (exact pin, devDependency of `packages/contracts` unless noted) | Why |
 |---|---|---|
@@ -180,15 +199,16 @@ and the owner reviews the evidence before B1. Nothing in B1 is built on a genera
 
 **Options weighed.**
 
-1. **orval, zod output only (preferred, subject to B0).** For: `strictObject`, offsets, semver-stable 8.x, schemas per operation
+1. **orval, zod output only (preferred; selected 2026-12-14, lock pending the round-2 gates).** For: `strictObject`, offsets, semver-stable 8.x, schemas per operation
    and part (`<Op>Body`, `<Op>QueryParams`, `<Op>Params`, `<Op>Header`, `<Op>Response`). Against: `strict` applies to
    every object, not only those with `additionalProperties: false`, so it is stricter than the contract wherever the
    keyword is missing (103 object nodes, §2.3.2). D-4 closes that by making the contract say what it means. A large dev-only
    dependency tree.
 2. **`@hey-api/openapi-ts` zod plugin.** For: component and operation schemas, the error envelope included, active
    project. Against: strips unknown keys instead of rejecting them, so a request the contract calls invalid is
-   accepted; pre-1.0, so any minor release may break; needs `dates.offset`. **The fallback** if the B0 trial (§2.11)
-   finds a blocker in orval.
+   accepted; pre-1.0, so any minor release may break; needs `dates.offset`. **Rejected (D-3, 2026-12-14)** in its
+   tested configuration. B0 round 1 showed it strips provider fields and accepts unknown fields on closed objects
+   (§2.11). It is not an approved alternative; using it would need a new compatibility trial.
 3. **Hand-written zod with a conformance test.** For: full control. Against: 118 operations and 176 object schemas
    maintained twice by hand, which is exactly what R5 forbids. Rejected.
 4. **Ajv at the boundary instead of zod.** For: no translation, so no drift. Against: R4 and D-014 require zod.
@@ -212,10 +232,11 @@ The configuration lives with the contract, in `docs/03-build-pack/contracts/` (o
 
 | File | Purpose |
 |---|---|
-| `redocly.yaml` | `extends: [recommended]` for `@redocly/cli@2.91.0`, with **every `warn` promoted to `error`**, the rules listed as off in Appendix C, and three repo rules. `openapi-typescript` reads the same file (`--redocly`). |
+| `redocly.yaml` | The gate's configuration. `extends: [recommended]` for `@redocly/cli@2.91.0`, with **every `warn` promoted to `error`**, the rules listed as off in Appendix C, and three repo rules. Read only by `contracts:lint`; never passed to `openapi-typescript`. |
 | `.redocly.lint-ignore.yaml` | The only file Redocly reads for suppressions. It holds the baseline entries and the approved exceptions, nothing else. Added by C0 (PR #7) with one exception. |
 | `lint-baseline.json` | The frozen warning baseline: one entry per (rule, JSON pointer), as found on `main` when B1 merges. |
 | `lint-exceptions.yaml` | The register of approved exceptions (§2.3.4). |
+| `redocly.generate.yaml` | Generation only, never a gate. Its whole content is `extends: [minimal]`: no `rules`, `decorators`, `plugins`, `preprocessors` or other `extends`. Passed to `openapi-typescript` as `--redocly`. It is the same rule set `openapi-typescript@7.13.0` uses when given no configuration (C0 evidence §5), written down so the pin is explicit and checkable. |
 
 Appendix C lists every rule in Redocly 2.91.0's `recommended` set for OpenAPI 3.1, plus `struct`,
 `no-unresolved-refs` and our three rules, with Redocly's default severity, ours, and why. In short: 2 structural
@@ -225,6 +246,28 @@ rules are errors; 21 `warn` rules become `error`; Redocly's `error` rules stay `
 
 Because every rule that runs is an error, **any finding that is neither in the baseline nor an approved exception
 fails `contracts:lint`**. There are no warnings left to ignore.
+
+**The generator does not see the exception.** `openapi-typescript@7.13.0` lints with the `lintDocument` of its bundled
+`@redocly/openapi-core` 1.34.25, which does not read `.redocly.lint-ignore.yaml`. Given the strict `redocly.yaml`
+(`--redocly`), it fails on the `oauthCallback` 302 even with the ignore file present: exit 1, no file written (C0
+evidence §5, `docs/03-build-pack/evidence/ARC-001-C0-oauth-callback.md`, PR #7). So the strict configuration can be
+the gate, or it can be given to the generator, but not both. The pipeline therefore has one gate and one generation
+step, in this order, inside `contracts:generate`:
+
+1. **Gate.** `contracts:lint` runs the Redocly CLI with the strict `redocly.yaml` and the reviewed exceptions in
+   `.redocly.lint-ignore.yaml`, then the baseline and exception check. Any finding outside the baseline and the
+   register fails it, and `contracts:generate` stops with exit 1 before writing anything. Every rule the project relies
+   on (Appendix C, including the three repo rules) is enforced here and only here.
+2. **Generation.** `openapi-typescript --redocly docs/03-build-pack/contracts/redocly.generate.yaml`, then orval
+   (which does not lint). `redocly.generate.yaml` contains only `extends: [minimal]`. It does not re-trigger
+   `operation-2xx-response` on the 302 callback: under `minimal`, `openapi-typescript` generates from `main`, where
+   that operation has no exception at all (C0 evidence §5, exit 0 twice). It switches off no rule by name. The gate does not rely on generation-time lint for anything, so this weaker set disables
+   nothing the gate checks: it is a structural sanity check, not a second gate.
+
+The generation configuration cannot drift into a hidden gate bypass. `lint-baseline.ts` fails if
+`redocly.generate.yaml` contains anything other than `extends: [minimal]`. It also fails if any script passes the
+strict `redocly.yaml` to the generator, or calls the generator outside `contracts:generate`. AC-64 tests the sequence,
+including a second 2xx-less operation that the generator alone would accept and the gate must refuse.
 
 #### 2.3.2 Object classification (D-4)
 
@@ -266,7 +309,13 @@ writes, for every object and composition node, its JSON pointer, kind (`object`,
 `other`), property count, current `additionalProperties` value, appendix group and proposed classification
 (`d4-inventory.csv` and `.json`, with `d4-summary.json` and their sha256 in `d4-inventory.sha256`). The review
 decisions live in the script as reviewed data, so it fails if an open-valued node has no review entry, if an entry
-matches no node, or if a node proposed `closed` has no properties and no stated shape source. Two runs give
+matches no node, or if a node proposed `closed` has no properties and no stated shape source. **Coverage:** the walker
+traverses every Schema Object location of OpenAPI 3.1, including callbacks, `components.pathItems` and
+`components.callbacks`, webhook and path-level parameters, and media-type `encoding` headers. It also covers every
+JSON Schema 2020-12 subschema keyword. It fails on any field outside those specifications (other than `x-`
+extensions), naming the pointer, so a schema in an untraversed place cannot be skipped. The current contract uses
+none of the locations added in the third review. The extended walker gives byte-identical csv and json (176 object
+and 2 composition nodes, unchanged); synthetic self-tests cover each location (evidence README §1). Two runs give
 byte-identical output (evidence README). `verify-appendices.mjs` checks that Appendices A, B, D and E list exactly the
 inventory's nodes, each once, and that the totals below match `d4-summary.json`. **Every count of D-4 objects in this
 spec, the ACs, the PR description and `DECISIONS.md` is one of these numbers.**
@@ -295,7 +344,7 @@ all, and its numbers added to 177: its 104 included the two composition nodes an
 (Appendix A explains). The owner's ruling above says "all 104 schemas"; it is quoted verbatim, and the review covers
 all 103 object nodes without a value plus both composition nodes.
 
-Whether orval and hey-api ignore `x-bp-object-class` cleanly is B0 test T11 (they do: evidence README).
+Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as did hey-api in round 1: evidence README).
 
 #### 2.3.3 Warning baseline
 
@@ -335,7 +384,7 @@ packages/contracts/
   package.json          exports "." (index), "./types", "./zod", "./client", "./operations"; exact pins
   orval.config.ts       zod output settings (§2.2)
   conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); starts empty
-  scripts/generate.ts   orchestrates lint → openapi-typescript → orval → operations table → Prettier → banner → manifest
+  scripts/generate.ts   orchestrates the lint gate → openapi-typescript (redocly.generate.yaml) → orval → operations table → Prettier → banner → manifest
   scripts/check.ts      §2.1 contracts:check
   scripts/lint-baseline.ts   §2.3.3 baseline and exception check
   scripts/drift.ts      §2.1 contracts:drift
@@ -350,8 +399,9 @@ packages/contracts/
 ```
 
 The lint configuration lives with the contract, not in this package: `docs/03-build-pack/contracts/redocly.yaml`,
-`.redocly.lint-ignore.yaml`, `lint-baseline.json` and `lint-exceptions.yaml` (§2.3). Redocly and `openapi-typescript`
-both find the ignore file next to the configuration.
+`.redocly.lint-ignore.yaml`, `lint-baseline.json` and `lint-exceptions.yaml` (§2.3), plus the generation-only
+configuration `redocly.generate.yaml` (§2.3.1). Only the Redocly CLI reads the ignore file; `openapi-typescript`
+does not (§2.3.1).
 
 `operations.gen.ts` is generated by an in-repo script from the contract, not by a third-party tool. It drives route
 binding (§2.5.1) and parameter decoding (§2.5.2).
@@ -539,16 +589,24 @@ C0 (the OAuth callback, PR #7) merges before C-1. C-1 is independent of P-010 (t
 
 ### 2.11 B0 generator trial (D-3)
 
-Owner ruling D-3: "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against
-the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is
-reviewed."
+Owner ruling D-3, first review (superseded): "Keep orval as the preferred Zod generator, conditional on documented
+compatibility testing against the actual OpenAPI contract." That ruling also named a second generator; the second
+review withdrew that.
+
+**Owner ruling D-3, second review (2026-12-14, after round 1), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative
+generator would need its own compatibility trial." "I am not yet approving the final generator lock." Round-2 gates
+named by the owner: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type
+agreement with `openapi-typescript`), T10 (full dependency, install-script and licence audit), T12 (generation and
+parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1
+contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision
+is formally closed."
 
 **Who and when.** `bp-architect`. Round 1 ran on 2026-12-14 at the owner's request, as B0 evidence, before C0 merges
 and before any B1 work. It used the contract as committed at `4b6a9a7`; C0 (PR #7) changes only a description, and
 its D-4 inventory is byte-identical. The trial runs in a throwaway npm project outside the repo. The repo gets the
 tooling, the inventory, small result files and a few generated excerpts, never a generated tree. **Evidence:
 `docs/03-build-pack/evidence/arc-001-b0/README.md`, submitted for the owner's review. The owner reviews it before B1
-is dispatched; D-3 stays conditional until then.**
+is dispatched. The owner reviewed round 1 on 2026-12-14 (ruling above); D-3 stays open until round 2 passes.**
 
 **Inputs.** Generation, determinism and coverage run on both, and every semantic test is judged against the contract
 as that input means it:
@@ -557,15 +615,16 @@ as that input means it:
 - **(b) the D-4-revised contract:** written by `inventory.mjs --revised` from (a) (sha256 `01a372d726b5…7f0c`):
   §2.10 item 3 exactly, meaning `additionalProperties` per the inventory, `x-bp-object-class` on every object node,
   B16 to B18 and B21 given their twin's shape, and `AuditEventDetail` flattened. C-1's other items (`getHealth`,
-  `ValidationFailedDetails`, `maxLength`s) are not in round 1. They do not change unknown-key semantics, and the C-1
-  PR re-runs the trial (`run-b0.sh`) on the real C-1 contract.
+  `ValidationFailedDetails`, `maxLength`s) are not in round 1. They do not change unknown-key semantics. Round 2 runs
+  on the real C-1 contract after C1 merges (`run-b0.sh` plus the round-2 gates), orval only.
 
-**Candidates and pins.** `orval@8.53.0` (`client: 'zod'`; `strict` on for param, query, header, body and response;
+**Candidates and pins (round 1).** `orval@8.53.0` (`client: 'zod'`; `strict` on for param, query, header, body and response;
 `coerce` off; `generateReusableSchemas`; zod version 4; `dateTimeOptions.offset`), and `@hey-api/openapi-ts@0.99.0`
 (zod plugin, `dates.offset`). Runtime and oracle: `zod@4.6.7`, `ajv@8.20.0` (`ajv/dist/2020`), `ajv-formats@3.0.1`,
 `typescript@6.0.3`, `yaml@2.9.1`, `@redocly/cli@2.91.0`. The configurations are committed next to the evidence. If a
 newer release of either generator exists on the trial date, the trial also reports it, but the candidates are these
-pins (on 2026-12-14, `npm view` gave 8.53.0 and 0.99.0 as the latest).
+pins (on 2026-12-14, `npm view` gave 8.53.0 and 0.99.0 as the latest). Round 2 tests `orval@8.53.0` only (D-3);
+hey-api was a round-1 candidate and is rejected in that configuration.
 
 **What the contract means, per input (the expected result of every semantic cell, fixed before the run):**
 
@@ -618,14 +677,26 @@ own. **orval strict met all three semantics the owner named** on input (b): it k
 only once D-4 lands. On input (a) it closes every object the contract leaves open, so orval strict must not be used
 against the contract before C-1. hey-api fails T4 on both inputs. It emits `z.object` for every object, which strips
 unknown keys instead of rejecting them, so a request body the contract rejects is accepted (`PauseCreate` with
-`is_admin`). It also strips provider keys from objects that declare properties and `true`.
+`is_admin`). It also strips provider keys from objects that declare properties and `true`. **hey-api is therefore
+rejected in its tested configuration (D-3, 2026-12-14)**; no post-processing step or alternative configuration is
+proposed, and any other generator would need its own compatibility trial.
 
-**Outcome rules.** orval is recommended for approval if it passes T1 to T4 and T8 to T11, and T5 to T7 meet their pass
-column. If orval fails and hey-api passes, the trial recommends hey-api. If both fail, the trial stops and returns the
-failing tests to the owner; nothing is built. **Round 1 proposal, for the owner (not a decision):** orval is on track.
-It passes T1 to T4, T8, T9 and T11 on input (b), and the T5 unknown-field slice. T5's full corpus, T6's formats and
-patterns, T7, T10 and T12 are still to run, in round 2 on the C-1 contract. hey-api is not a viable fallback for closed
-objects without a post-processing step. D-3 stays "Approved with conditions; conditions pending".
+**Round 1 outcome (owner's ruling, 2026-12-14).** orval 8.53.0 is selected as the preferred zod generator. It passed
+T1 to T4, T8, T9 and T11 on input (b), and the T5 unknown-field slice. hey-api is rejected in its tested configuration.
+The final lock is not approved.
+
+**Round 2 (the owner's gates), on the actual C-1 contract after C1 merges, not on a scratch version:**
+- T5: the full Ajv-versus-zod mutation and conformance corpus;
+- T6: formats and patterns;
+- T7: type agreement with `openapi-typescript`;
+- T10: the full dependency, install-script and licence audit;
+- T12: generation and parsing performance;
+- cross-platform reproducibility outside macOS: T2 rerun on Linux, with hashes compared with macOS.
+
+**Outcome rules for round 2.** If orval meets every gate's pass column, the evidence goes to the owner, who decides
+whether to close D-3 and lock the generator. If any gate fails, the trial stops and returns the failing tests to the
+owner. Nothing is built, and no other generator is substituted: an alternative would need its own compatibility trial
+and a new ruling. B1 stays blocked until the owner formally closes D-3.
 
 **Evidence format.** `docs/03-build-pack/evidence/arc-001-b0/README.md`, containing:
 1. Environment: OS, CPU architecture, Node and npm versions, every package pin, the contract commit and file sha256.
@@ -924,9 +995,10 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's review (AC-51 to AC-63)
+### 3.9 Added after the owner's reviews (AC-51 to AC-64)
 
-AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed.
+AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
+third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
 
 **AC-51 Double generation in CI.** **(neg)** The CI `contracts` job generates twice into two temporary directories
 and byte-compares them with each other and with the committed directory, on every run (not only once in QA). A
@@ -985,6 +1057,26 @@ copies, each of the following fails lint, naming the rule and pointer:
 
 The unmodified C-1 contract passes, with its one `oneOf` wrapper carrying neither keyword.
 
+**Coverage of AC-54 (and of AC-53's walker).** The rule and QA's walker cover every location where OpenAPI 3.1 allows a
+Schema Object:
+- `components` `schemas`, `parameters`, `requestBodies`, `responses`, `headers`, `callbacks` and `pathItems`;
+- path items in `paths`, `webhooks`, `components.pathItems` and callbacks, recursively: their parameters and
+  operations, and operation parameters, request bodies, responses, response headers and callbacks;
+- media-type `schema` and `encoding.*.headers`, and parameter and header `content`;
+- every JSON Schema 2020-12 subschema keyword (`properties`, `patternProperties`, `additionalProperties`,
+  `unevaluatedProperties`, `propertyNames`, `items`, `prefixItems`, `contains`, `unevaluatedItems`, `allOf`, `anyOf`,
+  `oneOf`, `not`, `if`, `then`, `else`, `dependentSchemas`, `$defs`, `contentSchema`).
+
+**Enforcement of that coverage:** any field outside the OpenAPI 3.1 and JSON Schema 2020-12 field lists (other than
+`x-` extensions) anywhere in the contract fails, named as an untraversed location, so a schema can never sit
+somewhere the check does not look. **(mut)** In scratch copies:
+- an object schema under an operation callback, under `components.pathItems`, and under a multipart `encoding` header
+  are each found and fail lint without the two keywords;
+- a misspelt schema keyword (`propertis`), an unknown operation field (`requestBodys`) and an unknown `components`
+  section each fail, naming the pointer.
+
+The reference implementation is `inventory.mjs` (B0 evidence §1, walker self-test).
+
 **AC-55 Pathological regex input is bounded.** For each of the 14 contract patterns (§2.10 item 4): (a) a static
 check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the pattern safe; (b) the generated zod
 schema, given adversarial strings (the pattern's near-miss repeated to its `maxLength`, then to 10 times its
@@ -1041,6 +1133,27 @@ A file matching no glob in `ownership.yaml` fails. `ownership.yaml` disagreeing 
 before that PR's implementation commits were merged into it (rule 6a), and each PR lists every removed or weakened
 assertion or says "none" (AC-50).
 
+**AC-64 The lint gate runs first; generation cannot re-trigger or bypass it (§2.3.1).**
+- (1) On the C-1 contract, `contracts:generate` runs `contracts:lint` (Redocly CLI, strict `redocly.yaml`, the ignore
+  file, then the baseline and exception check) and then `openapi-typescript --redocly
+  docs/03-build-pack/contracts/redocly.generate.yaml`. Both exit 0, and the log shows the gate finishing before
+  generation starts.
+- (2) **(neg)** A scratch copy with a second operation that has no `2xx` (the `oauthCallback` operation cloned to
+  `/social/oauth/callback-probe`, same `302` and `400`) fails the gate. `contracts:lint --input <copy>` exits 1 and
+  names `operation-2xx-response` at `#/paths/~1social~1oauth~1callback-probe/get/responses`, while E-1 stays ignored.
+  `contracts:generate --input <copy> --out <tmp>` exits 1 and writes nothing to `<tmp>`. The test also runs
+  `openapi-typescript --redocly redocly.generate.yaml` on the copy directly and records exit 0. That proves the gate,
+  not the generator, is what stops it.
+- (3) **(neg)** With E-1 removed from `.redocly.lint-ignore.yaml` (scratch copy), the gate fails on `oauthCallback`,
+  and `contracts:generate` exits 1 and writes nothing.
+- (4) `redocly.generate.yaml` parses to exactly `{ extends: [minimal] }`. **(mut)** Adding a `rules:` entry, a second
+  `extends` or a `plugins` key makes `contracts:lint` (the `lint-baseline.ts` step) fail, naming the file.
+- (5) `types.gen.ts` produced with `redocly.generate.yaml` is byte-identical to `openapi-typescript`'s output with no
+  configuration on the same contract.
+- (6) Canary: `openapi-typescript --redocly docs/03-build-pack/contracts/redocly.yaml` (the strict configuration) on the
+  C-1 contract still exits 1 on `oauthCallback`. If a later `openapi-typescript` starts reading the ignore file, this
+  case fails, and the sequence is reviewed rather than silently left as it is.
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1091,7 +1204,7 @@ assertion or says "none" (AC-50).
 | AC-29 | R4 | — | AC-61 | R1 | D-11 |
 | AC-30 | R4, R1 | D-3 | AC-62 | `CLAUDE.md` §3 | D-10 |
 | AC-31 | R4 | — | AC-63 | D-019 | — |
-| AC-32 | R5 | D-5 | | | |
+| AC-32 | R5 | D-5 | AC-64 | R1, R6 | D-11 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1104,6 +1217,15 @@ assertion or says "none" (AC-50).
 unknown-key set. Under the old wording they would have been tested as if they were objects, which they are not. They
 are now tested as wrappers, by the composition-wrapper cases in AC-53 and the mutations in AC-54. Every other
 assertion is kept or strengthened.
+
+**Third review (2026-12-14).**
+- **AC-54:** now states its coverage (every OpenAPI 3.1 Schema Object location, every 2020-12 subschema keyword). It
+  enforces that coverage by failing on any unknown field, with new mutation cases for callbacks, `pathItems`, encoding
+  headers and misspelt or unknown fields.
+- **AC-64** (new) tests the lint-gate-then-generate sequence. Its negative cases are a second 2xx-less operation and a
+  removed exception. It also pins the generation configuration and adds a canary for the strict configuration.
+
+Removed or weakened: none.
 
 ---
 
@@ -1133,10 +1255,10 @@ Ordered steps. At most three implementers run at once (`CLAUDE.md` §4.6b), each
 |---|---|---|---|---|---|
 | A | ARC-001 phase A (PR #6): spec, ADR-0017 amendment, ADR-0019, P-011 | `bp-architect` | `docs/03-build-pack/`, `docs/DECISIONS.md` | — | C0 |
 | C0 | OAuth callback success response (PR #7; owner instruction) | `bp-architect` | `docs/03-build-pack/contracts/` | — | A |
-| B0 | Generator trial (§2.11). Round 1 done in this PR at the owner's request (evidence `evidence/arc-001-b0/`, submitted for review); round 2 (T5 full corpus, T6 formats and patterns, T7, T10, T12) on the C-1 contract. **Owner gate: B1 starts only after the owner reviews it (D-3).** | `bp-architect` | `docs/03-build-pack/evidence/` | Round 1: none (run on `4b6a9a7`; C0's inventory is identical). Round 2: C-1 open | QA-1 |
-| C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 reviewed; D-4 and D-11 conditions met | QA-1 |
+| B0 | Generator trial (§2.11). **Round 1** done in this PR (evidence `evidence/arc-001-b0/`); owner ruled 2026-12-14: orval 8.53.0 preferred, hey-api rejected in its tested configuration, lock not approved. **Round 2 (owner's gates)** on the actual C-1 contract after C1 merges: T5 full Ajv-versus-zod corpus, T6 formats and patterns, T7 type agreement with `openapi-typescript`, T10 full dependency, install-script and licence audit, T12 performance, and cross-platform reproducibility outside macOS. Its own PR. **Owner gate: the owner formally closes D-3 on the round-2 evidence.** | `bp-architect` | `docs/03-build-pack/evidence/` | Round 1: none (done). Round 2: C1 merged | QA-1 |
+| C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 round 1 reviewed (done); D-4 approved for the current contract (done); C-1's own separate review; D-11 conditions met | QA-1 |
 | QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | this plan approved | B0, C1, B1 |
-| B1 | Pipeline: package, scripts (including `lint-baseline.ts`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; generator approved (D-3) | QA-1 |
+| B1 | Pipeline: package, scripts (including `lint-baseline.ts`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; B0 round 2 passed; **D-3 formally closed by the owner (blocked until then)** | QA-1 |
 | B2 | CI jobs `toolchain` (§2.13), `contracts`, path ownership (§2.14); root scripts; exact `.nvmrc` and TypeScript pins; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/`, root configuration, `scripts/`; the three app `package.json` TypeScript pins through stated handoffs | B1 merged | B3, B4 |
 | B3 | API boundary (§2.5): decorator, registry, decoder, interceptor, minimum exception filter, response diagnostic; health bound | `bp-backend` | `apps/api/src/platform/contract/`, `apps/api/src/app.module.ts`, `app.setup.ts`, `health.controller.ts`, `apps/api/package.json` | B1 merged | B2, B4 |
 | B4 | Web client (§2.8) | `bp-frontend-platform` | `apps/web/src/app/api/`, `apps/web/package.json` | B1 merged | B2, B3 |
@@ -1149,9 +1271,9 @@ own stories.
 
 **Ownership** (D-10): the proposed `CLAUDE.md` §3 rows and the enforcement are in §2.14.
 
-**Merge order.** C0 → B0 (owner review; round 1 evidence is in this PR) → C1 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its
+**Merge order.** C0 → C1 (separate review of the C-1 contract changes; B0 round 1 evidence is in this PR and already ruled on) → B0 round 2 on the merged C-1 contract → owner formally closes D-3 → B1 → (B2, B3, B4 in any order; each merges QA-1's tests into its
 branch before human review). At most three implementers run at once (B2, B3, B4), with `bp-qa` alongside. Seven PRs
-after this one.
+after this one. **B1 is blocked** until the round-2 gates pass and D-3 is formally closed.
 
 ---
 
@@ -1189,14 +1311,14 @@ wins). Everything else in BE-001 stays in BE-001.
 The product owner reviewed PR #6 on 2026-12-14 and approved the direction with amendments. The rulings are quoted
 verbatim. **Status values:** "Approved (owner, 2026-12-14)", or "Approved with conditions; conditions pending", which
 stays until the owner has reviewed the evidence named in the last column. No conditional decision is marked approved
-before that.
+before that. D-3 and D-4 carry the status the owner set in the second review (2026-12-14), quoted in their rows.
 
 | ID | Question | Owner's ruling (verbatim) | Status | Condition and evidence |
 |---|---|---|---|---|
 | D-1 | Story ID and scope (ARC-001; C-03's generation and drift check; BE-001's minimum envelope). | "Approve ARC-001." | **Approved (owner, 2026-12-14)** | — |
 | D-2 | ADR-0017 said "OpenAPI is generated from code". | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | **Approved (owner, 2026-12-14)** | Amendment made in this PR (ADR-0017, "API contract"). |
-| D-3 | zod generator. | "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." | **Approved with conditions; conditions pending** | B0 trial evidence (§2.11), reviewed by the owner before B1. **Round 1 evidence submitted for review, 2026-12-14** (`evidence/arc-001-b0/README.md`); not approved. Round 2 (T5 full corpus, T6 formats and patterns, T7, T10, T12) still to run. |
-| D-4 | `additionalProperties` on object schemas. | "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." | **Approved with conditions; conditions pending** | The owner reviews the machine inventory and the appendices generated from it: Appendix A (103 object nodes: 102 retained, 1 folded), B (28, 4 flagged), D (2 composition nodes), E (45 already `false`), and the classification rule (§2.3.2); applied in C-1. **Evidence submitted for review, 2026-12-14** (`evidence/arc-001-b0/`); not approved. |
+| D-3 | zod generator. | First review: "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract." (its clause on a second generator is withdrawn by the second review). **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed." | **orval 8.53.0 selected as preferred (owner, 2026-12-14); hey-api rejected in its tested configuration; final lock not approved; D-3 open** | B0 round 1 reviewed (`evidence/arc-001-b0/README.md`). Round 2 gates (T5, T6, T7, T10, T12, cross-platform reproducibility) on the actual C-1 contract after C1 merges (§2.11, §5). B1 blocked until they pass and the owner formally closes D-3. |
+| D-4 | `additionalProperties` on object schemas. | First review: "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." **Second review (2026-12-14), verbatim:** "D-4 is approved for the current contract. The C-1 OpenAPI changes still require a separate review." Approved: the 102 retained Appendix A objects as closed; the AuditEventDetail flattening; the 28 Appendix B open-valued objects, including the 4 corrected shapes; the 2 composition wrappers treated separately; the 45 already-false objects staying closed. | **Approved for the current contract (2026-12-14); C-1 contract implementation subject to separate review.** | Inventory and appendices (A 103: 102 retained, 1 folded; B 28, 4 corrected shapes; D 2 composition nodes; E 45) reviewed. The C-1 PR that applies them is reviewed separately. |
 | D-5 | Commit generated files or build them. | "Approve committed generated files, protected by deterministic regeneration and drift verification." | **Approved (owner, 2026-12-14)** | Protection is AC-7, AC-8, AC-33 to AC-43, AC-51. |
 | D-6 | Response that fails its schema. | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | **Approved with conditions; conditions pending** | The diagnostic is specified in §2.5.3; condition met when AC-26, AC-56 and AC-57 pass and the owner reviews them in B3. |
 | D-7 | Web client validation of success responses. | "Approve error validation always and success validation in development and tests, with production shadow validation considered separately." | **Approved (owner, 2026-12-14)** | Production shadow validation is follow-up **ARC-003** (§2.8). |
@@ -1222,7 +1344,7 @@ implementation, and must disclose every removed or weakened assertion (D-019; `C
 | CP-R1 | Two generators read the contract differently (types say one thing, zod another). | Medium / High | Type conformance (§2.7.1) at compile time and the Ajv differential test (§2.7.2) at runtime; reviewed exceptions file. |
 | CP-R2 | Unsafe parameter coercion (§1.4): `?active=false` read as `true`, `confirm=true` always rejected. | High if generator coercion is used / High (wrong filter results; a broken delete confirmation) | Our own decoder (§2.5.2), generator coercion off, AC-22 and AC-23. |
 | CP-R3 | Closed objects (D-4) make additive server changes break strict clients. | Low / Medium | Web does not strictly validate success responses in production (D-7); additive changes go contract-first (§2.9). |
-| CP-R4 | Generator churn: orval releases often; hey-api is pre-1.0; `openapi-typescript` peers TypeScript 5. | Medium / Medium | Exact pins, upgrades as their own PR with regeneration diff, trial-validated fallback; D-12. |
+| CP-R4 | Generator churn: orval releases often; `openapi-typescript` peers TypeScript 5. | Medium / Medium | Exact pins, upgrades as their own PR with regeneration diff; D-12. No second generator is approved (D-3): if orval becomes unusable, any alternative needs its own compatibility trial and a new ruling. |
 | CP-R5 | Supply chain: orval brings a large dev-only dependency tree. | Medium / Medium | Dev-only (AC-49); lockfile; pnpm 11 blocks install scripts unless allowed; `bp-security` reviews B1's dependency list. |
 | CP-R6 | ReDoS: the contract's 14 `pattern`s become server-side regexes run on attacker input. | Low / High | `bp-security` reviews each pattern in B3; length limits apply before patterns where the contract has `maxLength`; follow-up lint for unsafe regexes if any pattern is flagged. |
 | CP-R7 | Response validation fail-closed (D-6) turns a harmless server bug into a 500. | Medium / Medium | Caught first in tests and staging; logs name the operation and path; owner can revisit D-6. |
@@ -1230,7 +1352,7 @@ implementation, and must disclose every removed or weakened assertion (D-019; `C
 | CP-R9 | Format semantics differ between zod and JSON Schema (email, date-time). | High / Low | Differential test finds them; each becomes a config change or a listed exception. |
 | CP-R10 | Webhooks: automatic body parsing would break signature verification. | Medium / High | Webhook routes excluded from automatic body validation until the webhook story, recorded in the registry (§2.5.2). |
 | CP-R11 | The boundary layer grows into an application framework and pulls business logic in. | Low / Medium | AC-48; this story adds no module; reviewer checks scope. |
-| CP-R12 | The B0 trial finds both generators unfit (for example, neither handles flattened or composed audit schemas). | Low / High | The trial stops and returns to the owner (§2.11); the contract can be simplified (flattening) before any code exists. Round 1: orval strict matches the D-4-revised contract on every unknown-field case; hey-api does not reject unknown keys. |
+| CP-R12 | orval fails a round-2 gate on the C-1 contract (for example, formats, patterns or type agreement). | Low / High | The trial stops and returns to the owner (§2.11); no other generator is substituted (an alternative needs its own trial); B1 stays blocked. Round 1: orval strict matches the D-4-revised contract on every unknown-field case; hey-api was rejected (strips provider fields, accepts unknown fields on closed objects). |
 | CP-R17 | orval strict is used against a contract that still has objects with no `additionalProperties` value, so valid payloads are rejected (round 1: 102 nodes on the committed contract). | Medium / High | C-1 (D-4) merges before B1; AC-54 makes a missing value a lint error, so the condition cannot return. |
 | CP-R13 | Classification mistakes in the D-4 review: an object marked `closed` that clients extend, `extensible` that should be closed, or a node missed (the first draft missed `Job.progress` and miscounted wrappers). | Medium / Medium | Machine inventory with a reviewed-data table and refusal rules (§2.3.2); `verify-appendices.mjs` ties the appendices to it; row-by-row owner review (D-4); AC-53 tests every retained object against an independent QA walker; a reclassification is an ordinary contract PR. |
 | CP-R14 | The lint baseline (134) normalises debt that is never paid. | Medium / Low | Shrink-only check (AC-60); new operations must declare a 4xx; tag descriptions are a cheap first shrink. |
@@ -1484,7 +1606,7 @@ in the baseline (§2.3.3) or the exception register (§2.3.4).
 | `spec-strict-refs` | off | **off** | Off in `recommended`; `$ref` siblings are covered by `spec-ref-siblings`. |
 | `tag-description` | warn | **error** | Baseline holds the 24 current tags; a new tag needs a description. |
 | `tags-alphabetical` | off | **off** | Tags follow product order. |
-| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every object node (`type: object`, a type array containing `object`, or `properties`) anywhere in the document declares `additionalProperties`. A composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must **not** declare it; its branches are checked as nodes of their own. An `allOf` that combines a closed object branch (direct or through `$ref`) with another branch that adds properties fails (D-4, §2.3.2, Appendix D). |
+| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every object node (`type: object`, a type array containing `object`, or `properties`) anywhere in the document (every OAS 3.1 Schema Object location, AC-54 coverage; an unknown field anywhere is itself an error) declares `additionalProperties`. A composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must **not** declare it; its branches are checked as nodes of their own. An `allOf` that combines a closed object branch (direct or through `$ref`) with another branch that adds properties fails (D-4, §2.3.2, Appendix D). |
 | `rule/object-class-declared` (ours) | — | **error** | Every object node declares `x-bp-object-class` from §2.3.2, consistent with its `additionalProperties`; a composition wrapper must not declare it (D-4). |
 | `rule/pattern-has-max-length` (ours) | — | **error** | Every string schema with a `pattern` also has a `maxLength`, which bounds regex input (AC-55). Current patterns without one get a `maxLength` in C-1. |
 

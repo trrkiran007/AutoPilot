@@ -65,6 +65,8 @@ moving to 7 now would break `pnpm lint`.
   version across the monorepo (owner condition, D-13).
 - **CI verifies all pins** (owner condition, D-13): a `toolchain` job fails on any difference between the pinned and
   the running Node, pnpm and TypeScript versions, or the pinned and installed contract generators.
+  The contract generators are `openapi-typescript@7.13.0` and `orval@8.53.0` (preferred, ARC-001 D-3; final lock not
+  yet approved).
 - **TypeScript upgrade policy:** move to 7 (or to 6.1+) only when the installed typescript-eslint declares support
   for it, in one PR that upgrades both, runs lint, typecheck, test and build, and regenerates the contract outputs
   (ARC-001) to show they still typecheck. A tool that peers an older TypeScript (for example `openapi-typescript`,

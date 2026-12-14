@@ -1,6 +1,6 @@
 {
   "input_sha256": "f889560256f3b84d8490984d8572b88017896fb485176ada92f52122650b63f0",
-  "scope": "every schema node in the document: components (schemas, parameters, requestBodies, responses, headers) and inline schemas under paths and webhooks, recursively through properties, items, additionalProperties, composition branches and the other subschema keywords; $ref nodes are not nodes",
+  "scope": "every Schema Object location of OpenAPI 3.1: components (schemas, parameters, requestBodies, responses, headers, callbacks, pathItems), paths and webhooks (path-item and operation parameters, request bodies, responses, response headers, callbacks recursively), media-type schemas and encoding headers, parameter and header content; recursively through every JSON Schema 2020-12 subschema keyword; $ref nodes are not nodes; unknown fields anywhere fail the run",
   "totals": {
     "all_nodes": 178,
     "object_nodes": 176,

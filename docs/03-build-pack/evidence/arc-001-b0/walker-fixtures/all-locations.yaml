@@ -1,0 +1,74 @@
+# Walker self-test (SYNTHETIC). One object schema named o_<n> in every OpenAPI 3.1 schema location the
+# current contract does not use, plus the ones it does. `inventory.mjs --walk-only 1` must list all 22 and exit 0.
+openapi: 3.1.0
+info: { title: walker fixture, version: "0" }
+paths:
+  /p/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: object, title: o_01 } }
+    post:
+      parameters:
+        - name: q
+          in: query
+          content: { application/json: { schema: { type: object, title: o_02 } } }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: { type: object, title: o_03, properties: { f: { type: string } } }
+            encoding:
+              f:
+                headers:
+                  X-Part: { schema: { type: object, title: o_04 } }
+                  X-Part-Content: { content: { application/json: { schema: { type: object, title: o_05 } } } }
+      responses:
+        "200":
+          description: ok
+          headers:
+            X-H: { schema: { type: object, title: o_06 } }
+          content: { application/json: { schema: { type: object, title: o_07 } } }
+      callbacks:
+        onEvent:
+          "{$request.body#/url}":
+            parameters:
+              - { name: c, in: query, schema: { type: object, title: o_08 } }
+            post:
+              requestBody: { content: { application/json: { schema: { type: object, title: o_09 } } } }
+              responses:
+                "200": { description: ok, content: { application/json: { schema: { type: object, title: o_10 } } } }
+webhooks:
+  hook:
+    parameters:
+      - { name: w, in: header, schema: { type: object, title: o_11 } }
+    post:
+      requestBody: { content: { application/json: { schema: { type: object, title: o_12 } } } }
+      responses: { "200": { description: ok } }
+components:
+  schemas:
+    S:
+      type: string
+      contentMediaType: application/json
+      contentSchema: { type: object, title: o_13 }
+    D:
+      $defs: { inner: { type: object, title: o_14 } }
+      dependentSchemas: { k: { type: object, title: o_15 } }
+      if: { type: object, title: o_16 }
+      then: { type: object, title: o_17 }
+      else: { type: object, title: o_18 }
+  callbacks:
+    CB:
+      "{$url}":
+        post:
+          requestBody: { content: { application/json: { schema: { type: object, title: o_19 } } } }
+          responses: { "200": { description: ok } }
+  pathItems:
+    PI:
+      get:
+        responses:
+          "200":
+            description: ok
+            headers:
+              X-PI: { content: { text/plain: { schema: { type: object, title: o_20 } } } }
+  headers:
+    H: { schema: { type: object, title: o_21 } }
+  requestBodies:
+    RB: { content: { application/json: { schema: { type: object, title: o_22 } } } }
