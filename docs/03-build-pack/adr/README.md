@@ -30,6 +30,7 @@ documents. Where a seat document disagrees, the ADR says so.
 | [0016](0016-meta-permission-scope.md) | Meta app scope and permission requests | Proposed | Integrations lead | Feeds 0005; gates B5 | G-A9 (week 2), G-R3 |
 | [0017](0017-modular-monolith-and-api-contract.md) | Deployment shape, module boundaries and API contract | **Accepted** (shape); tooling Proposed | Architect | Blocks 0001 tooling and 0011 client | G-FE-01 |
 | [0018](0018-identity-and-authentication.md) | Identity, authentication and no-account approval link | Proposed | Architect | Depends on 0008 (vendor residency) | SEC-11 (build vs buy) |
+| [0019](0019-toolchain-node-pnpm-typescript.md) | Toolchain: Node 24 LTS, pnpm 11, TypeScript 6.0 | Proposed | Product owner (PR #5 finding F1) | Depends on 0001; affects 0017 tooling | TypeScript 7 move waits for typescript-eslint |
 
 Note: 0017 is the only ADR marked Accepted. Its shape was already Decided in the blueprint and the report (§5, §8).
 

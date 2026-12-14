@@ -233,6 +233,21 @@ suggests it as a way round. Running it on production still needs `bp-security` s
 | B15-F8 | Which `jobs.kind` may record a late `Published` for a job with no live lease (spec §2.12.5), and through which binding. | `bp-integrations` | Open (worker story) |
 | B15-F4L | App and worker can take `ACCESS EXCLUSIVE` on `jobs`, `tenants`, `pauses` and `connected_accounts` (round 2, R2-4, baseline). `LOCK TABLE` needs table-level `UPDATE`, `DELETE` or `TRUNCATE`: they hold `UPDATE` and `DELETE` on the last three, which the app needs (settings, pauses, accounts), and only `DELETE` on `jobs`, which is unguarded by the B15 trigger. Not revoked in this story, because no worker or API design yet says whether `jobs` rows are deleted. Mitigation: the app, worker and sweep connections set `lock_timeout` (proposed 5 s), so a held lock fails callers fast instead of queueing every tenant. Decide whether to revoke `DELETE ON jobs` from app and worker before the worker story. | `bp-devops` (`lock_timeout`) + `bp-architect` (`jobs` DELETE) | Open |
 
+## Contract pipeline (ARC-001), proposed 2026-12-14
+
+**P-011 (Proposed, 2026-12-14, architect, ARC-001 phase A): contract-first code generation.** Waiting for the product
+owner. Full plan, acceptance criteria and decisions D-1 to D-13 in `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md`.
+1. The authored `contracts/openapi.yaml` is the source of truth; code is generated from it. This amends ADR-0017's
+   "OpenAPI is generated from code", which conflicts with the owner's requirement and with `CLAUDE.md` §2.
+2. Generated types and client: `openapi-typescript@7.13.0` and `openapi-fetch@0.17.0` (as C-03 decided). Generated
+   zod: `orval@8.53.0`, zod output only, strict objects, generator coercion off (parameters are decoded by our own
+   code). Lint: `@redocly/cli@2.91.0`. All pinned exactly.
+3. Generated files are committed under `packages/contracts/src/generated/`, with a banner, a hash manifest
+   (`contracts:check`) and a CI regenerate-and-diff job (`contracts:drift`).
+4. zod and the contract are kept aligned by compile-time type conformance and an Ajv differential test, with a
+   reviewed exceptions file.
+5. Toolchain record for PR #5 finding F1: ADR-0019 (Proposed).
+
 ## Open questions
 
 | ID | Question | Owner | Status |
