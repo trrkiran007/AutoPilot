@@ -43,7 +43,7 @@ The reviewer also confirmed:
 ## Not checked by the reviewer
 
 - The evidence files and regression scripts. The coordinator re-ran the regression independently: 22/22 hold on the C-2 output and 10/22 fail on the C-1 output.
-- Whether the new descriptions match their cited sources. The coordinator found that `schema.sql` has `max_attempts ... DEFAULT 3` but did not find `max_attempts` in `connector-interface.md`.
+- Whether the new descriptions match their cited sources. The coordinator checked both citations for `max_attempts`: `schema.sql` line 926 (`max_attempts integer NOT NULL DEFAULT 3`) and `connector-interface.md` line 249 ("The default cap is 3 (`max_attempts`)"). Both support the description. *Correction:* an earlier version of this note said `connector-interface.md` had no such reference. That was wrong: the coordinator's search output was cut off before line 249.
 - Unknown-field validation of every OpenAPI object type.
 
 **Verdict: approve.**
