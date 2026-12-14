@@ -102,6 +102,15 @@ One writer per area at a time. An agent writes only inside its own areas.
     product, design or legal decision.
 11. **Update the story's state** in your final report: done, blocked (with the question), or needs
     review.
+12. **Interim contract review (owner ruling on PR #8, 2026-12-14).** Until ARC-001 B1's
+    `contracts:lint` enforces spec AC-65, every PR that changes
+    `docs/03-build-pack/contracts/openapi.yaml` must include an independent manual review by someone
+    other than its author, titled "D-4 structural review (interim rule)". It records pass or fail for
+    each of these, and must not rely on `inventory.mjs` for them:
+    - (a) object nodes with `properties` but no `type`
+    - (b) composition wrappers carrying `additionalProperties`
+    - (c) composition wrappers carrying `x-bp-object-class`, and class/value agreement
+    - (d) `allOf` with a closed branch
 
 ## 5. PRs that also need `bp-security` and line-by-line human review
 
