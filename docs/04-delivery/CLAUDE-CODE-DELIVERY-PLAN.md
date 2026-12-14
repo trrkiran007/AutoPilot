@@ -173,8 +173,8 @@ workers.** ADR-0001's *human skills check* no longer applies under option D. The
   - ADR-0002's queue is **BullMQ**, not Celery. Postgres stays the source of truth; only the executor changes.
   - The eval harness is written in TypeScript.
   - The Python `Protocol` in `contracts/connector-interface.md` is removed. The TypeScript interface is normative.
-- **Still blocking sprint 0 scaffolding:** B-01 and B-04 (Governed v1 and option D) and D-01 (human
-  tech lead). `apps/` is not scaffolded until they are recorded as Decided.
+- **Sprint 0 scaffolding gate: closed 2026-12-14.** B-01 (D-018), B-04 (D-019) and D-01 (D-020, the founder
+  at 0.5 FTE) are Decided in `docs/DECISIONS.md`.
 - **B-02 (product name)** blocks the Meta business verification filing, not scaffolding.
 
 ---
@@ -216,8 +216,8 @@ workers.** ADR-0001's *human skills check* no longer applies under option D. The
 
 | # | Decision | Proposal |
 |---|---|---|
-| B-04 | Staffing option: **D (Claude Code)** instead of A, B or C | D |
+| B-04 | Staffing option: **D (Claude Code)** instead of A, B or C | **Decided: D (D-019, 2026-12-14)** |
 | B-12 | Backend language | **Decided: TypeScript / NestJS (D-013, §8)** |
-| D-01 | Who is the human tech lead and merger, and for how much time | You, or a named BlueMount engineer, at ≥ 0.5 FTE |
+| D-01 | Who is the human tech lead and merger, and for how much time | **Decided: the founder, 0.5 FTE / 20 hours a week (D-020, 2026-12-14)** |
 | D-02 | Monthly Claude usage budget | Set at G-CAL from measured cost |
 | D-03 | Git hosting: a private GitHub repo under BlueMount (needed for CI and PRs) | Yes |

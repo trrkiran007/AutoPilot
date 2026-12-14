@@ -24,6 +24,9 @@ Every entry is marked **Decided**, **Proposed** or **Gap**. "Blueprint §n" refe
 | D-015 | 2026-12-13 | **B-14:** "Vitest as the unified test runner across the TypeScript monorepo." Accepts the Vitest item of P-009 and narrows D-013's "Vitest/Jest" to Vitest; Playwright stays for end to end. Recorded in ADR-0001. | Product owner |
 | D-016 | 2026-12-13 | **B-15:** "Background job payloads carry only the job ID. Workers load and atomically claim jobs from PostgreSQL, verify idempotency and tenant ownership, re-check policy/pause/account state before external execution, and reconcile before retrying uncertain publishing operations." Accepts and widens the job-claiming item of P-009: it adds tenant-ownership verification and the account-state re-check. Recorded in ADR-0002 and ADR-0001; the normative publish procedure is `contracts/connector-interface.md` §5. Raises Gaps G-B15-1 to G-B15-3 below. | Product owner |
 | D-017 | 2026-12-13 | **Agent model assignments.** "Opus: bp-architect, bp-security, bp-reviewer. Sonnet: implementation agents, QA, DevOps and UX. Haiku only for explicitly delegated low-risk mechanical tasks." (Quoted verbatim. The architect reads "implementation agents" as bp-backend, bp-ai-engineer, bp-integrations, bp-frontend-content and bp-frontend-platform, and "QA, DevOps and UX" as bp-qa, bp-devops and bp-ux.) Recorded as the `model` field in `.claude/agents/bp-*.md` (authoritative) and in `CLAUDE.md` §2 "Models". | Product owner |
+| D-018 | 2026-12-14 | **B-01: GO on Governed v1** (accepts P-001). Owner's conditions, verbatim: "Instagram and Facebook only. Human approval before publishing. Pause and audit controls. No uncontrolled autonomous publishing or automatic re-send." This matches the PRD: approval is required for every post in v1 (FR-049), Controlled Autopilot is v1.1, and automatic re-send stays off (connector-interface §5.8). Anything outside Governed v1 still needs an owner decision. | Product owner |
+| D-019 | 2026-12-14 | **B-04: GO on delivery option D** (accepts P-008), following `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md`. Owner's conditions, verbatim: "Claude Code orchestrator and specialist agents. Initially 3–4 concurrent implementers. Contract-first development and isolated worktrees. QA independently authors tests. Every removed or weakened test assertion must be disclosed. Independent security review for sensitive functionality. Human approval for merges." Recorded as rules in `CLAUDE.md` §3. | Product owner |
+| D-020 | 2026-12-14 | **D-01: Human tech lead and merger is the founder and product owner, at 0.5 FTE (20 hours a week).** Owner's terms, verbatim: "You retain final technical and merge authority. I provide architecture recommendations, decision analysis and independent PR reviews. Claude Code executes the engineering work." ("You" is the founder; "I" is the owner's AI solution architect and independent reviewer.) Claude Code agents hold no merge or technical authority. **Schedule consequence:** at 0.5 FTE, human review is about 3–5 PRs a day (risky PRs count double) and is the critical path; the plan's week numbers assume about 1 FTE, so they are re-forecast at G-CAL (end of week 2). | Product owner |
 
 ### D-013 stack
 
@@ -44,17 +47,18 @@ everywhere) were **P-009** below; the owner accepted them on 2026-12-13 as D-014
 (BullMQ replaces Celery; the TypeScript connector interface is normative; the OpenTelemetry Node SDK; the typed client
 from `openapi-typescript`) are listed in `docs/03-build-pack/RECONCILIATION-B12.md`.
 
-**Still blocking scaffolding** (D-013 to D-017 do not decide these; the owner stated on 2026-12-13 that B-13, B-14,
-B-15 and the model assignments are **not** approval to begin application scaffolding): B-01 and B-04 (Governed v1 and delivery option D; proposed
-as P-001 and P-008) and D-01 (human tech lead). `apps/` stays unscaffolded until B-01, B-04 and D-01 are recorded as
-Decided. B-02 (product name) is also open, but it blocks the Meta business verification filing, not scaffolding.
+**Scaffolding gate: closed on 2026-12-14** by D-018 (B-01), D-019 (B-04) and D-020 (D-01). Sprint 0 is authorised
+from the merge of the PR that records them; `apps/` may then be scaffolded within Governed v1. (On 2026-12-13 the owner
+had stated that B-13, B-14, B-15 and the model assignments were **not** approval to scaffold; that remains true of
+those decisions.) B-02 (product name) is still open; it blocks the Meta business verification filing, not
+scaffolding.
 
 ## Proposed by discovery (2026-12-13), waiting for business
 
 See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
 `docs/02-report/CROSS-FUNCTIONAL-REVIEW.md` for conflicts X-01 to X-14. Headlines:
 
-- **P-001:** Build Governed v1, not the full blueprint: IG and FB only, approvals, pause and audit,
+- **P-001:** **Decided as D-018 (B-01), 2026-12-14.** Build Governed v1, not the full blueprint: IG and FB only, approvals, pause and audit,
   caps, manual GST invoices. *It is sized at 680 days, about 10.6 FTE over 16 weeks (see review
   X-21).*
 - **P-002:** No Temporal in v1. Use a Postgres state machine plus an outbox and a queue executor. The executor is
@@ -72,7 +76,7 @@ See `docs/02-report/DISCOVERY-REPORT.md` §11 for decisions B-01 to B-12, and
   under one human tech lead and merger, following `docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md`.
   The schedule is a hypothesis until G-CAL in week 2. Under option D, B-12 is proposed as
   TypeScript / NestJS, because review is the limit and you review NestJS daily. ADR-0002's queue
-  becomes BullMQ. **Decided as D-013 (B-12).**
+  becomes BullMQ. **Decided as D-013 (B-12)** for the language, and **as D-019 (B-04), 2026-12-14** for option D.
 - **P-009 (2026-12-13, architect, during the B-12 reconciliation): accepted 2026-12-13 and superseded by D-014 (B-13),
   D-015 (B-14) and D-016 (B-15).** Kept as the record of what was proposed. The owner's wording is broader than this
   proposal in two places: zod covers every boundary, not just model output (D-014), and the claim rule adds tenant
@@ -175,7 +179,7 @@ and implemented in phase B. The spec has the options and reasoning.
     rollback. The record must survive the rollback operation itself and must not be forgeable or deletable by the
     ordinary application role."
     Underlying condition: "The acknowledgement mechanism must require explicit, authorised action and leave an audit record. It must never become an ordinary application-level bypass of database protections."
-- These decisions do not authorise application scaffolding (see "Still blocking scaffolding" above).
+- These decisions do not authorise application scaffolding (see "Scaffolding gate" above; scaffolding was authorised separately by D-018 to D-020).
 
 | ID | Decision | Decision | Status |
 |---|---|---|---|
