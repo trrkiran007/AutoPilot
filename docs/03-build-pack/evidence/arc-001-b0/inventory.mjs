@@ -74,6 +74,16 @@ const SHAPE_FROM = {
 const FLATTEN_TARGET = '#/components/schemas/AuditEventDetail';
 const FLATTEN_FOLDED = '#/components/schemas/AuditEventDetail/allOf/1';
 
+// After C-1 (spec AC-53: "the C-1 PR moves the script's review entries for AuditEventDetail to their flattened
+// pointers"). Once AuditEventDetail is flat, the three Appendix B entries under the folded branch (B25-B27) live
+// at AuditEventDetail/properties/<name>. Each review entry is matched at its approved pointer OR at its flattened
+// pointer, so the same reviewed data classifies both the approved (pre-C-1) contract and the C-1 contract.
+const FLATTEN_PREFIX_BEFORE = `${FLATTEN_FOLDED}/properties/`;
+const FLATTEN_PREFIX_AFTER = `${FLATTEN_TARGET}/properties/`;
+const afterFlatten = (p) => (p.startsWith(FLATTEN_PREFIX_BEFORE) ? FLATTEN_PREFIX_AFTER + p.slice(FLATTEN_PREFIX_BEFORE.length) : p);
+const OPEN_REVIEW_FLAT = Object.fromEntries(Object.entries(OPEN_REVIEW).map(([k, v]) => [afterFlatten(k), v]));
+let FLATTENED = false; // set in main(): true when the input contract already has AuditEventDetail flattened
+
 // Default rules (stated in spec §2.3.2):
 //   object/map with additionalProperties absent  -> closed, false (Appendix A.1: every one reviewed, none open)
 //   object/map with additionalProperties false   -> closed, false (Appendix E: already closed, unchanged)
@@ -363,7 +373,7 @@ function walkDocument(doc, visit) {
 
 function classify(node) {
   const { pointer, kind, current } = node;
-  if (pointer === FLATTEN_TARGET) {
+  if (pointer === FLATTEN_TARGET && !FLATTENED) {
     return { group: 'composition', classification: 'flatten-to-closed', proposed: 'false (after flattening)', review: 'D2', note: 'allOf [AuditEvent, detail] rewritten as one flat closed object.' };
   }
   if (pointer === FLATTEN_FOLDED) {
@@ -376,7 +386,7 @@ function classify(node) {
     return { group: 'other', classification: 'UNREVIEWED', proposed: '?', review: '', note: 'Unexpected node shape.' };
   }
   if (current === 'true' || current === 'schema') {
-    const r = OPEN_REVIEW[pointer];
+    const r = OPEN_REVIEW[pointer] ?? (FLATTENED ? OPEN_REVIEW_FLAT[pointer] : undefined);
     if (!r) return { group: 'B', classification: 'UNREVIEWED', proposed: '?', review: '', note: 'Open value with no review entry.' };
     const [cls, ref, note] = r;
     const proposed = cls === 'closed' ? (SHAPE_FROM[pointer] ? 'false (after taking the twin shape)' : 'false') : current === 'schema' ? 'schema (keep)' : 'true (keep)';
@@ -412,6 +422,7 @@ function main() {
     for (const u of untraversed) console.log(`UNTRAVERSED\t${u}`);
     process.exit(untraversed.length ? 1 : 0);
   }
+  FLATTENED = nodes.some((n) => n.pointer === FLATTEN_TARGET && n.kind === 'object') && !nodes.some((n) => n.pointer === FLATTEN_FOLDED);
   const rows = nodes.map((n) => ({ ...n, ...classify(n) }));
   const errors = [];
   for (const u of untraversed) errors.push(`untraversed location: ${u}`);
@@ -422,7 +433,24 @@ function main() {
     }
   }
   const seen = new Set(rows.map((r) => r.pointer));
-  for (const p of [...Object.keys(OPEN_REVIEW), ...Object.keys(SHAPE_FROM), ...Object.values(SHAPE_FROM), FLATTEN_TARGET, FLATTEN_FOLDED]) if (!seen.has(p)) errors.push(`stale review entry: ${p}`);
+  const reviewPointers = FLATTENED
+    ? [...Object.keys(OPEN_REVIEW).map(afterFlatten), ...Object.keys(SHAPE_FROM), ...Object.values(SHAPE_FROM), FLATTEN_TARGET]
+    : [...Object.keys(OPEN_REVIEW), ...Object.keys(SHAPE_FROM), ...Object.values(SHAPE_FROM), FLATTEN_TARGET, FLATTEN_FOLDED];
+  for (const p of reviewPointers) if (!seen.has(p)) errors.push(`stale review entry: ${p}`);
+  // x-bp-object-class, where the contract declares it (C-1 onwards), must equal the reviewed classification, and a
+  // closed node must declare `false`. Once any node declares it, every object node must, and no wrapper may.
+  const declared = new Map();
+  walkDocument(doc, (s, ptr) => { if (typeof s['x-bp-object-class'] === 'string' || 'x-bp-object-class' in s) declared.set(ptr, s['x-bp-object-class']); });
+  if (declared.size) {
+    for (const r of rows) {
+      const isObjectRow = r.kind === 'object' || r.kind === 'map';
+      if (isObjectRow && r.group !== 'folded') {
+        const want = r.classification === 'flatten-to-closed' ? 'closed' : r.classification;
+        if (declared.get(r.pointer) !== want) errors.push(`x-bp-object-class mismatch: ${r.pointer} declares ${declared.get(r.pointer)}, reviewed ${want}`);
+        if (want === 'closed' && r.current !== 'false') errors.push(`closed but additionalProperties is ${r.current}: ${r.pointer}`);
+      } else if (declared.has(r.pointer)) errors.push(`composition wrapper declares x-bp-object-class: ${r.pointer}`);
+    }
+  }
 
   const count = (f) => rows.filter(f).length;
   const objectKinds = (r) => r.kind === 'object' || r.kind === 'map';
@@ -452,12 +480,14 @@ function main() {
       appendix_E_already_false_objects: count((r) => r.group === 'E'),
     },
     retained_objects_after_d4: {
-      total: count((r) => objectKinds(r) && r.group !== 'folded') + 1, // + the flattened AuditEventDetail
-      closed: count((r) => objectKinds(r) && r.group !== 'folded' && r.classification === 'closed') + 1,
+      total: count((r) => objectKinds(r) && r.group !== 'folded') + (FLATTENED ? 0 : 1), // + the flattened AuditEventDetail, before C-1
+      closed: count((r) => objectKinds(r) && r.group !== 'folded' && r.classification === 'closed') + (FLATTENED ? 0 : 1),
       extensible: count((r) => r.classification === 'extensible'),
       provider: count((r) => r.classification === 'provider'),
       typed_maps: count((r) => r.kind === 'map' && r.group !== 'folded'),
-      note: 'Retained objects = object/map nodes minus the folded AuditEventDetail/allOf/1, plus the flattened AuditEventDetail (which is a composition node today).',
+      note: FLATTENED
+        ? 'Retained objects = object/map nodes (AuditEventDetail is already flattened in this contract).'
+        : 'Retained objects = object/map nodes minus the folded AuditEventDetail/allOf/1, plus the flattened AuditEventDetail (which is a composition node today).',
     },
     errors,
   };
@@ -468,6 +498,10 @@ function main() {
   writeFileSync(join(args.out, 'd4-inventory.csv'), [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n');
   writeFileSync(join(args.out, 'd4-summary.json'), JSON.stringify(summary, null, 2) + '\n');
 
+  if (args.revised && FLATTENED) {
+    console.error('--revised applies D-4 to the approved (pre-C-1) contract; this input is already flattened');
+    process.exit(2);
+  }
   if (args.revised) {
     const rev = YAML.parse(text);
     for (const r of rows) {

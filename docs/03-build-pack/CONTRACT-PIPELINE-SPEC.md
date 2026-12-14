@@ -43,7 +43,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-67 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -239,8 +239,8 @@ The configuration lives with the contract, in `docs/03-build-pack/contracts/` (o
 | File | Purpose |
 |---|---|
 | `redocly.yaml` | The gate's configuration. `extends: [recommended]` for `@redocly/cli@2.91.0`, with **every `warn` promoted to `error`**, the rules listed as off in Appendix C, and three repo rules. Read only by `contracts:lint`; never passed to `openapi-typescript`. |
-| `.redocly.lint-ignore.yaml` | The only file Redocly reads for suppressions. It holds the baseline entries and the approved exceptions, nothing else. Added by C0 (PR #7) with one exception. |
-| `lint-baseline.json` | The frozen warning baseline: one entry per (rule, JSON pointer), as found on `main` when B1 merges. |
+| `.redocly.lint-ignore.yaml` | The only file Redocly reads for suppressions. It holds the baseline entries and the approved exceptions, nothing else. Added by C0 (PR #7) with one exception (E-1); C1 (PR #8) adds the 134 baseline entries and exceptions E-2 and E-3. |
+| `lint-baseline.json` | The frozen warning baseline: one entry per (rule, JSON pointer). The baseline is captured from `main` at the C1 base (after C0, before C1) and becomes the frozen baseline when C1 merges. After that it only shrinks (§2.3.3). |
 | `lint-exceptions.yaml` | The register of approved exceptions (§2.3.4). |
 | `redocly.generate.yaml` | Generation only, never a gate. Its whole content is `extends: [minimal]`: no `rules`, `decorators`, `plugins`, `preprocessors` or other `extends`. Passed to `openapi-typescript` as `--redocly`. It is the same rule set `openapi-typescript@7.13.0` uses when given no configuration (C0 evidence §5), written down so the pin is explicit and checkable. |
 
@@ -369,8 +369,11 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
 
 #### 2.3.3 Warning baseline
 
-- **Frozen at 134 entries** after C0: 110 `operation-4xx-response` and 24 `tag-description`. (Before C0 there were
-  135; the 135th, `operation-2xx-response` on `oauthCallback`, becomes exception E-1 when the owner merges C0.)
+- **134 entries:** 110 `operation-4xx-response` and 24 `tag-description`. The baseline is captured from `main` at the C1 base (after C0, before C1) and becomes the frozen baseline when C1 merges. (Before C0 there were 135; the
+  135th, `operation-2xx-response` on `oauthCallback`, is exception E-1.) After C1 merges the baseline is
+  shrink-only, and a new finding needs its own exception (§2.3.4). Exceptions are never baseline entries: E-1, E-2
+  and E-3 are outside the 134. Owner, 2026-12-14 (PR #8): "Approve." Skipping the 24 optional tag descriptions in
+  C1 is accepted.
 - **CI enforces it.** `contracts:lint` runs Redocly with the ignore file; any new finding fails. Then
   `scripts/lint-baseline.ts` checks that every ignore-file entry is either in `lint-baseline.json` or a live
   exception, and that:
@@ -395,8 +398,27 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
   `review_trigger` (for example "whenever `oauthCallback` changes"). On or after `expires_on`, CI fails until the
   entry is renewed by the owner or the finding is fixed. A `review_trigger` entry fails CI when a PR changes anything
   under its pointer, until the PR re-confirms it.
-- **Register today:** E-1, `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`, reason
-  "success is a 302 redirect", `review_trigger: oauthCallback changes`, approved when the owner merges C0.
+- **Register today** (`lint-exceptions.yaml`):
+  - **E-1:** `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`. Reason: "success is a
+    302 redirect". `review_trigger: oauthCallback changes`. Approved by the owner on PR #7.
+  - **E-2:** `operation-4xx-response` at `#/paths/~1health/get/responses`. Reason: `getHealth` takes no input and
+    no authentication; its only failures are 5xx through `default`. `review_trigger: getHealth changes`. Owner,
+    2026-12-14 (PR #8): "Approve." "Do not add a fictitious 4xx response just to satisfy a generic lint rule."
+  - **E-3:** `no-unused-components` at `#/components/schemas/ValidationFailedDetails`, a documentation component for
+    `validation_failed` details. Owner, 2026-12-14 (PR #8): "Approve." The suppression is limited to that component.
+    "B1's stale-suppression check must also ensure the exception is removed when the component becomes referenced or
+    ceases to produce the lint finding." That is AC-67.
+- **Interim rule until B1 is active** (owner, 2026-12-14, PR #8, verbatim): "Until B1 is active, every intervening
+  OpenAPI contract PR must include an independent manual review of these four conditions. Do not rely on the current
+  inventory script as if it already covers them." The four conditions are the D-4 structural checks of AC-65:
+  - (a) an object node with `properties` but no `type`;
+  - (b) a composition wrapper carrying `additionalProperties`;
+  - (c) a composition wrapper carrying `x-bp-object-class`, and agreement between each object's class and its
+    `additionalProperties`;
+  - (d) an `allOf` with a closed branch.
+
+  "Independent" means by someone other than the PR's author. The review is recorded in the PR body. AC-66 checks
+  that it is there.
 
 ### 2.4 Package layout and outputs
 
@@ -1006,7 +1028,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-64)
+### 3.9 Added after the owner's reviews (AC-51 to AC-67)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1136,8 +1158,8 @@ generates `types.gen.ts` under TypeScript 5.9.3 and 6.0.3 and the outputs are by
 tests for the seven listed operations pass under 6.0.3, each with at least one `@ts-expect-error` negative; (3) the
 runtime client tests for the same operations pass against a mocked `fetch`.
 
-**AC-60 Lint baseline only shrinks.** On `main`, `lint-baseline.json` has 134 entries (110 `operation-4xx-response`,
-24 `tag-description`). **(mut)** Add a new operation with no explicit 4xx: `contracts:lint` fails. **(mut)** Add its
+**AC-60 Lint baseline only shrinks.** On `main` after C1 merges, `lint-baseline.json` has 134 entries (110
+`operation-4xx-response`, 24 `tag-description`). The baseline is captured from `main` at the C1 base (after C0, before C1) and becomes the frozen baseline when C1 merges. E-1 to E-3 are not in it. **(mut)** Add a new operation with no explicit 4xx: `contracts:lint` fails. **(mut)** Add its
 pointer to `.redocly.lint-ignore.yaml` and to `lint-baseline.json`: the baseline check fails (baseline grew).
 **(mut)** Fix one tag description but leave its baseline entry: the check fails (stale entry). Fix it and remove the
 entry: passes, and the baseline is 133.
@@ -1176,6 +1198,46 @@ assertion or says "none" (AC-50).
 - (6) Canary: `openapi-typescript --redocly docs/03-build-pack/contracts/redocly.yaml` (the strict configuration) on the
   C-1 contract still exits 1 on `oauthCallback`. If a later `openapi-typescript` starts reading the ignore file, this
   case fails, and the sequence is reviewed rather than silently left as it is.
+
+**AC-65 The four D-4 structural checks are explicit, mandatory and independently tested (B1).** Owner, 2026-12-14
+(PR #8): deferral to B1 "Approve conditionally". `contracts:lint` includes one explicit validator for each of the
+following conditions. Each validator is a mandatory step whose failure fails `contracts:lint`, not an optional
+diagnostic or report:
+- (a) an object node with `properties` but no `type` must declare `additionalProperties` and `x-bp-object-class`;
+- (b) a composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must not
+  declare `additionalProperties`;
+- (c) a composition wrapper must not declare `x-bp-object-class`, and every object node's `x-bp-object-class` must
+  agree with its `additionalProperties`. `closed` requires `false`; `extensible` and `provider` require `true` or a
+  schema;
+- (d) an `allOf` must not combine a closed object branch, direct or through `$ref`, with another branch.
+
+**(mut)** Each condition has its own negative mutation test. The test is written independently of the validator by
+`bp-qa` (rule 6a). It changes one scratch copy of the C-1 contract so that only that condition is broken, and
+asserts that `contracts:lint` exits 1 naming that condition's validator and pointer:
+- (a) add `ZProbe: { properties: { a: { type: string } } }`;
+- (b) add `additionalProperties: false` to the D1 `oneOf` wrapper;
+- (c1) add `x-bp-object-class: closed` to the D1 wrapper;
+- (c2) set a closed object's value to `true`;
+- (d) add an `allOf` of `$ref: AuditEvent` with a closed object branch.
+
+Each mutation alone must fail. The unmodified C-1 contract passes. Redocly configurable rules in `redocly.yaml` do
+not satisfy this AC. C1 evidence §5 shows they miss all four conditions.
+
+**AC-66 Interim manual review (until B1 is active).** Every OpenAPI contract PR that merges after C1 and before
+B1's `contracts:lint` enforces AC-65 has a section in its body titled "D-4 structural review (interim rule)". It
+records a reviewer other than the PR's author and a pass or fail for each of conditions (a) to (d). It does not
+cite `inventory.mjs` as covering them. `bp-reviewer` checks this on each such PR. The rule lapses when AC-65 passes
+on `main`.
+
+**AC-67 Stale suppressions are removed (E-3 and every exception).** `lint-baseline.ts` (B1) runs Redocly without
+the ignore file, compares the findings with every entry in `.redocly.lint-ignore.yaml`, and fails on any entry that
+no longer matches a finding.
+- **(mut)** Reference `ValidationFailedDetails` from any schema, for example via a `$ref` in a scratch schema that is
+  itself used. The `no-unused-components` finding disappears and `contracts:lint` fails on the stale E-3 entry until
+  E-3 is removed from both `.redocly.lint-ignore.yaml` and `lint-exceptions.yaml`.
+- **(mut)** Delete `ValidationFailedDetails`: the same failure.
+- **(mut)** Widen E-3 to a second component pointer: fails, because the entry has no exception register row.
+- The same stale check applies to E-1, E-2 and every baseline entry (AC-60).
 
 ### 3.10 Traceability
 
@@ -1228,6 +1290,9 @@ assertion or says "none" (AC-50).
 | AC-30 | R4, R1 | D-3 | AC-62 | `CLAUDE.md` §3 | D-10 |
 | AC-31 | R4 | — | AC-63 | D-019 | — |
 | AC-32 | R5 | D-5 | AC-64 | R1, R6 | D-11 |
+| | | | AC-65 | R1 | D-4, D-11 |
+| | | | AC-66 | R1 | D-4 |
+| | | | AC-67 | R1 | D-11 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1260,6 +1325,14 @@ outside the OpenAPI 3.1 and JSON Schema 2020-12 field lists anywhere in the cont
 checked; it is replaced by an exact list, which is now true. The free-form values the list excludes were never
 checked.
 
+**C-1 review (PR #8, 2026-12-14).**
+- **Added:** AC-65 (the four D-4 structural checks as explicit, mandatory validators in `contracts:lint`, each with
+  an independent negative mutation), AC-66 (the interim manual review until B1), and AC-67 (stale suppressions,
+  E-3 first).
+- **Changed:** AC-60 now says the 134 are captured at the C1 base and frozen when C1 merges.
+
+Removed or weakened: none.
+
 ---
 
 ## 4. Test harness contract
@@ -1289,9 +1362,9 @@ Ordered steps. At most three implementers run at once (`CLAUDE.md` §4.6b), each
 | A | ARC-001 phase A (PR #6): spec, ADR-0017 amendment, ADR-0019, P-011 | `bp-architect` | `docs/03-build-pack/`, `docs/DECISIONS.md` | — | C0 |
 | C0 | OAuth callback success response (PR #7; owner instruction) | `bp-architect` | `docs/03-build-pack/contracts/` | — | A |
 | B0 | Generator trial (§2.11). **Round 1** done in this PR (evidence `evidence/arc-001-b0/`); owner ruled 2026-12-14: orval 8.53.0 preferred, hey-api rejected in its tested configuration, lock not approved. **Round 2 (owner's gates)** on the actual C-1 contract after C1 merges: T5 full Ajv-versus-zod corpus, T6 formats and patterns, T7 type agreement with `openapi-typescript`, T10 full dependency, install-script and licence audit, T12 performance, and cross-platform reproducibility outside macOS. Its own PR. **Owner gate: the owner formally closes D-3 on the round-2 evidence.** | `bp-architect` | `docs/03-build-pack/evidence/` | Round 1: none (done). Round 2: C1 merged | QA-1 |
-| C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 round 1 reviewed (done); D-4 approved for the current contract (done); C-1's own separate review; D-11 conditions met | QA-1 |
+| C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 round 1 reviewed (done); D-4 approved for the current contract (done); C-1's own separate review; D-11 conditions met. The baseline is captured from `main` at the C1 base (after C0, before C1) and becomes the frozen baseline when C1 merges. | QA-1 |
 | QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | this plan approved | B0, C1, B1 |
-| B1 | Pipeline: package, scripts (including `lint-baseline.ts`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; B0 round 2 passed; **D-3 formally closed by the owner (blocked until then)** | QA-1 |
+| B1 | Pipeline: package, scripts (including `lint-baseline.ts`, with the four D-4 structural validators of AC-65 and the stale-suppression check of AC-67, both mandatory in `contracts:lint`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; B0 round 2 passed; **D-3 formally closed by the owner (blocked until then)** | QA-1 |
 | B2 | CI jobs `toolchain` (§2.13), `contracts`, path ownership (§2.14); root scripts; exact `.nvmrc` and TypeScript pins; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/`, root configuration, `scripts/`; the three app `package.json` TypeScript pins through stated handoffs | B1 merged | B3, B4 |
 | B3 | API boundary (§2.5): decorator, registry, decoder, interceptor, minimum exception filter, response diagnostic; health bound | `bp-backend` | `apps/api/src/platform/contract/`, `apps/api/src/app.module.ts`, `app.setup.ts`, `health.controller.ts`, `apps/api/package.json` | B1 merged | B2, B4 |
 | B4 | Web client (§2.8) | `bp-frontend-platform` | `apps/web/src/app/api/`, `apps/web/package.json` | B1 merged | B2, B3 |
@@ -1358,7 +1431,7 @@ before that. D-3 and D-4 carry the status the owner set in the second review (20
 | D-8 | Validation error status and details. | "Approve 422 for validation failures. Never echo untrusted input." | **Approved (owner, 2026-12-14)** | Enforced by AC-19, AC-27, AC-56. |
 | D-9 | `events.md` in scope? | "Approve deferral of event contracts to ARC-002." | **Approved (owner, 2026-12-14)** | — |
 | D-10 | Ownership of `apps/api/src/platform/` and root configuration. | "Approve the ownership split, with explicit one-writer enforcement." | **Approved with conditions; conditions pending** | Enforcement mechanism (§2.14) built in B2 and AC-62 passing; the owner adds the `CLAUDE.md` §3 rows (exact text in §2.14). |
-| D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. |
+| D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. **PR #8 (C-1), 2026-12-14:** E-2 "Approve."; E-3 "Approve."; baseline "Approve." (134, captured at the C1 base, frozen when C1 merges); the four non-configurable D-4 checks deferred to B1, "Approve conditionally", with the safeguards of AC-65 and the interim rule of §2.3.4 (AC-66); E-3 stale-suppression check AC-67. Recorded verbatim in `DECISIONS.md`. |
 | D-12 | `openapi-typescript` peers TypeScript 5; repo is on 6.0. | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | **Approved with conditions; conditions pending** | The three proofs of §2.12 (AC-59), recorded in B1; the owner reviews them. Preliminary: TS 5.9.3 and 6.0.3 give byte-identical output (scratch). |
 | D-13 | Toolchain (PR #5 F1, ADR-0019). | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | **Approved with conditions; conditions pending** | CI `toolchain` job (§2.13) passing with its mutation cases (AC-58), built in B2. |
 
