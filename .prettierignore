@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+docs
+db
+review
+.claude
+CLAUDE.md
+README.md

@@ -119,8 +119,23 @@ Any change to:
 
 ## 6. Commands
 
-*To be filled in by `bp-devops` in sprint 0, once the scaffold exists:* install, lint, typecheck,
-unit, integration, contract check, isolation suite, e2e, eval gate.
+Node 24 LTS (`.nvmrc`) and pnpm (pinned by `packageManager`; run `corepack enable`). Run from the repo root.
+
+| Task | Command |
+|---|---|
+| Install (CI uses the frozen lockfile) | `pnpm install --frozen-lockfile` |
+| Lint (ESLint, then Prettier check) | `pnpm lint` |
+| Format | `pnpm format` |
+| Typecheck | `pnpm typecheck` |
+| Unit tests (Vitest, all packages) | `pnpm test` |
+| One package's tests | `pnpm --filter @brandpilot/api test` |
+| Build | `pnpm build` |
+| Dependency audit | `pnpm audit --prod --audit-level high` |
+| Database suite (needs Docker; 119 tests) | `db/tests/run.sh all` (or `pnpm db:test`) |
+| Run the API (after build) | `PORT=3000 pnpm --filter @brandpilot/api start`, then `GET /api/v1/health` |
+
+*Not wired yet:* integration, contract check, isolation suite, e2e and eval gate. Each is added by the story
+that creates what it tests.
 
 ## 7. Stop conditions: tell the human immediately
 

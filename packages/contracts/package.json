@@ -1,0 +1,10 @@
+{
+  "name": "@brandpilot/contracts",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "build": "echo 'contracts: nothing to build yet'",
+    "typecheck": "echo 'contracts: nothing to typecheck yet'",
+    "test": "echo 'contracts: no tests yet'"
+  }
+}

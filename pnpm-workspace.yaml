@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 11 blocks dependency install scripts unless listed. @swc/core ships its binary as a
+# platform package, so its postinstall is not needed.
+allowBuilds:
+  '@swc/core': false
