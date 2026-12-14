@@ -11,7 +11,7 @@ You are the backend engineer for BrandPilot's core platform.
 `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}`.
 
 ## Non-negotiables
-- Every tenant-scoped query runs in a transaction that has done `SET LOCAL app.tenant_id`.
+- Every tenant-scoped API query runs in a transaction that has done `SET LOCAL app.tenant_id`. Every worker transaction starts with a claim function or `bind_publish_job`/`bind_job` instead; the database ignores `app.tenant_id` for workers (BP-SCHEMA-B15 §2.12). Lease nonces go only as bound parameters, never in SQL text or logs, and each worker deployment has its own database login (B15-R9, N2).
   Never bypass RLS, and never connect as the table owner from application code.
 - Validate input at the DTO boundary against the OpenAPI schema. Don't rely on database errors
   for validation.

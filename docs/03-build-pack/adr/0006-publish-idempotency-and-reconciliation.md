@@ -56,7 +56,7 @@ unique constraint on the same key, so the database refuses a second post row.
 | `failed_retryable` | Safe to retry: the platform rejected with a clear transient error and no post exists | `failed-retryable` |
 | `failed_terminal` | Will never succeed as sent. Human task created. | `failed_terminal` |
 | `needs_reconciliation` | Outcome unknown. No retry until reconciled. | `needs-reconciliation`, `unknown` |
-| `needs_human` | Reconciliation found nothing or ambiguous data after the window | `unknown_needs_review` |
+| `needs_human` | Reconciliation found nothing or ambiguous data after the window, or `NotFound` from a search that started at or after `J` (v1) | `unknown_needs_review` |
 | `paused` | Pause flag set; job not dispatched | (ADR-0007) |
 
 Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `failed`, `unknown`.
@@ -83,8 +83,9 @@ Attempt rows use the data-model statuses: `sending`, `accepted`, `published`, `f
   after the attempt's judge time) also goes to `needs_human` (`unknown_needs_review`). A person then resolves it:
   published (with the post reference), not published (which authorises exactly one re-send, through the same pre-call
   checks as a first send), or cancel. See `contracts/connector-interface.md` §5.1–§5.3.
-- **Target (not active in v1):** once G-B15-10 has merged, a confirmed "not found" becomes a **clean reconcile** marker
-  that allows exactly one automatic re-send (`contracts/connector-interface.md` §5.8).
+- **Target (not active in v1):** a confirmed "not found" could become a **clean reconcile** marker that allows exactly
+  one automatic re-send (`contracts/connector-interface.md` §5.8). **v1 has no automatic re-send.** G-B15-10, closed by
+  BP-SCHEMA-B15, is only the precondition; activating the marker is a separate owner decision and contract change.
 - Reconciliation results go to `reconciliation_events` (matched, missing_on_platform, drift, resolved, needs_human).
 
 **Alarms.** Any duplicate (S3 greater than zero) is SEV-1 and pages a human (observability §4, §7).

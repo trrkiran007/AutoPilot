@@ -57,6 +57,7 @@ One writer per area at a time. An agent writes only inside its own areas.
 |---|---|
 | `docs/03-build-pack/adr/`, `docs/03-build-pack/contracts/`, `packages/contracts/` | `bp-architect` |
 | `packages/db/` (migrations) | `bp-architect` writes; `bp-backend` proposes |
+| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Decided 2026-12-14) and `db/tests/` | `bp-architect` writes migrations; `bp-qa` owns `db/tests/` |
 | `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}` | `bp-backend` |
 | `apps/api/src/modules/{gateway,generation,quality}`, `evals/` | `bp-ai-engineer` |
 | `apps/api/src/modules/{connectors,publishing,webhooks,publish-kit}`, `apps/worker/` | `bp-integrations` |
@@ -82,7 +83,7 @@ One writer per area at a time. An agent writes only inside its own areas.
    agreement.
 7. **Tenant safety:**
    - every tenant table has `tenant_id` and forced RLS
-   - every request sets `app.tenant_id` in the transaction
+   - every API request sets `app.tenant_id` in the transaction; worker transactions start with a claim or `bind_*` instead (the database ignores `app.tenant_id` for workers, BP-SCHEMA-B15 §2.12)
    - caches, vector search and object-storage keys are scoped by tenant
 8. **Publishing safety:**
    - every publish carries a job key

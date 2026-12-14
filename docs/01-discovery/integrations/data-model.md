@@ -32,7 +32,7 @@ CREATE POLICY tenant_isolation ON publish_jobs
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 ```
 
-- The API sets `SET LOCAL app.tenant_id` per transaction from the authenticated session. Workers set it from the job payload.
+- The API sets `SET LOCAL app.tenant_id` per transaction from the authenticated session. Workers set it from the job payload. *(Superseded by ADR-0003 rule 4 and BP-SCHEMA-B15 §2.12: workers bind through the claim functions; `app.tenant_id` is ignored for workers.)*
 - Agency-client access (one user, many client workspaces) is modelled as membership rows, not a shared tenant. RLS uses a `tenant_id` of the client workspace owner. **Decision needed:** whether an agency's client is a separate tenant or a workspace within the agency tenant. Blueprint §6 lists `agency_client_relationships` but does not settle it. Recommendation: separate tenant per client organisation, with an agency relationship row granting scoped membership. This keeps client data isolation provable.
 - Cross-tenant tests in CI (blueprint §14): create two tenants, attempt each read and write as the other, expect zero rows or a denial.
 - **Gap:** whether the managed Postgres service in the chosen cloud supports `FORCE ROW LEVEL SECURITY` and connection pooling with `SET LOCAL` (PgBouncer transaction mode). Owner: DevOps seat.
