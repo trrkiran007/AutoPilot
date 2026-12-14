@@ -116,11 +116,12 @@ function kindOf(s) {
     return 'object';
   }
   if ('additionalProperties' in s) return 'other';
-  return null; // not an object or composition node (string, array, $ref, ...)
+  return null; // not an object or composition node (string, array, `$ref` with annotations only, ...)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Walker. Covers every place OpenAPI 3.1 allows a Schema Object, and refuses anything it does not know.
+// Walker. Traverses every place OpenAPI 3.1 allows a Schema Object, and validates the field names of every
+// OpenAPI 3.1 object type, so nothing it does not know can be skipped silently.
 //
 // OAS 3.1 schema locations, all traversed:
 //   components.schemas; Parameter.schema and Parameter.content; Header.schema and Header.content;
@@ -131,26 +132,54 @@ function kindOf(s) {
 // JSON Schema 2020-12 subschema keywords, all traversed: properties, patternProperties, additionalProperties,
 //   unevaluatedProperties, propertyNames, items, prefixItems, contains, unevaluatedItems, allOf, anyOf, oneOf, not,
 //   if, then, else, dependentSchemas, $defs, contentSchema.
-// Safeguard: every OpenAPI object and every schema is checked against the list of fields the specification defines
-// for it (plus `x-` extensions). An unknown field is an error ("untraversed location"), so a structure this walker
-// does not know (a new OAS version, a misspelt keyword, a schema hidden under an unexpected key) fails the run
-// instead of being skipped silently. Example values, enums, defaults and const values are never walked.
+//
+// `$ref` in a schema. JSON Schema 2020-12 (and so OAS 3.1) allows keywords next to `$ref`. The rule here:
+//   - the `$ref` itself is never followed (its target is counted where it is defined);
+//   - the node counts as an object or composition node in its own right only if its OWN keywords make it one
+//     (`type: object` or a type array containing it, `properties`, `additionalProperties`, or oneOf/anyOf/allOf),
+//     exactly as for a node without `$ref` (kindOf ignores `$ref`); `$ref` plus annotations only (description,
+//     title, ...) is not a node;
+//   - every sibling subschema keyword is always traversed, so an inline object under a sibling `properties`,
+//     `allOf`, `items`, ... is found.
+//
+// Field validation (the "untraversed location" safeguard). Every object of these OAS 3.1 types is checked against
+// the fields the specification defines for it (plus `x-` extensions; Reference Objects allow `$ref`, `summary` and
+// `description`): OpenAPI (root), Info, Contact, License, Server, Server Variable, Components, Paths (keys must start
+// with `/`), Path Item, Operation, External Documentation, Parameter, Request Body, Media Type, Encoding, Responses
+// (keys must be `default`, a status code or a range such as `2XX`), Response, Callback, Example, Link, Header, Tag,
+// Reference, Schema (JSON Schema 2020-12 core, applicator, validation, meta-data, format, content and unevaluated
+// vocabularies, plus the OAS fields), Discriminator, XML, Security Scheme, OAuth Flows, OAuth Flow, Security
+// Requirement (value must be an array of strings). An unknown field is an error naming its pointer.
+// Not checked, because the specification leaves them free-form: the VALUES of example, examples (in schemas),
+// default, const and enum; Example.value; Link.parameters and Link.requestBody values; Server Variable enum
+// values; map keys that are names (component names, property names, media types, header names, callback
+// expressions, security scheme names, OAuth scope names).
 // ---------------------------------------------------------------------------------------------------------------
 const untraversed = [];
 const isExt = (k) => k.startsWith('x-');
+const F = (...a) => new Set(a);
 function checkFields(o, allowed, ptr, what) {
   if (!isObj(o)) return;
   for (const k of Object.keys(o)) if (!isExt(k) && !allowed.has(k)) untraversed.push(`${ptr}/${esc(k)} (unknown ${what} field)`);
 }
+function bad(ptr, msg) { untraversed.push(`${ptr} (${msg})`); }
+const REF_FIELDS = F('$ref', 'summary', 'description');
+// For OpenAPI objects that may be a Reference Object: returns true if it was a reference (already checked).
+function isRef(o, ptr) {
+  if (isObj(o) && typeof o.$ref === 'string') { checkFields(o, REF_FIELDS, ptr, 'reference'); return true; }
+  return false;
+}
+const eachMap = (m, ptr, fn) => { if (isObj(m)) for (const k of Object.keys(m)) if (!isExt(k)) fn(m[k], `${ptr}/${esc(k)}`, k); };
+
 // Order matches the first version of this script, so existing rows keep their order.
 const SCHEMA_SUB_ONE = ['items', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'not', 'contains', 'propertyNames', 'if', 'then', 'else', 'contentSchema'];
 const SCHEMA_SUB_MAP = ['properties', 'patternProperties', 'dependentSchemas', '$defs'];
 const SCHEMA_SUB_LIST = ['prefixItems', ...COMPOSITION];
 const SCHEMA_OTHER = new Set([
-  // core and annotations
+  // core and meta-data
   '$schema', '$id', '$ref', '$anchor', '$dynamicRef', '$dynamicAnchor', '$vocabulary', '$comment',
   'title', 'description', 'default', 'deprecated', 'readOnly', 'writeOnly', 'examples',
-  // validation
+  // validation, format, content
   'type', 'enum', 'const', 'multipleOf', 'maximum', 'exclusiveMaximum', 'minimum', 'exclusiveMinimum',
   'maxLength', 'minLength', 'pattern', 'maxItems', 'minItems', 'uniqueItems', 'maxContains', 'minContains',
   'maxProperties', 'minProperties', 'required', 'dependentRequired', 'format', 'contentEncoding', 'contentMediaType',
@@ -158,13 +187,20 @@ const SCHEMA_OTHER = new Set([
   'discriminator', 'xml', 'externalDocs', 'example',
 ]);
 const SCHEMA_FIELDS = new Set([...SCHEMA_SUB_ONE, ...SCHEMA_SUB_MAP, ...SCHEMA_SUB_LIST, ...SCHEMA_OTHER]);
+const DISCRIMINATOR_FIELDS = F('propertyName', 'mapping');
+const XML_FIELDS = F('name', 'namespace', 'prefix', 'attribute', 'wrapped');
+const EXTERNAL_DOCS_FIELDS = F('description', 'url');
 
 // Schema-aware walk: only schema positions.
 function walkSchema(s, ptr, visit) {
   if (typeof s === 'boolean') return; // `true`/`false` schemas are not object nodes
   if (!isObj(s)) return;
   checkFields(s, SCHEMA_FIELDS, ptr, 'schema');
-  if (typeof s.$ref === 'string') return; // a reference is not itself a node; its target is walked where defined
+  checkFields(s.discriminator, DISCRIMINATOR_FIELDS, `${ptr}/discriminator`, 'discriminator');
+  checkFields(s.xml, XML_FIELDS, `${ptr}/xml`, 'xml');
+  checkFields(s.externalDocs, EXTERNAL_DOCS_FIELDS, `${ptr}/externalDocs`, 'external docs');
+  // `$ref` is not followed. The node is visited either way; kindOf() decides from its own keywords whether it is an
+  // object or composition node (`$ref` plus annotations only is not). Siblings are always traversed below.
   visit(s, ptr);
   if (isObj(s.properties)) for (const k of Object.keys(s.properties)) walkSchema(s.properties[k], `${ptr}/properties/${esc(k)}`, visit);
   if (isObj(s.patternProperties)) for (const k of Object.keys(s.patternProperties)) walkSchema(s.patternProperties[k], `${ptr}/patternProperties/${esc(k)}`, visit);
@@ -173,7 +209,6 @@ function walkSchema(s, ptr, visit) {
   for (const k of ['$defs', 'dependentSchemas']) if (isObj(s[k])) for (const n of Object.keys(s[k])) walkSchema(s[k][n], `${ptr}/${k}/${esc(n)}`, visit);
 }
 
-const F = (...a) => new Set(a);
 const MEDIA_FIELDS = F('schema', 'example', 'examples', 'encoding');
 const ENCODING_FIELDS = F('contentType', 'headers', 'style', 'explode', 'allowReserved');
 const PARAM_FIELDS = F('name', 'in', 'description', 'required', 'deprecated', 'allowEmptyValue', 'style', 'explode', 'allowReserved', 'schema', 'example', 'examples', 'content');
@@ -185,64 +220,127 @@ const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'tr
 const PATH_ITEM_FIELDS = F('$ref', 'summary', 'description', 'servers', 'parameters', ...METHODS);
 const COMPONENTS_FIELDS = F('schemas', 'responses', 'parameters', 'examples', 'requestBodies', 'headers', 'securitySchemes', 'links', 'callbacks', 'pathItems');
 const ROOT_FIELDS = F('openapi', 'info', 'jsonSchemaDialect', 'servers', 'paths', 'webhooks', 'components', 'security', 'tags', 'externalDocs');
+const INFO_FIELDS = F('title', 'summary', 'description', 'termsOfService', 'contact', 'license', 'version');
+const CONTACT_FIELDS = F('name', 'url', 'email');
+const LICENSE_FIELDS = F('name', 'identifier', 'url');
+const SERVER_FIELDS = F('url', 'description', 'variables');
+const SERVER_VARIABLE_FIELDS = F('enum', 'default', 'description');
+const TAG_FIELDS = F('name', 'description', 'externalDocs');
+const EXAMPLE_FIELDS = F('summary', 'description', 'value', 'externalValue');
+const LINK_FIELDS = F('operationRef', 'operationId', 'parameters', 'requestBody', 'description', 'server');
+const SECURITY_SCHEME_FIELDS = F('type', 'description', 'name', 'in', 'scheme', 'bearerFormat', 'flows', 'openIdConnectUrl');
+const OAUTH_FLOWS_FIELDS = F('implicit', 'password', 'clientCredentials', 'authorizationCode');
+const OAUTH_FLOW_FIELDS = F('authorizationUrl', 'tokenUrl', 'refreshUrl', 'scopes');
+const RESPONSE_KEY = /^(default|[1-5][0-9][0-9]|[1-5]XX)$/;
 
+function walkServers(list, ptr) {
+  if (!Array.isArray(list)) return;
+  list.forEach((sv, i) => {
+    checkFields(sv, SERVER_FIELDS, `${ptr}/${i}`, 'server');
+    eachMap(sv?.variables, `${ptr}/${i}/variables`, (v, p) => checkFields(v, SERVER_VARIABLE_FIELDS, p, 'server variable'));
+  });
+}
+function walkSecurity(list, ptr) {
+  if (!Array.isArray(list)) return;
+  list.forEach((req, i) => {
+    if (!isObj(req)) return bad(`${ptr}/${i}`, 'security requirement is not an object');
+    for (const k of Object.keys(req)) if (!Array.isArray(req[k]) || req[k].some((x) => typeof x !== 'string')) bad(`${ptr}/${i}/${esc(k)}`, 'security requirement value is not an array of strings');
+  });
+}
+function walkExamples(m, ptr) { eachMap(m, ptr, (e, p) => { if (!isRef(e, p)) checkFields(e, EXAMPLE_FIELDS, p, 'example'); }); }
+function walkLink(l, ptr) {
+  if (isRef(l, ptr)) return;
+  checkFields(l, LINK_FIELDS, ptr, 'link');
+  if (isObj(l?.server)) {
+    checkFields(l.server, SERVER_FIELDS, `${ptr}/server`, 'server');
+    eachMap(l.server.variables, `${ptr}/server/variables`, (v, p) => checkFields(v, SERVER_VARIABLE_FIELDS, p, 'server variable'));
+  }
+}
+function walkSecurityScheme(sc, ptr) {
+  if (isRef(sc, ptr)) return;
+  checkFields(sc, SECURITY_SCHEME_FIELDS, ptr, 'security scheme');
+  if (isObj(sc?.flows)) {
+    checkFields(sc.flows, OAUTH_FLOWS_FIELDS, `${ptr}/flows`, 'OAuth flows');
+    eachMap(sc.flows, `${ptr}/flows`, (f, p) => checkFields(f, OAUTH_FLOW_FIELDS, p, 'OAuth flow'));
+  }
+}
 function walkContent(content, ptr, visit) {
   if (!isObj(content)) return;
   for (const mt of Object.keys(content)) {
     const m = content[mt];
-    checkFields(m, MEDIA_FIELDS, `${ptr}/${esc(mt)}`, 'media type');
-    walkSchema(m?.schema, `${ptr}/${esc(mt)}/schema`, visit);
-    if (isObj(m?.encoding)) {
-      for (const prop of Object.keys(m.encoding)) {
-        const e = m.encoding[prop];
-        checkFields(e, ENCODING_FIELDS, `${ptr}/${esc(mt)}/encoding/${esc(prop)}`, 'encoding');
-        walkHeaders(e?.headers, `${ptr}/${esc(mt)}/encoding/${esc(prop)}/headers`, visit);
-      }
-    }
+    const mp = `${ptr}/${esc(mt)}`;
+    checkFields(m, MEDIA_FIELDS, mp, 'media type');
+    walkSchema(m?.schema, `${mp}/schema`, visit);
+    walkExamples(m?.examples, `${mp}/examples`);
+    eachMap(m?.encoding, `${mp}/encoding`, (e, p) => {
+      checkFields(e, ENCODING_FIELDS, p, 'encoding');
+      walkHeaders(e?.headers, `${p}/headers`, visit);
+    });
   }
 }
 function walkParam(p, ptr, visit, fields = PARAM_FIELDS, what = 'parameter') {
-  if (!isObj(p) || p.$ref) return;
+  if (!isObj(p) || isRef(p, ptr)) return;
   checkFields(p, fields, ptr, what);
   walkSchema(p.schema, `${ptr}/schema`, visit);
   walkContent(p.content, `${ptr}/content`, visit);
+  walkExamples(p.examples, `${ptr}/examples`);
 }
 function walkHeaders(h, ptr, visit) {
-  if (!isObj(h)) return;
-  for (const n of Object.keys(h)) walkParam(h[n], `${ptr}/${esc(n)}`, visit, HEADER_FIELDS, 'header');
+  eachMap(h, ptr, (x, p) => walkParam(x, p, visit, HEADER_FIELDS, 'header'));
 }
 function walkResponse(r, ptr, visit) {
-  if (!isObj(r) || r.$ref) return;
+  if (!isObj(r) || isRef(r, ptr)) return;
   checkFields(r, RESPONSE_FIELDS, ptr, 'response');
   walkContent(r.content, `${ptr}/content`, visit);
   walkHeaders(r.headers, `${ptr}/headers`, visit);
+  eachMap(r.links, `${ptr}/links`, walkLink);
 }
 function walkRequestBody(b, ptr, visit) {
-  if (!isObj(b) || b.$ref) return;
+  if (!isObj(b) || isRef(b, ptr)) return;
   checkFields(b, REQUEST_BODY_FIELDS, ptr, 'request body');
   walkContent(b.content, `${ptr}/content`, visit);
 }
 function walkCallback(cb, ptr, visit) {
-  if (!isObj(cb) || cb.$ref) return;
-  for (const expr of Object.keys(cb)) if (!isExt(expr)) walkPathItem(cb[expr], `${ptr}/${esc(expr)}`, visit);
+  if (!isObj(cb) || isRef(cb, ptr)) return;
+  eachMap(cb, ptr, (item, p) => walkPathItem(item, p, visit));
 }
 function walkPathItem(item, base, visit) {
   if (!isObj(item)) return;
   checkFields(item, PATH_ITEM_FIELDS, base, 'path item');
+  walkServers(item.servers, `${base}/servers`);
   (item.parameters ?? []).forEach((x, i) => walkParam(x, `${base}/parameters/${i}`, visit));
   for (const m of METHODS) {
     const op = item[m];
     if (!isObj(op)) continue;
-    checkFields(op, OPERATION_FIELDS, `${base}/${m}`, 'operation');
-    (op.parameters ?? []).forEach((x, i) => walkParam(x, `${base}/${m}/parameters/${i}`, visit));
-    walkRequestBody(op.requestBody, `${base}/${m}/requestBody`, visit);
-    for (const st of Object.keys(op.responses ?? {})) if (!isExt(st)) walkResponse(op.responses[st], `${base}/${m}/responses/${esc(st)}`, visit);
-    for (const n of Object.keys(op.callbacks ?? {})) walkCallback(op.callbacks[n], `${base}/${m}/callbacks/${esc(n)}`, visit);
+    const op_ = `${base}/${m}`;
+    checkFields(op, OPERATION_FIELDS, op_, 'operation');
+    checkFields(op.externalDocs, EXTERNAL_DOCS_FIELDS, `${op_}/externalDocs`, 'external docs');
+    walkServers(op.servers, `${op_}/servers`);
+    walkSecurity(op.security, `${op_}/security`);
+    (op.parameters ?? []).forEach((x, i) => walkParam(x, `${op_}/parameters/${i}`, visit));
+    walkRequestBody(op.requestBody, `${op_}/requestBody`, visit);
+    eachMap(op.responses, `${op_}/responses`, (r, p, st) => {
+      if (!RESPONSE_KEY.test(st)) bad(p, 'unknown responses key');
+      walkResponse(r, p, visit);
+    });
+    eachMap(op.callbacks, `${op_}/callbacks`, (cb, p) => walkCallback(cb, p, visit));
   }
 }
 
 function walkDocument(doc, visit) {
   checkFields(doc, ROOT_FIELDS, '#', 'document');
+  if (isObj(doc.info)) {
+    checkFields(doc.info, INFO_FIELDS, '#/info', 'info');
+    checkFields(doc.info.contact, CONTACT_FIELDS, '#/info/contact', 'contact');
+    checkFields(doc.info.license, LICENSE_FIELDS, '#/info/license', 'license');
+  }
+  walkServers(doc.servers, '#/servers');
+  walkSecurity(doc.security, '#/security');
+  checkFields(doc.externalDocs, EXTERNAL_DOCS_FIELDS, '#/externalDocs', 'external docs');
+  (doc.tags ?? []).forEach((t, i) => {
+    checkFields(t, TAG_FIELDS, `#/tags/${i}`, 'tag');
+    checkFields(t?.externalDocs, EXTERNAL_DOCS_FIELDS, `#/tags/${i}/externalDocs`, 'external docs');
+  });
   const c = doc.components ?? {};
   checkFields(c, COMPONENTS_FIELDS, '#/components', 'components');
   for (const n of Object.keys(c.schemas ?? {})) walkSchema(c.schemas[n], `#/components/schemas/${esc(n)}`, visit);
@@ -250,9 +348,16 @@ function walkDocument(doc, visit) {
   for (const n of Object.keys(c.requestBodies ?? {})) walkRequestBody(c.requestBodies[n], `#/components/requestBodies/${esc(n)}`, visit);
   for (const n of Object.keys(c.responses ?? {})) walkResponse(c.responses[n], `#/components/responses/${esc(n)}`, visit);
   walkHeaders(c.headers, '#/components/headers', visit);
+  walkExamples(c.examples, '#/components/examples');
+  eachMap(c.links, '#/components/links', walkLink);
+  eachMap(c.securitySchemes, '#/components/securitySchemes', walkSecurityScheme);
   for (const n of Object.keys(c.callbacks ?? {})) walkCallback(c.callbacks[n], `#/components/callbacks/${esc(n)}`, visit);
   for (const n of Object.keys(c.pathItems ?? {})) walkPathItem(c.pathItems[n], `#/components/pathItems/${esc(n)}`, visit);
-  for (const p of Object.keys(doc.paths ?? {})) if (!isExt(p)) walkPathItem(doc.paths[p], `#/paths/${esc(p)}`, visit);
+  for (const p of Object.keys(doc.paths ?? {})) {
+    if (isExt(p)) continue;
+    if (!p.startsWith('/')) bad(`#/paths/${esc(p)}`, 'paths key does not start with /');
+    walkPathItem(doc.paths[p], `#/paths/${esc(p)}`, visit);
+  }
   for (const w of Object.keys(doc.webhooks ?? {})) walkPathItem(doc.webhooks[w], `#/webhooks/${esc(w)}`, visit);
 }
 
@@ -323,7 +428,7 @@ function main() {
   const objectKinds = (r) => r.kind === 'object' || r.kind === 'map';
   const summary = {
     input_sha256: createHash('sha256').update(text).digest('hex'),
-    scope: 'every Schema Object location of OpenAPI 3.1: components (schemas, parameters, requestBodies, responses, headers, callbacks, pathItems), paths and webhooks (path-item and operation parameters, request bodies, responses, response headers, callbacks recursively), media-type schemas and encoding headers, parameter and header content; recursively through every JSON Schema 2020-12 subschema keyword; $ref nodes are not nodes; unknown fields anywhere fail the run',
+    scope: 'every Schema Object location of OpenAPI 3.1: components (schemas, parameters, requestBodies, responses, headers, callbacks, pathItems), paths and webhooks (path-item and operation parameters, request bodies, responses, response headers, callbacks recursively), media-type schemas and encoding headers, parameter and header content; recursively through every JSON Schema 2020-12 subschema keyword, including the siblings of $ref (a $ref is never followed; a node with $ref counts only if its own keywords make it an object or composition node); field names of every OAS 3.1 object type validated (unknown field fails the run); free-form values (examples, defaults, enums, const, link parameters) and name-keyed map keys not validated',
     totals: {
       all_nodes: rows.length,
       object_nodes: count(objectKinds),

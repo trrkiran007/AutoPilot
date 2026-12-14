@@ -1,0 +1,46 @@
+# Walker self-test (SYNTHETIC). `$ref` with sibling keywords (allowed in OAS 3.1 / JSON Schema 2020-12).
+# Rule: the `$ref` is never followed; a node carrying `$ref` counts as an object or composition node only if its own
+# keywords make it one (type object, properties, additionalProperties, oneOf/anyOf/allOf); sibling subschema
+# keywords are always traversed. `inventory.mjs --walk-only 1` must exit 0 and list exactly these 8 nodes:
+#   object  #/components/schemas/Base                              the $ref target, counted where defined
+#   object  #/components/schemas/RefWithProps                      $ref + own properties: a node in its own right
+#   object  #/components/schemas/RefWithProps/properties/extra     inline object under sibling `properties`
+#   allOf   #/components/schemas/RefWithAllOf                      $ref + own allOf: a composition node
+#   object  #/components/schemas/RefWithAllOf/allOf/0              inline object under sibling `allOf`
+#   object  #/components/schemas/RefWithItems/items                inline object under sibling `items`
+#   object  #/paths/~1r/get/responses/200/content/application~1json/schema                     $ref + own properties
+#   object  #/paths/~1r/get/responses/200/content/application~1json/schema/properties/inline   inline, sibling `properties`
+# Not nodes: RefWithItems itself (its own keywords are `$ref` and `items` only) and RefAnnotated (`$ref` plus
+# `description`). The full inventory (no --walk-only) writes the same 8 rows to d4-inventory.csv (7 in group A, the
+# allOf as a composition node); it exits 1 only because the real contract's review entries are stale on this fixture.
+openapi: 3.1.0
+info: { title: walker fixture, version: "0" }
+paths:
+  /r:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Base"
+                properties:
+                  inline: { type: object, properties: { a: { type: string } } }
+components:
+  schemas:
+    Base: { type: object, properties: { id: { type: string } } }
+    RefWithProps:
+      $ref: "#/components/schemas/Base"
+      properties:
+        extra: { type: object, properties: { b: { type: string } } }
+    RefWithAllOf:
+      $ref: "#/components/schemas/Base"
+      allOf:
+        - { type: object, properties: { c: { type: string } } }
+    RefWithItems:
+      $ref: "#/components/schemas/Base"
+      items: { type: object, properties: { d: { type: string } } }
+    RefAnnotated:
+      $ref: "#/components/schemas/Base"
+      description: annotation only, not a node

@@ -12,6 +12,12 @@ the dependency additions (§2.2) when they are built. **Third review (2026-12-14
 contract) and D-4 (approved for the current contract; C-1 subject to separate review). This revision records both
 verbatim (§7). It also corrects what §1.3 says about `openapi-typescript`, defines the lint-gate-then-generate sequence
 (§2.3.1, AC-64), and states AC-54's walker coverage. **B1 remains blocked** until D-3 is formally closed.
+**Fourth review (2026-12-14):**
+- the walker traverses `$ref` siblings, and validates field names of every OAS 3.1 object type; the coverage
+  statements now say exactly what is and is not checked;
+- the counts are unchanged at 176 object and 2 composition nodes;
+- both D-3 rulings are quoted in full, the first marked superseded;
+- D-3 and D-4 are not reopened.
 
 **Story ID.** `BACKLOG.md` has no item for the pipeline itself. The nearest items are **C-03** (typed client,
 `openapi-typescript` and `openapi-fetch`, drift check in CI; Decided) and **BE-001** (service skeleton, error envelope,
@@ -179,9 +185,9 @@ except `--input` and `--out`.
 
 ### 2.2 Generator stack (orval 8.53.0 selected as preferred, final lock not approved; D-3)
 
-The owner's ruling (2026-12-14, after B0 round 1): "select Orval 8.53.0 as the preferred Zod generator. Do not retain
-hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet
-approving the final generator lock." orval is the only zod generator in this design. `@hey-api/openapi-ts` was
+The owner's D-3 rulings. **First review (superseded), verbatim:** "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review. **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed."
+
+In short: orval is the only zod generator in this design. `@hey-api/openapi-ts` was
 **rejected in its tested configuration** (0.99.0, zod plugin): it strips provider fields and accepts unknown fields on
 closed objects (§2.11). Any other generator would need its own compatibility trial before it could be proposed. The
 lock waits for the B0 round-2 gates on the actual C-1 contract (§2.11, §5). B1 stays blocked until those gates pass and
@@ -312,10 +318,25 @@ decisions live in the script as reviewed data, so it fails if an open-valued nod
 matches no node, or if a node proposed `closed` has no properties and no stated shape source. **Coverage:** the walker
 traverses every Schema Object location of OpenAPI 3.1, including callbacks, `components.pathItems` and
 `components.callbacks`, webhook and path-level parameters, and media-type `encoding` headers. It also covers every
-JSON Schema 2020-12 subschema keyword. It fails on any field outside those specifications (other than `x-`
-extensions), naming the pointer, so a schema in an untraversed place cannot be skipped. The current contract uses
-none of the locations added in the third review. The extended walker gives byte-identical csv and json (176 object
-and 2 composition nodes, unchanged); synthetic self-tests cover each location (evidence README §1). Two runs give
+JSON Schema 2020-12 subschema keyword, including the siblings of `$ref`.
+
+**`$ref` rule.** A `$ref` is never followed. A node carrying `$ref` counts as an object or composition node only if
+its own keywords make it one (the same test as for any node). Its sibling subschema keywords are always traversed.
+
+**Field validation.** The walker validates the field names of every OAS 3.1 object type and fails on an unknown field
+(other than `x-` extensions), naming the pointer, so a schema in an untraversed place cannot be skipped. The types
+covered are the root, Info, Contact, License, Server, Server Variable, Components, Paths, Path Item, Operation,
+External Documentation, Parameter, Request Body, Media Type, Encoding, Responses, Response, Callback, Example, Link,
+Header, Tag, Reference, Schema, Discriminator, XML, Security Scheme, OAuth Flows, OAuth Flow and Security Requirement.
+**Not validated** (free-form by specification):
+- the values of `example`, `examples`, `default`, `const` and `enum`, and `Example.value`;
+- the values of `Link.parameters` and `Link.requestBody`;
+- name-keyed map keys.
+
+**Effect on the counts.** The current contract has none of the locations added in the third review, and none of its
+615 `$ref`s has a sibling. The walker therefore gives byte-identical csv and json, and **the counts are unchanged at
+176 object and 2 composition nodes, as approved under D-4**. Synthetic self-tests cover each location, `$ref`
+siblings and every object type (evidence README §1). Two runs give
 byte-identical output (evidence README). `verify-appendices.mjs` checks that Appendices A, B, D and E list exactly the
 inventory's nodes, each once, and that the totals below match `d4-summary.json`. **Every count of D-4 objects in this
 spec, the ACs, the PR description and `DECISIONS.md` is one of these numbers.**
@@ -589,17 +610,7 @@ C0 (the OAuth callback, PR #7) merges before C-1. C-1 is independent of P-010 (t
 
 ### 2.11 B0 generator trial (D-3)
 
-Owner ruling D-3, first review (superseded): "Keep orval as the preferred Zod generator, conditional on documented
-compatibility testing against the actual OpenAPI contract." That ruling also named a second generator; the second
-review withdrew that.
-
-**Owner ruling D-3, second review (2026-12-14, after round 1), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative
-generator would need its own compatibility trial." "I am not yet approving the final generator lock." Round-2 gates
-named by the owner: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type
-agreement with `openapi-typescript`), T10 (full dependency, install-script and licence audit), T12 (generation and
-parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1
-contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision
-is formally closed."
+Owner rulings on D-3. **First review (superseded), verbatim:** "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review. **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed."
 
 **Who and when.** `bp-architect`. Round 1 ran on 2026-12-14 at the owner's request, as B0 evidence, before C0 merges
 and before any B1 work. It used the contract as committed at `4b6a9a7`; C0 (PR #7) changes only a description, and
@@ -1065,15 +1076,27 @@ Schema Object:
 - media-type `schema` and `encoding.*.headers`, and parameter and header `content`;
 - every JSON Schema 2020-12 subschema keyword (`properties`, `patternProperties`, `additionalProperties`,
   `unevaluatedProperties`, `propertyNames`, `items`, `prefixItems`, `contains`, `unevaluatedItems`, `allOf`, `anyOf`,
-  `oneOf`, `not`, `if`, `then`, `else`, `dependentSchemas`, `$defs`, `contentSchema`).
+  `oneOf`, `not`, `if`, `then`, `else`, `dependentSchemas`, `$defs`, `contentSchema`), **including those next to a
+  `$ref`**.
 
-**Enforcement of that coverage:** any field outside the OpenAPI 3.1 and JSON Schema 2020-12 field lists (other than
-`x-` extensions) anywhere in the contract fails, named as an untraversed location, so a schema can never sit
-somewhere the check does not look. **(mut)** In scratch copies:
-- an object schema under an operation callback, under `components.pathItems`, and under a multipart `encoding` header
-  are each found and fail lint without the two keywords;
+A `$ref` is never followed. A node carrying `$ref` is an object or composition node only if its own keywords make it
+one (`type: object` or a type array containing it, `properties`, `additionalProperties`, `oneOf`/`anyOf`/`allOf`).
+
+**Enforcement of that coverage.** The field names of every OAS 3.1 object type (the list in §2.3.2) are validated.
+An unknown field (other than `x-` extensions), a `paths` key without a leading `/`, a `responses` key that is not
+`default`, a status code or a range, or a Reference object carrying anything but `$ref`, `summary` and `description`
+fails, named as an untraversed location. **Not validated:** the free-form values listed in §2.3.2 (example, default,
+const and enum values, link parameter values) and name-keyed map keys.
+
+**(mut)** In scratch copies:
+- object schemas are placed under an operation callback, under `components.pathItems`, under a multipart `encoding`
+  header, and under a sibling `properties`, `allOf` and `items` of a `$ref`. Each is found and fails lint without the
+  two keywords;
 - a misspelt schema keyword (`propertis`), an unknown operation field (`requestBodys`) and an unknown `components`
-  section each fail, naming the pointer.
+  section each fail, naming the pointer;
+- one unknown field each in Info, Contact, License, Server, Server Variable, Tag, External Documentation, Example,
+  Link, Security Scheme, OAuth Flows, OAuth Flow, Discriminator, XML and a Reference object fails, naming the
+  pointer.
 
 The reference implementation is `inventory.mjs` (B0 evidence §1, walker self-test).
 
@@ -1227,6 +1250,16 @@ assertion is kept or strengthened.
 
 Removed or weakened: none.
 
+**Fourth review (2026-12-14).** AC-54's coverage is extended in three ways:
+- the siblings of `$ref` are traversed;
+- the `$ref` node rule is stated;
+- field validation covers every OAS 3.1 object type, with the free-form exclusions listed.
+
+AC-54 gained the matching mutation cases. Removed or weakened: none. The third revision's sentence "any field
+outside the OpenAPI 3.1 and JSON Schema 2020-12 field lists anywhere in the contract fails" overstated what was
+checked; it is replaced by an exact list, which is now true. The free-form values the list excludes were never
+checked.
+
 ---
 
 ## 4. Test harness contract
@@ -1317,7 +1350,7 @@ before that. D-3 and D-4 carry the status the owner set in the second review (20
 |---|---|---|---|---|
 | D-1 | Story ID and scope (ARC-001; C-03's generation and drift check; BE-001's minimum envelope). | "Approve ARC-001." | **Approved (owner, 2026-12-14)** | — |
 | D-2 | ADR-0017 said "OpenAPI is generated from code". | "Approve. Amend ADR-0017 so the authored OpenAPI contract is the authoritative API source." | **Approved (owner, 2026-12-14)** | Amendment made in this PR (ADR-0017, "API contract"). |
-| D-3 | zod generator. | First review: "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract." (its clause on a second generator is withdrawn by the second review). **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed." | **orval 8.53.0 selected as preferred (owner, 2026-12-14); hey-api rejected in its tested configuration; final lock not approved; D-3 open** | B0 round 1 reviewed (`evidence/arc-001-b0/README.md`). Round 2 gates (T5, T6, T7, T10, T12, cross-platform reproducibility) on the actual C-1 contract after C1 merges (§2.11, §5). B1 blocked until they pass and the owner formally closes D-3. |
+| D-3 | zod generator. | **First review (superseded), verbatim:** "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review. **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed." | **orval 8.53.0 selected as preferred (owner, 2026-12-14); hey-api rejected in its tested configuration; final lock not approved; D-3 open** | B0 round 1 reviewed (`evidence/arc-001-b0/README.md`). Round 2 gates (T5, T6, T7, T10, T12, cross-platform reproducibility) on the actual C-1 contract after C1 merges (§2.11, §5). B1 blocked until they pass and the owner formally closes D-3. |
 | D-4 | `additionalProperties` on object schemas. | First review: "Revise. Apply `additionalProperties: false` to explicitly closed application-owned schemas. Do not apply it indiscriminately to extensible objects or provider payloads. Review all 104 schemas individually." **Second review (2026-12-14), verbatim:** "D-4 is approved for the current contract. The C-1 OpenAPI changes still require a separate review." Approved: the 102 retained Appendix A objects as closed; the AuditEventDetail flattening; the 28 Appendix B open-valued objects, including the 4 corrected shapes; the 2 composition wrappers treated separately; the 45 already-false objects staying closed. | **Approved for the current contract (2026-12-14); C-1 contract implementation subject to separate review.** | Inventory and appendices (A 103: 102 retained, 1 folded; B 28, 4 corrected shapes; D 2 composition nodes; E 45) reviewed. The C-1 PR that applies them is reviewed separately. |
 | D-5 | Commit generated files or build them. | "Approve committed generated files, protected by deterministic regeneration and drift verification." | **Approved (owner, 2026-12-14)** | Protection is AC-7, AC-8, AC-33 to AC-43, AC-51. |
 | D-6 | Response that fails its schema. | "Revise. Server-side response contract violations must fail closed, return a generic 500 response and produce a structured, redacted internal diagnostic." | **Approved with conditions; conditions pending** | The diagnostic is specified in §2.5.3; condition met when AC-26, AC-56 and AC-57 pass and the owner reviews them in B3. |
@@ -1606,7 +1639,7 @@ in the baseline (§2.3.3) or the exception register (§2.3.4).
 | `spec-strict-refs` | off | **off** | Off in `recommended`; `$ref` siblings are covered by `spec-ref-siblings`. |
 | `tag-description` | warn | **error** | Baseline holds the 24 current tags; a new tag needs a description. |
 | `tags-alphabetical` | off | **off** | Tags follow product order. |
-| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every object node (`type: object`, a type array containing `object`, or `properties`) anywhere in the document (every OAS 3.1 Schema Object location, AC-54 coverage; an unknown field anywhere is itself an error) declares `additionalProperties`. A composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must **not** declare it; its branches are checked as nodes of their own. An `allOf` that combines a closed object branch (direct or through `$ref`) with another branch that adds properties fails (D-4, §2.3.2, Appendix D). |
+| `rule/object-additional-properties-explicit` (ours) | — | **error** | Every object node (`type: object`, a type array containing `object`, or `properties`) anywhere in the document (every OAS 3.1 Schema Object location, including `$ref` siblings, per AC-54's coverage; an unknown field in any OAS 3.1 object type is itself an error; free-form values are not checked) declares `additionalProperties`. A composition wrapper (`oneOf`, `anyOf` or `allOf` with no `type: object` and no `properties`) must **not** declare it; its branches are checked as nodes of their own. An `allOf` that combines a closed object branch (direct or through `$ref`) with another branch that adds properties fails (D-4, §2.3.2, Appendix D). |
 | `rule/object-class-declared` (ours) | — | **error** | Every object node declares `x-bp-object-class` from §2.3.2, consistent with its `additionalProperties`; a composition wrapper must not declare it (D-4). |
 | `rule/pattern-has-max-length` (ours) | — | **error** | Every string schema with a `pattern` also has a `maxLength`, which bounds regex input (AC-55). Current patterns without one get a `maxLength` in C-1. |
 

@@ -1,9 +1,8 @@
 # ARC-001 B0 evidence, round 1: D-4 inventory and generator trial
 
 **Status: reviewed by the product owner, 2026-12-14.** Rulings, verbatim in spec §7 and `docs/DECISIONS.md` P-011:
-- **D-3:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An
-  alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock."
-  Round-2 gates (T5, T6, T7, T10, T12, cross-platform reproducibility outside macOS) run on the actual C-1 contract.
+- **D-3:** **First review (superseded), verbatim:** "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review. **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed."
+  In short: the round-2 gates (T5, T6, T7, T10, T12, and cross-platform reproducibility outside macOS) run on the actual C-1 contract.
 - **D-4:** "Approved for the current contract (2026-12-14); C-1 contract implementation subject to separate review."
 
 B1 has not started, and is blocked until D-3 is formally closed. Nothing here is pipeline code. The scripts are evidence tooling, never run in CI, and
@@ -57,11 +56,40 @@ values are never walked. **Walker coverage (third review):** every Schema Object
 - path items in `paths`, `webhooks`, `components.pathItems` and operation or component callbacks, recursively:
   their parameters, operations, request bodies, responses, response headers and callbacks;
 - media-type `schema` and `encoding.*.headers`, and parameter and header `content`;
-- every JSON Schema 2020-12 subschema keyword, `contentSchema` included.
+- every JSON Schema 2020-12 subschema keyword, `contentSchema` included, **including the siblings of `$ref`**.
 
-Any field outside the OAS 3.1 and JSON Schema 2020-12 field lists (other than `x-` extensions) is an error
-("untraversed location"), so nothing can hide where the walker does not look. The current contract uses none of the
-newly covered locations, and the extended walker gives byte-identical inventory output (below). This is the D-4 scope because the lint rule (spec Appendix C) checks every node, and because
+**`$ref` with siblings (fourth review).** OAS 3.1 allows keywords next to `$ref`.
+- The `$ref` is never followed; its target is counted where it is defined.
+- A node carrying `$ref` counts as an object or composition node only if its own keywords make it one: `type: object`
+  (or a type array containing it), `properties`, `additionalProperties`, or `oneOf`/`anyOf`/`allOf`. That is the same
+  test as for any node. `$ref` plus annotations only (`description`, `title` and so on) is not a node.
+- Sibling subschema keywords are always traversed, so an inline object under a sibling `properties`, `allOf`,
+  `items` and so on is found.
+- The round-3 walker returned at any `$ref` and skipped the siblings. The current contract has 615 `$ref`s and none
+  has a sibling, so nothing was missed. The counts are unchanged at 176 object and 2 composition nodes.
+
+**Field validation ("untraversed location").** Every object of these OAS 3.1 types is checked against the fields the
+specification defines for it, plus `x-` extensions. An unknown field fails the run and is named by pointer.
+- **Document level:** OpenAPI (root), Info, Contact, License, Server, Server Variable, Components, External
+  Documentation, Tag.
+- **Paths and operations:** Paths (keys must start with `/`), Path Item, Operation, Parameter, Request Body, Media
+  Type, Encoding, Responses (keys must be `default`, a status code or a range such as `2XX`), Response, Callback,
+  Example, Link, Header.
+- **References:** Reference objects may carry only `$ref`, `summary` and `description`.
+- **Schemas:** the Schema object covers the JSON Schema 2020-12 vocabularies plus the OAS fields; also Discriminator
+  and XML.
+- **Security:** Security Scheme, OAuth Flows, OAuth Flow, and Security Requirement (whose value must be an array of
+  strings).
+
+**Not validated, because the specification leaves them free-form:**
+- the values of `example`, `examples` (in schemas), `default`, `const` and `enum`;
+- `Example.value`;
+- the values of `Link.parameters` and `Link.requestBody`;
+- Server Variable `enum` values;
+- map keys that are names: component, property, media-type, header, callback-expression, security-scheme and OAuth
+  scope names.
+
+This is the D-4 scope because the lint rule (spec Appendix C) checks every node, and because
 inline objects are real wire shapes: 35 object nodes are inline list envelopes that zod validates like any component.
 
 **Kinds.** An *object* node is `type: object`, a type array containing `object`, or has `properties`. A *map* is an
@@ -84,25 +112,47 @@ node <repo>/docs/03-build-pack/evidence/arc-001-b0/verify-appendices.mjs <repo>/
 |---|---|---|
 | `d4-inventory.csv` | `3dd6b78fefdb6820515c28d286d04bcad1aac522641ac6b8f89f14890b3d4cef` | `3dd6b78fefdb6820515c28d286d04bcad1aac522641ac6b8f89f14890b3d4cef` |
 | `d4-inventory.json` | `56fa4425f3484229a3b6a5f96b4c7ba22cc19c1ecf4b08e896cd3802fca7d700` | `56fa4425f3484229a3b6a5f96b4c7ba22cc19c1ecf4b08e896cd3802fca7d700` |
-| `d4-summary.json` | `4c865b43b3d59678eb0dc9186883296eacf8cc0c4efbe0254a582be5a98327e7` | `4c865b43b3d59678eb0dc9186883296eacf8cc0c4efbe0254a582be5a98327e7` |
+| `d4-summary.json` | `51ea73c345c4e05ea02346dfe08947685b30b129c474f84f8d54a1fc738d713b` | `51ea73c345c4e05ea02346dfe08947685b30b129c474f84f8d54a1fc738d713b` |
 | `openapi.d4-revised.yaml` (input (b), not committed) | `01a372d726b55ed469822532acaa2ece5e9c21ca4b7c4be58d1d88a8e6467f0c` | `01a372d726b55ed469822532acaa2ece5e9c21ca4b7c4be58d1d88a8e6467f0c` |
 
-**Walker extension (third review, 2026-12-14).** The walker was extended to every OAS 3.1 schema location, with the
-unknown-field guard, and rerun twice on the same contract (directories `r3inv1`, `r3inv2`; `diff -r` empty):
-- `d4-inventory.csv` and `d4-inventory.json`: byte-identical to the earlier run (hashes above, unchanged);
-- 178 nodes (176 object, 2 composition), 0 errors, 0 untraversed locations.
+**Walker changes (third and fourth reviews, 2026-12-14).**
+- **Third review:** the walker was extended to every OAS 3.1 schema location, with the unknown-field guard.
+- **Fourth review:**
+  - `$ref` siblings are now traversed;
+  - field validation now covers every OAS 3.1 object type (above), not only those on schema paths;
+  - fixtures were added.
 
-`d4-summary.json` changed from `87d3adfa…c2a8` to `4c865b43…27e7` only because its `scope` string now states the wider
-coverage; with `scope` removed, the old and new summaries are identical. Run on the C0 contract (PR #7, `1baccb5`),
-the csv and json are again identical.
+The fourth-review walker was rerun twice on the contract (directories `r4inv1`, `r4inv2`; `diff -r` empty):
+- `d4-inventory.csv` and `d4-inventory.json` are byte-identical to every earlier run (hashes above, unchanged);
+- 178 nodes (176 object, 2 composition), 0 errors and 0 untraversed locations: **the counts did not change**;
+- `openapi.d4-revised.yaml` is unchanged (`01a372d7…7f0c`).
 
-**Walker self-test** (both synthetic, `walker-fixtures/`):
+`d4-summary.json` changed only because its `scope` string now states the exact coverage. The sequence is `87d3adfa…c2a8`
+(round 2), then `4c865b43…27e7` (third review), then `51ea73c3…713b` (now). With `scope` removed, all three are
+identical. On the C0 contract (PR #7, `1baccb5`) the csv and json are again identical.
+
+**Walker self-tests** (all synthetic, in `walker-fixtures/`). Run them from the trial project so `yaml` resolves:
 
 ```
-node <repo>/.../inventory.mjs --input <repo>/.../walker-fixtures/all-locations.yaml --walk-only 1   # exit 0: 22 object nodes, one per location, 0 untraversed
-node <repo>/.../inventory.mjs --input <repo>/.../walker-fixtures/unknown-field.yaml --walk-only 1   # exit 1: 3 untraversed
-node <repo>/.../inventory.mjs --input <repo>/docs/03-build-pack/contracts/openapi.yaml --walk-only 1 # exit 0: 178 nodes
+E=<repo>/docs/03-build-pack/evidence/arc-001-b0
+node $E/inventory.mjs --input $E/walker-fixtures/all-locations.yaml --walk-only 1          # exit 0: 22 nodes, 0 untraversed
+node $E/inventory.mjs --input $E/walker-fixtures/ref-siblings.yaml --walk-only 1           # exit 0: 8 nodes, 0 untraversed
+node $E/inventory.mjs --input $E/walker-fixtures/all-objects.yaml --walk-only 1            # exit 0: 1 node, 0 untraversed
+node $E/inventory.mjs --input $E/walker-fixtures/unknown-field.yaml --walk-only 1          # exit 1: 3 untraversed
+node $E/inventory.mjs --input $E/walker-fixtures/unknown-object-fields.yaml --walk-only 1  # exit 1: 19 untraversed
+node $E/inventory.mjs --input $E/walker-fixtures/ref-siblings.yaml --out <dir>             # writes 8 rows; exit 1 (stale review entries, expected)
+node $E/inventory.mjs --input <repo>/docs/03-build-pack/contracts/openapi.yaml --walk-only 1  # exit 0: 178 nodes
 ```
+
+| Fixture | sha256 | Result |
+|---|---|---|
+| `all-locations.yaml` | `e1e23f8bca99115af4e951767967c4c991fbfd21d3168fb15230b5a6bc40be8f` | exit 0; 22 object nodes, one per location; 0 untraversed |
+| `ref-siblings.yaml` | `189954a7189364d430bcf5705d200b0496571accd492039155e846a08ae5df09` | exit 0; the 8 nodes listed in its header. These include the inline objects under sibling `properties`, `allOf` and `items`, and in a path response. `RefWithItems` and `RefAnnotated` themselves are not nodes. The full inventory writes the same 8 rows to `d4-inventory.csv` |
+| `all-objects.yaml` | `9331357b64ffedb475c7c1b8955b50b0385007450707a42e44fed6b6e6f9b76f` | exit 0; every OAS 3.1 object type used validly; 0 untraversed (no false positives) |
+| `unknown-field.yaml` | `ac341d3c6c0b9b2f56d6bb344566306923f843cc701f1282f228d36d8c946ed1` | exit 1; `propertis`, `requestBodys`, `components.futureSchemaHome` |
+| `unknown-object-fields.yaml` | `e59baf4b3d59dc92872db809a404b7c5ba29984c3d473536ac386f0cba928cb0` | exit 1; 19 named. They cover info, contact, license, server, server variable, security requirement, external docs, tag, example (twice), security scheme, OAuth flows, OAuth flow, paths key, reference, discriminator, xml, link and responses key |
+
+`inventory.mjs` sha256: `d4108a1d73b679326a2667500eada4e5e072223f4836ed48bd59232074e86988`.
 
 The 22 locations in `all-locations.yaml` are:
 - a path-level parameter, and a query parameter with `content`;
@@ -114,8 +164,7 @@ The 22 locations in `all-locations.yaml` are:
 - `components.requestBodies`, `components.headers`, `components.callbacks` and `components.pathItems` (a header
   `content` schema).
 
-The 3 refused fields in `unknown-field.yaml` are a misspelt `propertis` hiding an object, `requestBodys` on an
-operation, and an unknown `components.futureSchemaHome`. Each is named by pointer.
+`verify-appendices.mjs` passes (exit 0) on the spec at this commit.
 
 The committed files are run 1's output (`d4-inventory.sha256`).
 
@@ -385,8 +434,7 @@ generator would need its own compatibility trial.
   open-valued objects, including the 4 corrected shapes; the 2 composition wrappers treated separately; the 45
   already-false objects staying closed. Status: **Approved for the current contract (2026-12-14); C-1 contract
   implementation subject to separate review.**
-- **D-3:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An
-  alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock."
+- **D-3:** **First review (superseded), verbatim:** "Keep orval as the preferred Zod generator, conditional on documented compatibility testing against the actual OpenAPI contract. Keep hey-api as fallback. Do not lock the generator choice until the trial evidence is reviewed." Its "Keep hey-api as fallback" sentence is withdrawn by the second review. **Second review (2026-12-14), verbatim:** "select Orval 8.53.0 as the preferred Zod generator. Do not retain hey-api as an approved fallback." "An alternative generator would need its own compatibility trial." "I am not yet approving the final generator lock." Gates: T5 (the full Ajv-versus-Zod mutation and conformance corpus), T6 (formats and patterns), T7 (type agreement with openapi-typescript), T10 (full dependency, install-script and licence audit), T12 (generation and parsing performance), and cross-platform reproducibility outside macOS. "These should run against the actual C-1 contract, not just the scratch version." "B1 should remain blocked until these gates pass and the generator decision is formally closed."
   - orval passed T1 to T4, T8, T9, T11 and the T5 unknown-field slice on the D-4-revised contract.
   - hey-api is rejected in its tested configuration: it strips provider fields and accepts unknown fields on closed
     objects.
