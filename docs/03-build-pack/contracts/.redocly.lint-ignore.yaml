@@ -1,5 +1,6 @@
-# Reviewed exceptions to the Redocly lint rules for openapi.yaml. Read by `@redocly/cli lint` and by
-# `openapi-typescript` (both look for this file next to the lint configuration or the working directory).
+# Reviewed exceptions to the Redocly lint rules for openapi.yaml. Read by `@redocly/cli lint` (it looks for this
+# file next to the lint configuration or in the working directory). `openapi-typescript@7.13.0` does NOT read it:
+# its bundled lint ignores this file (see ../evidence/ARC-001-C0-oauth-callback.md).
 #
 # Each entry needs: the rule, the JSON pointer, a reason, the approver and an expiry or review date.
 # Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3 (D-11).
