@@ -55,7 +55,7 @@ export function roots(ctx) {
           required: ps.filter(([x]) => x.required).map(([x]) => x.name),
           additionalProperties: false,
         };
-        const synthSchema = { type: 'object', properties: Object.fromEntries(ps.map(([x, ptr]) => [x.name, { $ref: `${ptr}/schema` }])), required: schema.required };
+        const synthSchema = { type: 'object', properties: Object.fromEntries(ps.map(([x, ptr]) => [x.name, { $ref: `${ptr}/schema` }])), required: schema.required, additionalProperties: false };
         const examples = ps.flatMap(([x]) => [...(x.example !== undefined ? [[x.name, x.example]] : []), ...Object.values(x.examples ?? {}).map((e) => [x.name, e.value])]);
         out.push({ id: `${op.operationId} ${loc}`, op: op.operationId, part: loc, request: true, zodName: name, zod: Z[name], ajv: ajv.compile(schema), synthSchema, paramExamples: examples, missing: !Z[name] });
       }

@@ -27,8 +27,8 @@
     "cases": 1549,
     "disagree": 10
    },
-   "unknown-key": {
-    "cases": 579,
+   "unknown-key-closed": {
+    "cases": 489,
     "disagree": 0
    },
    "null": {
@@ -45,6 +45,10 @@
    },
    "non-integer": {
     "cases": 255,
+    "disagree": 0
+   },
+   "unknown-key-open": {
+    "cases": 71,
     "disagree": 0
    },
    "maximum": {
@@ -73,6 +77,10 @@
    },
    "minLength": {
     "cases": 112,
+    "disagree": 0
+   },
+   "unknown-key-map": {
+    "cases": 19,
     "disagree": 0
    },
    "map-good": {

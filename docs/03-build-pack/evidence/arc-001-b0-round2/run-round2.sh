@@ -19,6 +19,12 @@ hash() { printf '%s\t%s\n' "$1" "$(sha "$2")" >> "$W/hashes.tsv"; }
 cp "$CONTRACTS/openapi.yaml" "$W/in/c1.yaml"; hash input/c1.yaml "$W/in/c1.yaml"
 for t in node pnpm; do printf 'version\t%s\t%s\n' "$t" "$($t --version)" >> "$W/steps.tsv"; done
 printf 'platform\t%s\n' "$(node -p 'process.platform+"/"+process.arch')" >> "$W/steps.tsv"
+# Installed versions as resolved on this host (read from each package's own package.json), and whether the
+# tr_TR.UTF-8 locale used by the T2 variant exists here (recorded, not normalised).
+for p in orval @orval/zod @orval/core openapi-typescript @redocly/cli zod ajv ajv-formats typescript yaml esbuild; do
+  printf 'installed\t%s\t%s\n' "$p" "$(node -p "require('$TRIAL/node_modules/.pnpm/node_modules/$p/package.json').version" 2>/dev/null || node -p "require('$TRIAL/node_modules/$p/package.json').version")" >> "$W/steps.tsv"
+done
+if locale -a 2>/dev/null | grep -qi '^tr_TR\.utf-\?8$'; then printf 'locale\ttr_TR.UTF-8\tpresent\n' >> "$W/steps.tsv"; else printf 'locale\ttr_TR.UTF-8\tabsent\n' >> "$W/steps.tsv"; fi
 
 # D-4 inventory (C-1 is flattened, so no --revised), twice.
 for r in 1 2; do
@@ -45,11 +51,16 @@ for c in r1 cand; do
   step "coverage-$c" node "$EV1/coverage.mjs" --contract "$W/in/c1.yaml" --gen orval --zod "$Z"
   step "tsc-$c" "$BIN/tsc" --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess --target es2023 --module nodenext --moduleResolution nodenext --skipLibCheck "$Z"
   step "t5-$c" node "$EV/t5-conformance.mjs" --contract "$W/in/c1.yaml" --zod "$Z" --out "$W/results/t5-$c.json"
+  step "t5p-$c" node "$EV/t5-preservation.mjs" --contract "$W/in/c1.yaml" --inventory "$W/inv1/d4-inventory.json" --zod "$Z" --out "$W/results/t5p-$c.json"
   step "t6-$c" node "$EV/t6-formats-patterns.mjs" --contract "$W/in/c1.yaml" --zod "$Z" --out "$W/results/t6-$c.json"
   step "t7-$c" node "$EV/t7-types.mjs" --contract "$W/in/c1.yaml" --zod "$Z" --ots "$W/out/ots-run1.ts" --work "$W/t7-$c" --tsc "$BIN/tsc"
   cp "$W/t7-$c/result.json" "$W/results/t7-$c.json"
 done
+# Negative control for t5-preservation.mjs: the candidate output with every open object made stripping
+# (`looseObject(` -> `object(`, `record(string, unknown)` -> `object({})`) must FAIL preservation.
+mkdir -p "$W/negctl"; sed -e 's/zod\.looseObject(/zod.object(/g' -e 's/zod\.record(zod\.string(), zod\.unknown())/zod.object({})/g' "$W/out/cand-run1/zod.gen.ts" > "$W/negctl/zod.gen.ts"
+step t5p-negative-control node "$EV/t5-preservation.mjs" --contract "$W/in/c1.yaml" --inventory "$W/inv1/d4-inventory.json" --zod "$W/negctl/zod.gen.ts" --out "$W/results/t5p-negative-control.json"
 step unsupported-scan node "$EV/unsupported-scan.mjs" --contract "$W/in/c1.yaml" --work "$W/scan" --orval "$BIN/orval" --config "$EV1/orval.config.mjs"
 step t12-cand node "$EV/t12-perf.mjs" --contract "$W/in/c1.yaml" --zod "$W/out/cand-run1/zod.gen.ts" --orval "$BIN/orval" --config "$EV/orval.config.candidate.mjs" --work "$W/t12" --out "$W/results/t12-cand.json"
-for f in "$W"/results/t5-*.json "$W"/results/t6-*.json; do hash "results/$(basename "$f")" "$f"; done
+for f in "$W"/results/t5-*.json "$W"/results/t5p-*.json "$W"/results/t6-*.json; do hash "results/$(basename "$f")" "$f"; done
 cat "$W/steps.tsv"

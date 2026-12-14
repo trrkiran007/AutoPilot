@@ -1,0 +1,503 @@
+{
+ "summary": {
+  "inventory_rows": 179,
+  "closed": {
+   "objects": 155,
+   "reached": 155,
+   "instances": 452,
+   "zod_rejected": 452,
+   "ajv_rejected": 452,
+   "objects_all_rejected": 155
+  },
+  "open": {
+   "extensible object": {
+    "nodes": 15,
+    "reached": 15,
+    "instances": 67,
+    "zod_accepted": 67,
+    "key_preserved": 0,
+    "node_preserved": 0,
+    "nodes_fully_preserved": 0
+   },
+   "extensible map": {
+    "nodes": 6,
+    "reached": 6,
+    "instances": 17,
+    "zod_accepted": 17,
+    "key_preserved": 17,
+    "node_preserved": 17,
+    "nodes_fully_preserved": 6
+   },
+   "provider object": {
+    "nodes": 2,
+    "reached": 2,
+    "instances": 4,
+    "zod_accepted": 4,
+    "key_preserved": 0,
+    "node_preserved": 0,
+    "nodes_fully_preserved": 0
+   },
+   "provider map": {
+    "nodes": 1,
+    "reached": 1,
+    "instances": 2,
+    "zod_accepted": 2,
+    "key_preserved": 2,
+    "node_preserved": 2,
+    "nodes_fully_preserved": 1
+   }
+  },
+  "unreached": [],
+  "failures": 142
+ },
+ "open_nodes": [
+  {
+   "pointer": "#/components/schemas/Error/properties/error/properties/details",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 1,
+   "request_occurrences": 0,
+   "ajv_as_expected": 1,
+   "zod_as_expected": 1,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema Error @/error/details: zod output DROPPED or changed zz_extra",
+    "schema Error @/error/details: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/Job/properties/result",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 14,
+   "request_occurrences": 0,
+   "ajv_as_expected": 14,
+   "zod_as_expected": 14,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema Job @/result: zod output DROPPED or changed zz_extra",
+    "schema Job @/result: zod output node differs from input node",
+    "schema JobAccepted @/job/result: zod output DROPPED or changed zz_extra",
+    "schema JobAccepted @/job/result: zod output node differs from input node",
+    "schema PublishRequestAccepted @/job/result: zod output DROPPED or changed zz_extra",
+    "schema PublishRequestAccepted @/job/result: zod output node differs from input node",
+    "createKnowledgeSource response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "createKnowledgeSource response 202 @/job/result: zod output node differs from input node",
+    "deleteKnowledgeSource response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "deleteKnowledgeSource response 202 @/job/result: zod output node differs from input node",
+    "reingestKnowledgeSource response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "reingestKnowledgeSource response 202 @/job/result: zod output node differs from input node",
+    "disconnectConnection response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "disconnectConnection response 202 @/job/result: zod output node differs from input node",
+    "resubscribeWebhooks response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "resubscribeWebhooks response 202 @/job/result: zod output node differs from input node",
+    "probeCapabilities response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "probeCapabilities response 202 @/job/result: zod output node differs from input node",
+    "deleteAsset response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "deleteAsset response 202 @/job/result: zod output node differs from input node",
+    "createPublishRequest response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "createPublishRequest response 202 @/job/result: zod output node differs from input node",
+    "retryPublishJob response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "retryPublishJob response 202 @/job/result: zod output node differs from input node",
+    "exportAuditEvents response 202 @/job/result: zod output DROPPED or changed zz_extra",
+    "exportAuditEvents response 202 @/job/result: zod output node differs from input node",
+    "getJob response 200 @/result: zod output DROPPED or changed zz_extra",
+    "getJob response 200 @/result: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/Job/properties/error",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 14,
+   "request_occurrences": 0,
+   "ajv_as_expected": 14,
+   "zod_as_expected": 14,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema Job @/error: zod output DROPPED or changed zz_extra",
+    "schema Job @/error: zod output node differs from input node",
+    "schema JobAccepted @/job/error: zod output DROPPED or changed zz_extra",
+    "schema JobAccepted @/job/error: zod output node differs from input node",
+    "schema PublishRequestAccepted @/job/error: zod output DROPPED or changed zz_extra",
+    "schema PublishRequestAccepted @/job/error: zod output node differs from input node",
+    "createKnowledgeSource response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "createKnowledgeSource response 202 @/job/error: zod output node differs from input node",
+    "deleteKnowledgeSource response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "deleteKnowledgeSource response 202 @/job/error: zod output node differs from input node",
+    "reingestKnowledgeSource response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "reingestKnowledgeSource response 202 @/job/error: zod output node differs from input node",
+    "disconnectConnection response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "disconnectConnection response 202 @/job/error: zod output node differs from input node",
+    "resubscribeWebhooks response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "resubscribeWebhooks response 202 @/job/error: zod output node differs from input node",
+    "probeCapabilities response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "probeCapabilities response 202 @/job/error: zod output node differs from input node",
+    "deleteAsset response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "deleteAsset response 202 @/job/error: zod output node differs from input node",
+    "createPublishRequest response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "createPublishRequest response 202 @/job/error: zod output node differs from input node",
+    "retryPublishJob response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "retryPublishJob response 202 @/job/error: zod output node differs from input node",
+    "exportAuditEvents response 202 @/job/error: zod output DROPPED or changed zz_extra",
+    "exportAuditEvents response 202 @/job/error: zod output node differs from input node",
+    "getJob response 200 @/error: zod output DROPPED or changed zz_extra",
+    "getJob response 200 @/error: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/BrandProfileVersion/properties/content",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 6,
+   "request_occurrences": 0,
+   "ajv_as_expected": 6,
+   "zod_as_expected": 6,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema BrandProfileVersion @/content: zod output DROPPED or changed zz_extra",
+    "schema BrandProfileVersion @/content: zod output node differs from input node",
+    "getCurrentBrandProfile response 200 @/content: zod output DROPPED or changed zz_extra",
+    "getCurrentBrandProfile response 200 @/content: zod output node differs from input node",
+    "listBrandProfileVersions response 200 @/data/0/content: zod output DROPPED or changed zz_extra",
+    "listBrandProfileVersions response 200 @/data/0/content: zod output node differs from input node",
+    "createBrandProfileVersion response 201 @/content: zod output DROPPED or changed zz_extra",
+    "createBrandProfileVersion response 201 @/content: zod output node differs from input node",
+    "getBrandProfileVersion response 200 @/content: zod output DROPPED or changed zz_extra",
+    "getBrandProfileVersion response 200 @/content: zod output node differs from input node",
+    "restoreBrandProfileVersion response 201 @/content: zod output DROPPED or changed zz_extra",
+    "restoreBrandProfileVersion response 201 @/content: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/BrandProfileVersion/properties/field_provenance",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 6,
+   "request_occurrences": 0,
+   "ajv_as_expected": 6,
+   "zod_as_expected": 6,
+   "key_preserved": 6,
+   "node_preserved": 6,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/BrandProfileVersionCreate/properties/content",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 1,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema BrandProfileVersionCreate @/content: zod output DROPPED or changed zz_extra",
+    "schema BrandProfileVersionCreate @/content: zod output node differs from input node",
+    "createBrandProfileVersion body @/content: zod output DROPPED or changed zz_extra",
+    "createBrandProfileVersion body @/content: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/BrandProfileVersionCreate/properties/field_provenance",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 1,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 2,
+   "node_preserved": 2,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/BrandRule/properties/body",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 4,
+   "request_occurrences": 0,
+   "ajv_as_expected": 4,
+   "zod_as_expected": 4,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema BrandRule @/body: zod output DROPPED or changed zz_extra",
+    "schema BrandRule @/body: zod output node differs from input node",
+    "listBrandRules response 200 @/data/0/body: zod output DROPPED or changed zz_extra",
+    "listBrandRules response 200 @/data/0/body: zod output node differs from input node",
+    "putBrandRule response 200 @/body: zod output DROPPED or changed zz_extra",
+    "putBrandRule response 200 @/body: zod output node differs from input node",
+    "listBrandRuleVersions response 200 @/data/0/body: zod output DROPPED or changed zz_extra",
+    "listBrandRuleVersions response 200 @/data/0/body: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/BrandRuleWrite/properties/body",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 1,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema BrandRuleWrite @/body: zod output DROPPED or changed zz_extra",
+    "schema BrandRuleWrite @/body: zod output node differs from input node",
+    "putBrandRule body @/body: zod output DROPPED or changed zz_extra",
+    "putBrandRule body @/body: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/ConnectedAccount/properties/capability_summary",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 3,
+   "request_occurrences": 0,
+   "ajv_as_expected": 3,
+   "zod_as_expected": 3,
+   "key_preserved": 3,
+   "node_preserved": 3,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/Capability/properties/limit",
+   "kind": "object",
+   "classification": "provider",
+   "occurrences": 3,
+   "request_occurrences": 0,
+   "ajv_as_expected": 3,
+   "zod_as_expected": 3,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema Capability @/limit: zod output DROPPED or changed zz_extra",
+    "schema Capability @/limit: zod output node differs from input node",
+    "schema CapabilitySnapshot @/capabilities/k1/limit: zod output DROPPED or changed zz_extra",
+    "schema CapabilitySnapshot @/capabilities/k1/limit: zod output node differs from input node",
+    "listCapabilitySnapshots response 200 @/data/0/capabilities/k1/limit: zod output DROPPED or changed zz_extra",
+    "listCapabilitySnapshots response 200 @/data/0/capabilities/k1/limit: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/CapabilitySnapshot/properties/capabilities",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 2,
+   "node_preserved": 2,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/PolicyRule/properties/definition",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 3,
+   "request_occurrences": 0,
+   "ajv_as_expected": 3,
+   "zod_as_expected": 3,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema PolicyRule @/definition: zod output DROPPED or changed zz_extra",
+    "schema PolicyRule @/definition: zod output node differs from input node",
+    "listPolicyRules response 200 @/data/0/definition: zod output DROPPED or changed zz_extra",
+    "listPolicyRules response 200 @/data/0/definition: zod output node differs from input node",
+    "createPolicyRuleVersion response 201 @/definition: zod output DROPPED or changed zz_extra",
+    "createPolicyRuleVersion response 201 @/definition: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/PolicyRuleWrite/properties/definition",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 1,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema PolicyRuleWrite @/definition: zod output DROPPED or changed zz_extra",
+    "schema PolicyRuleWrite @/definition: zod output node differs from input node",
+    "createPolicyRuleVersion body @/definition: zod output DROPPED or changed zz_extra",
+    "createPolicyRuleVersion body @/definition: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/ContentVersion/properties/body",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 4,
+   "request_occurrences": 0,
+   "ajv_as_expected": 4,
+   "zod_as_expected": 4,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema ContentVersion @/body: zod output DROPPED or changed zz_extra",
+    "schema ContentVersion @/body: zod output node differs from input node",
+    "listContentVersions response 200 @/data/0/body: zod output DROPPED or changed zz_extra",
+    "listContentVersions response 200 @/data/0/body: zod output node differs from input node",
+    "createContentVersion response 201 @/body: zod output DROPPED or changed zz_extra",
+    "createContentVersion response 201 @/body: zod output node differs from input node",
+    "getContentVersion response 200 @/body: zod output DROPPED or changed zz_extra",
+    "getContentVersion response 200 @/body: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/AssetUploadGrant/properties/upload/properties/headers",
+   "kind": "map",
+   "classification": "provider",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 2,
+   "node_preserved": 2,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/ExternalApproval/properties/content/properties/caption_by_platform",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 2,
+   "node_preserved": 2,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/PublishJob/properties/last_error",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 5,
+   "request_occurrences": 0,
+   "ajv_as_expected": 5,
+   "zod_as_expected": 5,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema PublishJob @/last_error: zod output DROPPED or changed zz_extra",
+    "schema PublishJob @/last_error: zod output node differs from input node",
+    "listPublishJobs response 200 @/data/0/last_error: zod output DROPPED or changed zz_extra",
+    "listPublishJobs response 200 @/data/0/last_error: zod output node differs from input node",
+    "getPublishJob response 200 @/last_error: zod output DROPPED or changed zz_extra",
+    "getPublishJob response 200 @/last_error: zod output node differs from input node",
+    "cancelPublishJob response 200 @/last_error: zod output DROPPED or changed zz_extra",
+    "cancelPublishJob response 200 @/last_error: zod output node differs from input node",
+    "resolveUnknownOutcome response 200 @/last_error: zod output DROPPED or changed zz_extra",
+    "resolveUnknownOutcome response 200 @/last_error: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/PostMetricsRow/properties/metrics",
+   "kind": "map",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 2,
+   "node_preserved": 2,
+   "failures": []
+  },
+  {
+   "pointer": "#/components/schemas/AuditEventDetail/properties/before",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema AuditEventDetail @/before: zod output DROPPED or changed zz_extra",
+    "schema AuditEventDetail @/before: zod output node differs from input node",
+    "getAuditEvent response 200 @/before: zod output DROPPED or changed zz_extra",
+    "getAuditEvent response 200 @/before: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/AuditEventDetail/properties/after",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema AuditEventDetail @/after: zod output DROPPED or changed zz_extra",
+    "schema AuditEventDetail @/after: zod output node differs from input node",
+    "getAuditEvent response 200 @/after: zod output DROPPED or changed zz_extra",
+    "getAuditEvent response 200 @/after: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/AuditEventDetail/properties/policy_decision",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 2,
+   "request_occurrences": 0,
+   "ajv_as_expected": 2,
+   "zod_as_expected": 2,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema AuditEventDetail @/policy_decision: zod output DROPPED or changed zz_extra",
+    "schema AuditEventDetail @/policy_decision: zod output node differs from input node",
+    "getAuditEvent response 200 @/policy_decision: zod output DROPPED or changed zz_extra",
+    "getAuditEvent response 200 @/policy_decision: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/components/schemas/DataRequest/properties/consequences",
+   "kind": "object",
+   "classification": "extensible",
+   "occurrences": 4,
+   "request_occurrences": 0,
+   "ajv_as_expected": 4,
+   "zod_as_expected": 4,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "schema DataRequest @/consequences: zod output DROPPED or changed zz_extra",
+    "schema DataRequest @/consequences: zod output node differs from input node",
+    "listDataRequests response 200 @/data/0/consequences: zod output DROPPED or changed zz_extra",
+    "listDataRequests response 200 @/data/0/consequences: zod output node differs from input node",
+    "createDataRequest response 201 @/consequences: zod output DROPPED or changed zz_extra",
+    "createDataRequest response 201 @/consequences: zod output node differs from input node",
+    "getDataRequest response 200 @/consequences: zod output DROPPED or changed zz_extra",
+    "getDataRequest response 200 @/consequences: zod output node differs from input node"
+   ]
+  },
+  {
+   "pointer": "#/paths/~1webhooks~1{provider}/post/requestBody/content/application~1json/schema",
+   "kind": "object",
+   "classification": "provider",
+   "occurrences": 1,
+   "request_occurrences": 1,
+   "ajv_as_expected": 1,
+   "zod_as_expected": 1,
+   "key_preserved": 0,
+   "node_preserved": 0,
+   "failures": [
+    "receiveWebhook body @/: zod output DROPPED or changed zz_extra",
+    "receiveWebhook body @/: zod output node differs from input node"
+   ]
+  }
+ ],
+ "closed_failures": []
+}

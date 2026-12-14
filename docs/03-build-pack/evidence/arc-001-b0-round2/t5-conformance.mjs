@@ -69,7 +69,12 @@ for (const r of R) {
       if (typeof s.maxProperties === 'number') add('maxProperties', at, setAt(valid, path, { ...here, ...Object.fromEntries(Array.from({ length: s.maxProperties + 1 }, (_, i) => [`k${i + 10}`, here.k1 ?? 'SYNTHETIC'])) }));
       if (s.uniqueItems === true) corpusDefects.push(`${at}: uniqueItems not mutated`);
       const unknownApplies = !(r.part === 'header' || r.part === 'path') || path.length > 0;
-      if (unknownApplies) add('unknown-key', at, setAt(valid, [...path, 'zz_unknown'], 1));
+      // Reported by object class (G1/G2, 2026-12-14): `false` = closed (expect reject); `true` = open (expect accept;
+      // that the key is KEPT in zod's output is checked by t5-preservation.mjs); a schema = typed map (the probe value
+      // 1 is judged against the map's value schema; map-good and map-wrong below are the map cases proper).
+      const apv = s.additionalProperties;
+      const uk = apv === false ? 'unknown-key-closed' : apv && typeof apv === 'object' ? 'unknown-key-map' : 'unknown-key-open';
+      if (unknownApplies) add(uk, at, setAt(valid, [...path, 'zz_unknown'], 1));
       if (s.additionalProperties && typeof s.additionalProperties === 'object') {
         const good = getAt(valid, [...path, 'k1']);
         add('map-good', at, setAt(valid, [...path, 'k2'], clone(good)));

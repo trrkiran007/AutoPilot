@@ -38,16 +38,19 @@ hand-written predicates inside the orval configuration, not built-in options.
 
 | Gate | Round-1 config | Candidate config |
 |---|---|---|
-| T5 Ajv vs zod corpus | **FAIL** (11 request-body instances accepted that the contract rejects) | PASS with 2 proposed exceptions (response only) |
+| T5 Ajv vs zod corpus | **FAIL** (11 request-body instances accepted that the contract rejects); closed objects reject 452/452 and open nodes are preserved 24/24 (§5.1a) | PASS with 2 proposed exceptions (response only); closed reject 452/452 and open preserved 24/24 (§5.1a) |
 | T6 formats and patterns | **FAIL** for `uri` (10 request instances accepted, expected reject); rest listed | PASS with 8 listed differences (zod stricter) and 7 Ajv-oracle deviations listed |
 | T7 types vs openapi-typescript | PASS: all 326 mismatches explained; normalisable by `exactOptional` + §2.7.1 helper | PASS: 34 mismatches, all normalised by the §2.7.1 helper (`tsc` exit 0) |
 | T10 dependencies | PASS (configuration-independent): 0 advisories; 1 install script (`esbuild`), not needed; all licences permissive | same |
-| T12 performance | n/a (measured on candidate) | PASS: generation max 0.35 s (macOS), p95 parse max 0.30 ms |
+| T12 performance | n/a (measured on candidate) | PASS: generation max 0.39 s (macOS), p95 parse max 0.32 ms |
 | Reproducibility outside macOS | PASS: byte-identical | PASS: byte-identical |
 
 The reproducibility row covers macOS arm64, Linux arm64 and Linux amd64:
-- all 22 hashed files are identical on the three platforms (§7);
-- this includes both configurations' generated output, the D-4 inventory and the T5/T6 result files.
+- all 24 hashed files are identical on the three platforms (§7);
+- this includes both configurations' generated output, the D-4 inventory and the T5, T5-preservation and T6 result
+  files;
+- the platform-specific differences (native binary packages, the `tr_TR` locale) are recorded in §7, not
+  normalised away.
 
 §2.11's outcome rule says the trial stops on a failing gate. All gates were still measured, because each measurement
 is read-only and the owner asked for the full set. Nothing was built and no other generator was tried.
@@ -153,7 +156,7 @@ One side effect: with `exactOptional: true`, `.optional()` becomes `.exactOption
 The expected result for each gate is written at the top of its script, before the script's first run. The T6 values
 and T6 expected outcomes are listed in `t6-formats-patterns.mjs` and were not changed after the run.
 
-Two disclosures about ordering:
+Disclosures about ordering:
 - **The T5 corpus grew after its first run.** That run used 10,330 cases and found only the 10 `drop-required`
   differences. `unsupported-scan.mjs` then showed `minProperties`, so T5 gained two kinds of case:
   - a `minProperties` case per object that has the keyword (12 cases);
@@ -163,10 +166,20 @@ Two disclosures about ordering:
   The expected outcome for both new kinds comes from the contract (reject).
 - **The candidate configuration was written after the failures were seen.** It is the configuration fix that T5's
   pass column allows; it is not a pre-registered candidate.
+- **Follow-up G1/G2 (2026-12-14, after the first push).** The coordinator found that T5 did not check preservation
+  and did not report per kind. `t5-preservation.mjs` was written with its expected results in the header before its
+  first run, and that first run already showed 0 failures.
+  - **The first run did not reach one closed node,** the D1 map value's second `oneOf` branch (154 of 155 reached).
+    The script now reaches it through the map, and it rejects.
+  - **A `t5-conformance.mjs` label was wrong.** The decoded query-parameter objects (39 cases) had been counted as
+    `unknown-key-open` because the synthesiser's copy lacked `additionalProperties: false`. They are now counted as
+    `unknown-key-closed`. No case changed result.
+  - **Re-run on all three hosts.** Every host was re-run after these changes, and §5.5 and §7 show the final run.
 
 | Gate | Expected (before) | Actual: round-1 config | Actual: candidate |
 |---|---|---|---|
 | T5 | zod and Ajv agree on every case; any difference listable; none accepting a bad request body | 11,330 cases, 56 disagreements. All have zod looser; 11 are on request bodies (F1, F2) | 11,330 cases, 10 disagreements, 0 on request parts |
+| T5 preservation (G1, added after the first push) | closed reject; all 24 open nodes accepted and kept deep-equal in `.data` | 452/452 closed rejected; 90/90 open instances (24 nodes) preserved | same |
 | T6 | zod matches the RFC or ECMA-262 meaning at all 291 sites and 136 values | 126/136 match. 2 values where zod accepts and the contract rejects (`uri`, 10 request instances); 8 where zod is stricter | 128/136 match. 0 where zod accepts and the contract rejects; 8 where zod is stricter (listed, §5.2) |
 | T7 | E1/E2 (`?: T \| undefined` vs `?: T`) differ under `exactOptionalPropertyTypes`; E3 (defaults) agree; E4 everything else agrees | 437 parts, 326 failing directions: 292 E1/E2; 34 E3 (prediction wrong, §5.3); 0 other | 34 failing directions, all E3; 34/34 mutually assignable after the §2.7.1 helper; 0 other |
 | T8 (re-run) | `tsc` 0 errors | exit 0 | exit 0 |
@@ -193,8 +206,84 @@ every schema node reached:
 - drop each required property, unknown key, typed-map good and wrong value;
 - each later `oneOf` branch.
 
-Ajv 2020-12 with ajv-formats is the oracle; zod is the subject. Per-kind counts are in `results/t5-*.json`
-(`summary.by_kind`).
+Ajv 2020-12 with ajv-formats is the oracle; zod is the subject.
+
+**Per mutation kind (cases / disagreements), both configurations.** `unknown-key` is split by the node's
+`additionalProperties` (follow-up G2, 2026-12-14):
+- **closed** (`false`, including the decoded parameter objects): expect reject;
+- **open** (`true`): expect accept. That the key is also *kept* in zod's output is §5.1a;
+- **map** (a schema): the probe value is judged against the map's value schema.
+
+| Kind | Round-1: cases | Round-1: disagree | Candidate: cases | Candidate: disagree |
+|---|---|---|---|---|
+| valid | 437 | 0 | 437 | 0 |
+| example | 38 | 0 | 38 | 0 |
+| wrong-type | 3,043 | 0 | 3,043 | 0 |
+| null | 2,216 | 0 | 2,216 | 0 |
+| drop-required | 1,549 | 10 | 1,549 | 10 |
+| unknown-key-closed | 489 | 0 | 489 | 0 |
+| unknown-key-open | 71 | 0 | 71 | 0 |
+| unknown-key-map | 19 | 0 | 19 | 0 |
+| map-good | 19 | 0 | 19 | 0 |
+| map-wrong | 19 | 0 | 19 | 0 |
+| enum | 397 | 0 | 397 | 0 |
+| const | 7 | 0 | 7 | 0 |
+| pattern | 54 | 0 | 54 | 0 |
+| minLength | 112 | 0 | 112 | 0 |
+| maxLength | 230 | 0 | 230 | 0 |
+| minimum | 238 | 0 | 238 | 0 |
+| maximum | 119 | 0 | 119 | 0 |
+| non-integer | 255 | 0 | 255 | 0 |
+| minItems | 10 | 0 | 10 | 0 |
+| maxItems | 18 | 0 | 18 | 0 |
+| format | 988 | 0 | 988 | 0 |
+| format-near-miss | 988 | **34** (5 on request bodies, F2; 29 on schemas and responses) | 988 | 0 |
+| minProperties | 12 | **12** (6 on request bodies, F1; 6 on the component schemas) | 12 | 0 |
+| branch (`oneOf` 2nd branch) | 2 | 0 | 2 | 0 |
+| **Total** | **11,330** | **56** | **11,330** | **10** |
+
+In this PR's first push, 39 decoded query-parameter cases were counted as "open". They are closed (strict, §2.5.2), and
+are now counted as closed. This changes only the label, not the cases. Every disagreement in both configurations has
+zod accepting and Ajv rejecting; zod is never stricter here.
+
+### 5.1a T5: closed objects reject, open objects are preserved (`t5-preservation.mjs`, follow-up G1)
+
+`t5-conformance.mjs` compares accept and reject only. A generator that accepts an unknown key and then strips it
+from its output (zod's plain `object`) passes that comparison and still loses the data; that is how hey-api failed in
+round 1. This script checks zod's *output*.
+
+**What it tests.** It covers every row of the C-1 D-4 inventory (179 object nodes), at every place a root reaches it:
+- **Closed (155):** add key `zz_extra`. Ajv must reject and zod must reject.
+- **Open (24: 17 `true` objects and 7 typed maps, which together are the 21 extensible and 3 provider rows):**
+  - For objects, add `zz_extra` with a nested SYNTHETIC value. For maps, add an entry `zz_extra` that copies the
+    map's existing good value.
+  - Ajv must accept, and zod must accept.
+  - `zz_extra` must be present in `.data` and deep-equal (`util.isDeepStrictEqual`) to what was sent.
+  - The whole node in `.data` must be deep-equal to the node sent.
+- **The second `oneOf` branch of the D1 map value** (a closed object) is reached by putting a branch-1 value into the
+  map.
+
+**Expected (stated in the script header before the run):** every closed object rejects; all 24 open nodes are
+accepted and preserved, under both configurations. Any open node that is not preserved is a T5 failure that cannot
+be listed as an exception.
+
+| Class | Nodes | Nodes reached | Instances | Round-1: zod as expected | Round-1: key and node preserved | Candidate: zod as expected | Candidate: key and node preserved |
+|---|---|---|---|---|---|---|---|
+| closed objects | 155 | 155 | 452 | 452 rejected (Ajv 452) | n/a | 452 rejected (Ajv 452) | n/a |
+| extensible objects (`true`) | 15 | 15 | 67 | 67 accepted | 67 / 67 (15 nodes) | 67 accepted | 67 / 67 (15 nodes) |
+| extensible maps | 6 | 6 | 17 | 17 accepted | 17 / 17 (6 nodes) | 17 accepted | 17 / 17 (6 nodes) |
+| provider objects (`true`) | 2 | 2 | 4 | 4 accepted | 4 / 4 (2 nodes) | 4 accepted | 4 / 4 (2 nodes) |
+| provider maps | 1 | 1 | 2 | 2 accepted | 2 / 2 (1 node) | 2 accepted | 2 / 2 (1 node) |
+
+Under both configurations there are 0 failures and 0 unreached nodes. The two result files are byte-identical
+(`9a6f8758…`), because both configurations emit the same code for these nodes.
+
+**Negative control, so a pass cannot be vacuous.** `run-round2.sh` rewrites the candidate output so every open object
+strips: `looseObject(` becomes `object(`, and `record(string, unknown)` becomes `object({})`. On that output, the
+script reports 0 of the 71 open-object instances preserved and 142 failures, and exits 1
+(`results/t5p-negative-control.json`). Typed maps are not rewritten by the control, so they still pass in it.
+
+The open-node failures are per node in `results/t5p-*.json`.
 
 **The remaining disagreements (candidate):** 10 instances, all in responses, two pointers. In each, a required
 property that also has a `default` is missing; zod fills in the default and Ajv rejects.
@@ -275,7 +364,12 @@ mismatches: 0.
 
 The gate scope is orval 8.53.0 + zod 4.6.7, alone in a fresh pnpm 11.20.0 project (`results/t10-package.json`,
 `results/t10-pnpm-lock.yaml`):
-- **Packages:** 91 (name@version) on darwin-arm64, including one platform binary each for esbuild and oxc-parser.
+- **Packages, transitive included:**
+  - **Installed:** 91 name@version, the whole transitive tree on darwin-arm64. 2 direct (orval, zod), 89
+    transitive.
+  - **In the lockfile:** `pnpm audit` counts 134, which adds the 45 optional platform-binary entries for other
+    platforms. The installed tree on each host has exactly one platform binary each for esbuild and oxc-parser
+    (§7).
 - **`pnpm audit`, all dependencies:**
   - **orval + zod scope:** 134 audited, 0 advisories at every severity (`results/t10-audit-orval-zod.json`).
   - **Full trial:** 164 audited, also 0 (`results/t10-audit-full-trial.json`).
@@ -291,6 +385,10 @@ The gate scope is orval 8.53.0 + zod 4.6.7, alone in a fresh pnpm 11.20.0 projec
   - (MIT OR CC0-1.0) 1: `type-fest`.
   - All are permissive.
 - **Full trial:** 121 packages, the same licence families (`results/t10-licences-full-trial.tsv`).
+- **The Linux-only binaries** (not in the darwin list) were read from their installed `package.json` on the Linux
+  hosts. `@esbuild/linux-arm64`, `@esbuild/linux-x64`, `@oxc-parser/binding-linux-arm64-gnu` and
+  `@oxc-parser/binding-linux-x64-gnu` are all MIT, and none has an install script. Other platforms' binaries (for
+  example Windows) were not inspected.
 
 ### 5.5 T12: performance (`t12-perf.mjs`, candidate configuration)
 
@@ -301,12 +399,20 @@ The gate scope is orval 8.53.0 + zod 4.6.7, alone in a fresh pnpm 11.20.0 projec
 
 | Host | Generation (ms, 5 runs) | Worst p95 parse (ms) | List | Median p95 (ms) |
 |---|---|---|---|---|
-| macOS arm64 | 340, 341, 352, 346, 341 | 0.299 | listAssets | 0.098 |
-| Linux arm64 (container) | 681, 741, 739, 729, 682 | 0.598 | listAssets | 0.159 |
-| Linux amd64 (emulated) | 1874, 2032, 1915, 1902, 2478 | 1.186 | listAssets | 0.271 |
+| macOS arm64 | 392, 385, 362, 362, 387 | 0.324 | listAssets | 0.093 |
+| Linux arm64 (container) | 473, 479, 499, 496, 504 | 0.597 | listPublishJobs | 0.112 |
+| Linux amd64 (emulated) | 1770, 1923, 1699, 1824, 1719 | 1.345 | listPublishJobs | 0.266 |
 
-The limits are 60 s for generation and 5 ms for p95, so the margin is at least 24x on generation and 4x on p95,
+These are from the final run (`results/t12-*.json`). The first run's numbers were within the same range: macOS
+340–352 ms, p95 0.299 ms.
+
+The limits are 60 s for generation and 5 ms for p95, so the margin is at least 30x on generation and 3.7x on p95,
 even under emulation.
+
+**Inputs.** Generation reads the full C-1 contract. Parsing uses the 34 list responses, with page sizes from 3.6 KB
+to 89 KB (`bytes` per list in the results). Items are maximal: every optional property is present, so the pages are
+larger than typical ones. Generation and parsing are timed separately, in different processes: generation is spawned
+orval; parsing is in-process `safeParse` only, with no JSON decoding.
 
 ## 6. Other findings for the owner
 
@@ -325,8 +431,36 @@ even under emulation.
 
 ## 7. Cross-platform reproducibility (T2 outside macOS)
 
-`results/hashes-{mac,linux-arm64,linux-amd64}.tsv` are identical (`diff` exit 0).
-`results/steps-*.tsv` are identical apart from the platform lines, and every step exits 0.
+`results/hashes-{mac,linux-arm64,linux-amd64}.tsv` are identical (`diff` exit 0, 24 files; the first push said 22, but the count was 21).
+
+`results/steps-*.tsv` record, per host:
+- the Node and pnpm versions;
+- the installed version of each tool, read from its own `package.json`: orval, @orval/zod, @orval/core,
+  openapi-typescript, @redocly/cli, zod, ajv, ajv-formats, typescript, yaml and esbuild;
+- whether the `tr_TR.UTF-8` locale exists;
+- every step's exit code.
+
+The three files are identical except these two lines, which are recorded as they are, not normalised:
+
+| Line | macOS arm64 | Linux arm64 | Linux amd64 |
+|---|---|---|---|
+| `platform` | darwin/arm64 | linux/arm64 | linux/x64 |
+| `locale tr_TR.UTF-8` | present | **absent** | **absent** |
+
+Every step exits 0, except `t5p-negative-control`, which exits 1 on all three hosts, as designed.
+
+**Platform-specific installed packages** (`results/packages-*.txt`, 121 on each host). The trees differ by exactly
+two native binary packages, which the frozen lockfile selects per platform:
+
+| | macOS arm64 | Linux arm64 | Linux amd64 |
+|---|---|---|---|
+| esbuild binary | `@esbuild/darwin-arm64@0.28.2` | `@esbuild/linux-arm64@0.28.2` | `@esbuild/linux-x64@0.28.2` |
+| oxc-parser binary | `@oxc-parser/binding-darwin-arm64@0.159.0` | `@oxc-parser/binding-linux-arm64-gnu@0.159.0` | `@oxc-parser/binding-linux-x64-gnu@0.159.0` |
+
+They do not change any output: every hash below matches.
+
+**The locale difference.** On Linux, `LC_ALL=tr_TR.UTF-8` falls back to the C locale, so the locale part of the T2
+variant was tested on macOS only.
 
 | File | sha256 (all three hosts) |
 |---|---|
@@ -337,7 +471,8 @@ even under emulation.
 | openapi-typescript `.ts` (runs 1 and 2) | `6f369c2c4087beeb3098dd642a77e38c36bb0b788244f8dcc4a7d3b5d67e2400` |
 | orval round-1 config `zod.gen.ts` (run 1, run 2, `TZ=Asia/Kolkata LC_ALL=tr_TR.UTF-8`, other cwd) | `3c28169866a8674a0d587250dfe2ae85a7946f2776504dd6d176719646d44c35` (4,138 lines) |
 | orval candidate `zod.gen.ts` (same four variants) | `c8e2765fdd60c244ec5f3c402dfc47e1e1161105089af3fd2dddc0d0ed811629` (4,192 lines) |
-| `t5-r1.json` / `t5-cand.json` | `0b1dd666…0b8d` / `b7aa221e…94de` |
+| `t5-r1.json` / `t5-cand.json` | `e36dc8c1…e941c9` / `5e77b019…f35ab8` |
+| `t5p-r1.json` = `t5p-cand.json` / `t5p-negative-control.json` | `9a6f8758…484416` / `54c33877…f4ea50` |
 | `t6-r1.json` / `t6-cand.json` | `bfbe6024…9296` / `9acb7f13…b9c` |
 
 The T7 summaries are also identical on all three hosts (compared, not hashed: they hold compiler messages).
@@ -382,17 +517,45 @@ pnpm licenses list --json       # exit 0
 | `orval.config.candidate.mjs` | the candidate configuration (not adopted, not locked) |
 | `run-round2.sh` | the runner used on all three hosts |
 | `trial-package.json`, `trial-pnpm-workspace.yaml`, `trial-pnpm-lock.yaml` | the exact trial install |
-| `results/` | T5/T6 full results, T7 results (round-1 summary only; full rows are 384 KB), T12 per host, hashes and steps per host, T10 audit, licences and lockfile |
+| `t5-preservation.mjs` | T5 closed-reject and open-preservation check on zod's output (G1), with its negative control in `run-round2.sh` |
+| `results/` | T5/T5-preservation/T6 full results, T7 results (round-1 summary only; full rows are 384 KB), T12 per host, hashes and steps per host, T10 audit, licences and lockfile |
 
 sha256 of the scripts as committed:
-- `corpus.mjs` `fb1cc6c986ba5f981359679f09df398569ee36997bd4ffa06a911fabb97a8480`
-- `t5-conformance.mjs` `e03eae39c1e2421f05678c03deca108b4e170658097c3cd221513f263c36ad2d`
+- `corpus.mjs` `d6b81d209f18fb9a69ac9414bd3092e472956ea993db9302cc18eda972af420f`
+- `t5-conformance.mjs` `4014445992937fc1f43c80f436ee35c44d5ad417de68be8d7b4796e49c0c136a`
+- `t5-preservation.mjs` `def79bde56f1b077307dc391e92eaa2d37d62ef4752a27df688b683a8bb777e1`
 - `t6-formats-patterns.mjs` `97e98e74543a88504e48387bb61ba607b03b0a937764d353dfb603562dfd6090`
 - `t7-types.mjs` `9eeab68082314b8b6eb7111bd3e58b0ea74332ae4fe72a41faa8de1b4f606d22`
 - `t12-perf.mjs` `baddd17417410b9bf2eaabd5543995fce55914667d0fbca6d38103bfe8e07d1b`
 - `unsupported-scan.mjs` `b3fab6a99747249014d979c00be0e6a86ecd1a61cdbeadb7a0034b5ff99de18c`
 - `orval.config.candidate.mjs` `f81ff1fc290ec2cab5a447a2a6786f52a9562f15b5af41bb540a93835324a4b2`
-- `run-round2.sh` `50872630668985aa067d2a64b1d8d1a8c75d2f7e0f1b7ecc6b572bb16a675c50`
+- `run-round2.sh` `52f9b0ccde757a679670de6c9b9be67a4b349dfcbbe6405655c01d8709868e36`
+
+## 9a. The owner's round-2 review criteria, one line each
+
+1. **T5: met (§5.1, §5.1a).** The complete §2.7.2 corpus plus `minProperties` is reported per mutation kind, not as
+   an aggregate. Closed objects reject 452/452. Extensible and provider fields are preserved deep-equal in zod's
+   output for 24/24 nodes (90 instances), under both configurations. A negative control proves the check can fail.
+2. **T6 and T7: met.**
+   - **T6 (§5.2):** checks runtime behaviour. Every value goes through the generated zod `safeParse` and Ajv at all
+     291 sites (16,110 instances).
+   - **T7 (§5.3):** is a type comparison under `tsc` 6.0.3 (strict settings): `z.output` of the generated zod
+     against the generated openapi-typescript types, in both directions, for 437 parts. It is not a compile-only
+     check.
+3. **T10: met, with one gap (§5.4).**
+   - **Covered:** the audit and the licence list cover the transitive tree. For orval and zod that is 91 installed
+     packages (2 direct, 89 transitive), with 134 lockfile entries audited. For the full trial it is 121 installed
+     and 164 audited. Install scripts are covered too (1, not needed).
+   - **Gap:** licences of other platforms' optional binaries were checked for Linux only.
+4. **T12: met (§5.5).**
+   - Generation (spawned orval, 5 runs) and parsing (in-process `safeParse`, 1,000 timed runs after 100 warm-up,
+     p50/p95/p99/max) are measured separately.
+   - The method and inputs are stated: all 34 list responses, 100 maximal items each.
+5. **Linux reproducibility: met (§7).**
+   - Exact Node, pnpm and tool versions are read and recorded per host.
+   - The generated files and inventory hashes match macOS byte for byte.
+   - The platform differences are recorded, not normalised: platform line, `tr_TR` locale absent on Linux, and two
+     native binary packages per host.
 
 ## 10. Recommendation (proposal only; the owner decides)
 
