@@ -43,6 +43,8 @@ jobs:
         with:
           # run.sh checks the baseline against a historical commit, so it needs full history.
           fetch-depth: 0
+      - name: Pull the test image (run.sh does not pull)
+        run: docker pull pgvector/pgvector:pg16
       - run: db/tests/run.sh all
 
   secret-scan:
