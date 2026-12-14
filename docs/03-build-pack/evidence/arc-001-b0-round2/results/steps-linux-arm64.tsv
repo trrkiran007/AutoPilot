@@ -1,0 +1,28 @@
+version	node	v24.18.0
+version	pnpm	11.20.0
+platform	linux/arm64
+inventory-run1	0
+inventory-run2	0
+inventory-diff	0
+ots-run1	0
+ots-run2	0
+gen-r1-run1	0
+gen-r1-run2	0
+gen-r1-env	0
+gen-r1-cwd	0
+coverage-r1	0
+tsc-r1	0
+t5-r1	0
+t6-r1	0
+t7-r1	0
+gen-cand-run1	0
+gen-cand-run2	0
+gen-cand-env	0
+gen-cand-cwd	0
+coverage-cand	0
+tsc-cand	0
+t5-cand	0
+t6-cand	0
+t7-cand	0
+unsupported-scan	0
+t12-cand	0

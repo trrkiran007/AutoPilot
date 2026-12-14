@@ -1,0 +1,36 @@
+{
+  "iterations": 6,
+  "final_exit": 0,
+  "found": [
+    {
+      "ptr": "#/components/schemas/TenantUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    },
+    {
+      "ptr": "#/components/schemas/WorkspaceUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    },
+    {
+      "ptr": "#/components/schemas/BrandUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    },
+    {
+      "ptr": "#/components/schemas/CampaignUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    },
+    {
+      "ptr": "#/components/schemas/ContentItemUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    },
+    {
+      "ptr": "#/components/schemas/AssetUpdate",
+      "message": "`minProperties` is not validated.",
+      "action": "delete minProperties=1"
+    }
+  ]
+}

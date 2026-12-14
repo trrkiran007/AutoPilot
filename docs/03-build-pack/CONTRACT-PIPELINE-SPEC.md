@@ -43,7 +43,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-67 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-68 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -731,6 +731,12 @@ whether to close D-3 and lock the generator. If any gate fails, the trial stops 
 owner. Nothing is built, and no other generator is substituted: an alternative would need its own compatibility trial
 and a new ruling. B1 stays blocked until the owner formally closes D-3.
 
+**Round 2 result (2026-12-14, for owner review).** Evidence: `docs/03-build-pack/evidence/arc-001-b0-round2/README.md`.
+With the round-1 configuration orval fails T5: zod accepts request bodies the contract rejects (`minProperties` on six
+PATCH bodies; `format: uri` on five bodies). A candidate configuration (`exactOptional` and two `schemaExtension`
+refinements) meets every gate's pass column, with listed differences. D-3 cannot close on the round-1 configuration;
+whether the candidate counts as "fixed by configuration" is for the owner. The generator is not locked.
+
 **Evidence format.** `docs/03-build-pack/evidence/arc-001-b0/README.md`, containing:
 1. Environment: OS, CPU architecture, Node and npm versions, every package pin, the contract commit and file sha256.
 2. Every command run, verbatim, and the scripts under `docs/03-build-pack/evidence/arc-001-b0/` (not run in CI).
@@ -1028,7 +1034,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-67)
+### 3.9 Added after the owner's reviews (AC-51 to AC-68)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1239,6 +1245,35 @@ no longer matches a finding.
 - **(mut)** Widen E-3 to a second component pointer: fails, because the entry has no exception register row.
 - The same stale check applies to E-1, E-2 and every baseline entry (AC-60).
 
+**AC-68 Copied schemas cannot drift apart (B1).** Owner, 2026-12-14 (B0 round 2 authorisation), verbatim: "Keep
+the explicit schemas rather than introducing a closed allOf composition that would reintroduce the issue D-4
+resolved." C-1 keeps two sets of deliberate copies, so `contracts:lint` includes one mandatory validator (not an
+optional diagnostic) that compares them as parsed JSON values, by deep equality including annotations
+(`description`, `example`); keyword order inside a schema object is ignored, property order is not:
+- **(a) `AuditEventDetail` and `AuditEvent`.** The first eleven entries of `AuditEventDetail.properties` have the
+  same names, in the same order, as the eleven entries of `AuditEvent.properties`, and each property schema is
+  deep-equal to its counterpart. `AuditEvent` has exactly eleven properties; if it gains or loses one, the check
+  fails until `AuditEventDetail` is changed to match. The subset of `AuditEventDetail.required` that names those
+  eleven properties equals `AuditEvent.required`.
+- **(b) `AutonomySettingsWrite` and `AutonomySettings`.** `properties.overrides.items`, `properties.quiet_hours`
+  and `properties.frequency` of `AutonomySettingsWrite` are each deep-equal to the same pointer under
+  `AutonomySettings`.
+
+The failure message names both pointers and the first differing keyword. Negative tests (QA, in
+`tests/contracts/`, each on a copy of the contract; each changes **one side only** and must fail, with the
+named pointer):
+- **(neg)** `AuditEvent` side only: add `maxLength: 500` to `properties.summary`; fails.
+- **(neg)** `AuditEventDetail` side only: the same change to its `properties.summary`; fails.
+- **(neg)** `AuditEvent` side only: add a twelfth property `source: { type: string }`; fails.
+- **(neg)** `AuditEventDetail` side only: swap the order of `entity_type` and `entity_id`; fails.
+- **(neg)** `AuditEvent` side only: add `summary` to `required`; fails.
+- **(neg)** `AutonomySettings` side only: change `quiet_hours.properties.start.pattern`; fails.
+- **(neg)** `AutonomySettingsWrite` side only: the same change; fails.
+- **(neg)** `AutonomySettings` side only: add `regenerate_text` to `overrides.items.properties.action.enum`; fails.
+- **(neg)** `AutonomySettingsWrite` side only: change `frequency.properties.max_posts_per_channel_per_day.maximum`
+  to 12; fails.
+- **(pos)** Each of the last five changes made on **both** sides together passes AC-68 (other ACs may still apply).
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1293,6 +1328,7 @@ no longer matches a finding.
 | | | | AC-65 | R1 | D-4, D-11 |
 | | | | AC-66 | R1 | D-4 |
 | | | | AC-67 | R1 | D-11 |
+| | | | AC-68 | R1 | D-4, B0R2-CD |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1333,6 +1369,10 @@ checked.
 
 Removed or weakened: none.
 
+**B0 round 2 (2026-12-14).** **Added:** AC-68 (the copy-drift invariant for `AuditEventDetail`/`AuditEvent` and
+`AutonomySettingsWrite`/`AutonomySettings`, a mandatory `contracts:lint` validator with one-side-only negative
+tests). Removed or weakened: none.
+
 ---
 
 ## 4. Test harness contract
@@ -1364,7 +1404,7 @@ Ordered steps. At most three implementers run at once (`CLAUDE.md` §4.6b), each
 | B0 | Generator trial (§2.11). **Round 1** done in this PR (evidence `evidence/arc-001-b0/`); owner ruled 2026-12-14: orval 8.53.0 preferred, hey-api rejected in its tested configuration, lock not approved. **Round 2 (owner's gates)** on the actual C-1 contract after C1 merges: T5 full Ajv-versus-zod corpus, T6 formats and patterns, T7 type agreement with `openapi-typescript`, T10 full dependency, install-script and licence audit, T12 performance, and cross-platform reproducibility outside macOS. Its own PR. **Owner gate: the owner formally closes D-3 on the round-2 evidence.** | `bp-architect` | `docs/03-build-pack/evidence/` | Round 1: none (done). Round 2: C1 merged | QA-1 |
 | C1 | Contract PR C-1 (§2.10): health, field errors, the D-4 values from the inventory (Appendices A, B, D, E), `x-bp-object-class`, flattened `AuditEventDetail`, `maxLength`s, lint config, baseline and exception register | `bp-architect` | `docs/03-build-pack/contracts/` | B0 round 1 reviewed (done); D-4 approved for the current contract (done); C-1's own separate review; D-11 conditions met. The baseline is captured from `main` at the C1 base (after C0, before C1) and becomes the frozen baseline when C1 merges. | QA-1 |
 | QA-1 | Tests written blind from §3 and §4, committed on `bp/ARC-001-qa` before any implementation merges | `bp-qa` | `tests/contracts/`, `apps/api/test/contract/` | this plan approved | B0, C1, B1 |
-| B1 | Pipeline: package, scripts (including `lint-baseline.ts`, with the four D-4 structural validators of AC-65 and the stale-suppression check of AC-67, both mandatory in `contracts:lint`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; B0 round 2 passed; **D-3 formally closed by the owner (blocked until then)** | QA-1 |
+| B1 | Pipeline: package, scripts (including `lint-baseline.ts`, with the four D-4 structural validators of AC-65, the stale-suppression check of AC-67 and the copy-drift validator of AC-68, all mandatory in `contracts:lint`), generated output, exceptions file, README, D-12 proofs | `bp-architect` | `packages/contracts/` | C1 merged; B0 round 2 passed; **D-3 formally closed by the owner (blocked until then)** | QA-1 |
 | B2 | CI jobs `toolchain` (§2.13), `contracts`, path ownership (§2.14); root scripts; exact `.nvmrc` and TypeScript pins; `.gitattributes`; ESLint and Prettier ignores and the import rule | `bp-devops` | `.github/`, root configuration, `scripts/`; the three app `package.json` TypeScript pins through stated handoffs | B1 merged | B3, B4 |
 | B3 | API boundary (§2.5): decorator, registry, decoder, interceptor, minimum exception filter, response diagnostic; health bound | `bp-backend` | `apps/api/src/platform/contract/`, `apps/api/src/app.module.ts`, `app.setup.ts`, `health.controller.ts`, `apps/api/package.json` | B1 merged | B2, B4 |
 | B4 | Web client (§2.8) | `bp-frontend-platform` | `apps/web/src/app/api/`, `apps/web/package.json` | B1 merged | B2, B3 |

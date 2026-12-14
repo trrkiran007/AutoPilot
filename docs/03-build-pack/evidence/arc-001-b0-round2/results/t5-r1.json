@@ -1,0 +1,871 @@
+{
+ "summary": {
+  "roots": 437,
+  "roots_missing_zod": 0,
+  "cases": 11330,
+  "agree": 11274,
+  "disagree": 56,
+  "zod_looser_on_request_parts": 11,
+  "zod_looser_total": 56,
+  "zod_stricter_total": 0,
+  "valid_instances_rejected_by_ajv": [],
+  "corpus_defects": [],
+  "by_kind": {
+   "valid": {
+    "cases": 437,
+    "disagree": 0
+   },
+   "example": {
+    "cases": 38,
+    "disagree": 0
+   },
+   "wrong-type": {
+    "cases": 3043,
+    "disagree": 0
+   },
+   "drop-required": {
+    "cases": 1549,
+    "disagree": 10
+   },
+   "unknown-key": {
+    "cases": 579,
+    "disagree": 0
+   },
+   "null": {
+    "cases": 2216,
+    "disagree": 0
+   },
+   "enum": {
+    "cases": 397,
+    "disagree": 0
+   },
+   "minimum": {
+    "cases": 238,
+    "disagree": 0
+   },
+   "non-integer": {
+    "cases": 255,
+    "disagree": 0
+   },
+   "maximum": {
+    "cases": 119,
+    "disagree": 0
+   },
+   "pattern": {
+    "cases": 54,
+    "disagree": 0
+   },
+   "maxLength": {
+    "cases": 230,
+    "disagree": 0
+   },
+   "format": {
+    "cases": 988,
+    "disagree": 0
+   },
+   "format-near-miss": {
+    "cases": 988,
+    "disagree": 34
+   },
+   "minProperties": {
+    "cases": 12,
+    "disagree": 12
+   },
+   "minLength": {
+    "cases": 112,
+    "disagree": 0
+   },
+   "map-good": {
+    "cases": 19,
+    "disagree": 0
+   },
+   "map-wrong": {
+    "cases": 19,
+    "disagree": 0
+   },
+   "maxItems": {
+    "cases": 18,
+    "disagree": 0
+   },
+   "minItems": {
+    "cases": 10,
+    "disagree": 0
+   },
+   "const": {
+    "cases": 7,
+    "disagree": 0
+   },
+   "branch": {
+    "cases": 2,
+    "disagree": 0
+   }
+  }
+ },
+ "looser": {
+  "minProperties | TenantUpdate": {
+   "count": 2,
+   "first": [
+    "schema TenantUpdate @/",
+    "updateTenant body @/"
+   ]
+  },
+  "drop-required | Workspace": {
+   "count": 5,
+   "first": [
+    "schema Workspace @/ -timezone",
+    "listWorkspaces response 200 @/data/0 -timezone",
+    "createWorkspace response 201 @/ -timezone"
+   ]
+  },
+  "minProperties | WorkspaceUpdate": {
+   "count": 2,
+   "first": [
+    "schema WorkspaceUpdate @/",
+    "updateWorkspace body @/"
+   ]
+  },
+  "minProperties | BrandUpdate": {
+   "count": 2,
+   "first": [
+    "schema BrandUpdate @/",
+    "updateBrand body @/"
+   ]
+  },
+  "format-near-miss | KnowledgeSourceCreate/properties/url": {
+   "count": 2,
+   "first": [
+    "schema KnowledgeSourceCreate @/url",
+    "createKnowledgeSource body @/url"
+   ]
+  },
+  "format-near-miss | OAuthStartResponse/properties/authorize_url": {
+   "count": 3,
+   "first": [
+    "schema OAuthStartResponse @/authorize_url",
+    "startOAuthConnection response 200 @/authorize_url",
+    "reauthorizeConnection response 200 @/authorize_url"
+   ]
+  },
+  "minProperties | CampaignUpdate": {
+   "count": 2,
+   "first": [
+    "schema CampaignUpdate @/",
+    "updateCampaign body @/"
+   ]
+  },
+  "format-near-miss | ContentVersionCreate/properties/body/properties/variants/items/properties/link_url": {
+   "count": 4,
+   "first": [
+    "schema ContentItemCreate @/draft/body/variants/0/link_url",
+    "schema ContentVersionCreate @/body/variants/0/link_url",
+    "createContentItem body @/draft/body/variants/0/link_url"
+   ]
+  },
+  "minProperties | ContentItemUpdate": {
+   "count": 2,
+   "first": [
+    "schema ContentItemUpdate @/",
+    "updateContentItem body @/"
+   ]
+  },
+  "format-near-miss | Asset/properties/read_url": {
+   "count": 7,
+   "first": [
+    "schema Asset @/read_url",
+    "schema AssetUploadGrant @/asset/read_url",
+    "listAssets response 200 @/data/0/read_url"
+   ]
+  },
+  "format-near-miss | AssetUploadGrant/properties/upload/properties/url": {
+   "count": 2,
+   "first": [
+    "schema AssetUploadGrant @/upload/url",
+    "createAssetUpload response 201 @/upload/url"
+   ]
+  },
+  "minProperties | AssetUpdate": {
+   "count": 2,
+   "first": [
+    "schema AssetUpdate @/",
+    "updateAsset body @/"
+   ]
+  },
+  "format-near-miss | ExternalApprovalLinkIssued/properties/url": {
+   "count": 2,
+   "first": [
+    "schema ExternalApprovalLinkIssued @/url",
+    "createExternalApprovalLink response 201 @/url"
+   ]
+  },
+  "format-near-miss | ExternalApproval/properties/content/properties/media/items/properties/url": {
+   "count": 2,
+   "first": [
+    "schema ExternalApproval @/content/media/0/url",
+    "getExternalApproval response 200 @/content/media/0/url"
+   ]
+  },
+  "drop-required | PublishJob": {
+   "count": 5,
+   "first": [
+    "schema PublishJob @/ -max_attempts",
+    "listPublishJobs response 200 @/data/0 -max_attempts",
+    "getPublishJob response 200 @/ -max_attempts"
+   ]
+  },
+  "format-near-miss | UnknownOutcomeResolution/properties/platform_post_url": {
+   "count": 2,
+   "first": [
+    "schema UnknownOutcomeResolution @/platform_post_url",
+    "resolveUnknownOutcome body @/platform_post_url"
+   ]
+  },
+  "format-near-miss | PlatformPost/properties/platform_url": {
+   "count": 4,
+   "first": [
+    "schema PlatformPost @/platform_url",
+    "listPublishedPosts response 200 @/data/0/platform_url",
+    "getPublishedPost response 200 @/platform_url"
+   ]
+  },
+  "format-near-miss | PublishKit/properties/media/items/properties/url": {
+   "count": 2,
+   "first": [
+    "schema PublishKit @/media/0/url",
+    "getPublishKit response 200 @/media/0/url"
+   ]
+  },
+  "format-near-miss | PublishKit/properties/deep_link": {
+   "count": 2,
+   "first": [
+    "schema PublishKit @/deep_link",
+    "getPublishKit response 200 @/deep_link"
+   ]
+  },
+  "format-near-miss | AssistedTaskComplete/properties/platform_post_url": {
+   "count": 2,
+   "first": [
+    "schema AssistedTaskComplete @/platform_post_url",
+    "completeAssistedTask body @/platform_post_url"
+   ]
+  }
+ },
+ "stricter": {},
+ "disagreements": [
+  {
+   "root": "schema TenantUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/TenantUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema Workspace",
+   "part": "schema",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/Workspace @/ -timezone",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"name\":\"SSSSSSSSS\",\"slug\":\"synthetic-slug\",\"created_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "schema WorkspaceUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/WorkspaceUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema BrandUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/BrandUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema KnowledgeSourceCreate",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/KnowledgeSourceCreate/properties/url @/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"kind\":\"url\",\"url\":\"https://example.test/a b\",\"asset_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\"}"
+  },
+  {
+   "root": "schema OAuthStartResponse",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/OAuthStartResponse/properties/authorize_url @/authorize_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"authorize_url\":\"https://example.test/a b\",\"state_expires_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "schema CampaignUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/CampaignUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema ContentItemCreate",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items/properties/link_url @/draft/body/variants/0/link_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"content_type\":\"post\",\"campaign_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"pillar_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"scheduled_for\":\"2026-12-14T10:00:00+05:30\",\"draft\":{\"body\":{\"variants\":[{\"platform\":\"instagram\",\"variant_label\":\"SSSSSSSSS\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\""
+  },
+  {
+   "root": "schema ContentItemUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/ContentItemUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema ContentVersionCreate",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items/properties/link_url @/body/variants/0/link_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"body\":{\"variants\":[{\"platform\":\"instagram\",\"variant_label\":\"SSSSSSSSS\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"link_url\":\"https://example.test/a b\"}]},\"media\":[{\"asset_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"position\":0,\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\"}],\"generated_by\":"
+  },
+  {
+   "root": "schema Asset",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"rights_confirm"
+  },
+  {
+   "root": "schema AssetUploadGrant",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/asset/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"asset\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"right"
+  },
+  {
+   "root": "schema AssetUploadGrant",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/AssetUploadGrant/properties/upload/properties/url @/upload/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"asset\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"right"
+  },
+  {
+   "root": "schema AssetUpdate",
+   "part": "schema",
+   "request": false,
+   "kind": "minProperties",
+   "at": "#/components/schemas/AssetUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "schema ExternalApprovalLinkIssued",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ExternalApprovalLinkIssued/properties/url @/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"link\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"recipient_label\":\"SSSSSSSSS\",\"state\":\"active\",\"expires_at\":\"2026-12-14T10:00:00+05:30\",\"used_at\":\"2026-12-14T10:00:00+05:30\",\"created_by\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"created"
+  },
+  {
+   "root": "schema ExternalApproval",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ExternalApproval/properties/content/properties/media/items/properties/url @/content/media/0/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"brand_name\":\"SSSSSSSSS\",\"recipient_label\":\"SSSSSSSSS\",\"content\":{\"caption_by_platform\":{\"k1\":\"SSSSSSSSS\"},\"media\":[{\"url\":\"https://example.test/a b\",\"provenance\":\"real_photo\"}]},\"expires_at\":\"2026-12-14T10:00:00+05:30\",\"choices\":[\"approve\"]}"
+  },
+  {
+   "root": "schema PublishJob",
+   "part": "schema",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/PublishJob @/ -max_attempts",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"content_version_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_i"
+  },
+  {
+   "root": "schema UnknownOutcomeResolution",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/UnknownOutcomeResolution/properties/platform_post_url @/platform_post_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"outcome\":\"published\",\"platform_post_url\":\"https://example.test/a b\",\"note\":\"SSSSSSSSS\"}"
+  },
+  {
+   "root": "schema PlatformPost",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PlatformPost/properties/platform_url @/platform_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_job_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"source\":\"automated\",\"state\":\"live\",\"platform_post_ref\":\"SSSSSSSSS\",\"platform_url\":"
+  },
+  {
+   "root": "schema PublishKit",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PublishKit/properties/media/items/properties/url @/media/0/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"task_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"platform\":\"instagram\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"media\":[{\"url\":\"https://example.test/a b\",\"provenance\":\"real_photo\",\"file_name\":\"SSSSSSSSS\"}],\"deep_link\":\"https://example.test/synthetic\",\"approved_version_id\":\"6f1c2d3e-4b5a-4c6"
+  },
+  {
+   "root": "schema PublishKit",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PublishKit/properties/deep_link @/deep_link",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"task_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"platform\":\"instagram\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"media\":[{\"url\":\"https://example.test/synthetic\",\"provenance\":\"real_photo\",\"file_name\":\"SSSSSSSSS\"}],\"deep_link\":\"https://example.test/a b\",\"approved_version_id\":\"6f1c2d3e-4b5a-4c6"
+  },
+  {
+   "root": "schema AssistedTaskComplete",
+   "part": "schema",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/AssistedTaskComplete/properties/platform_post_url @/platform_post_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"platform_post_url\":\"https://example.test/a b\",\"completed_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "updateTenant body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/TenantUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "listWorkspaces response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/Workspace @/data/0 -timezone",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"data\":[{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"name\":\"SSSSSSSSS\",\"slug\":\"synthetic-slug\",\"created_at\":\"2026-12-14T10:00:00+05:30\"}],\"page\":{\"limit\":1,\"next_cursor\":\"SSSSSSSSS\",\"has_more\":true}}"
+  },
+  {
+   "root": "createWorkspace response 201",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/Workspace @/ -timezone",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"name\":\"SSSSSSSSS\",\"slug\":\"synthetic-slug\",\"created_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "getWorkspace response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/Workspace @/ -timezone",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"name\":\"SSSSSSSSS\",\"slug\":\"synthetic-slug\",\"created_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "updateWorkspace body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/WorkspaceUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "updateWorkspace response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/Workspace @/ -timezone",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"name\":\"SSSSSSSSS\",\"slug\":\"synthetic-slug\",\"created_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "updateBrand body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/BrandUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "createKnowledgeSource body",
+   "part": "body",
+   "request": true,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/KnowledgeSourceCreate/properties/url @/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"kind\":\"url\",\"url\":\"https://example.test/a b\",\"asset_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\"}"
+  },
+  {
+   "root": "startOAuthConnection response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/OAuthStartResponse/properties/authorize_url @/authorize_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"authorize_url\":\"https://example.test/a b\",\"state_expires_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "reauthorizeConnection response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/OAuthStartResponse/properties/authorize_url @/authorize_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"authorize_url\":\"https://example.test/a b\",\"state_expires_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "updateCampaign body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/CampaignUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "createContentItem body",
+   "part": "body",
+   "request": true,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items/properties/link_url @/draft/body/variants/0/link_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"content_type\":\"post\",\"campaign_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"pillar_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"scheduled_for\":\"2026-12-14T10:00:00+05:30\",\"draft\":{\"body\":{\"variants\":[{\"platform\":\"instagram\",\"variant_label\":\"SSSSSSSSS\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\""
+  },
+  {
+   "root": "updateContentItem body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/ContentItemUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "createContentVersion body",
+   "part": "body",
+   "request": true,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items/properties/link_url @/body/variants/0/link_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"body\":{\"variants\":[{\"platform\":\"instagram\",\"variant_label\":\"SSSSSSSSS\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"link_url\":\"https://example.test/a b\"}]},\"media\":[{\"asset_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"position\":0,\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\"}],\"generated_by\":"
+  },
+  {
+   "root": "listAssets response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/data/0/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"data\":[{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"right"
+  },
+  {
+   "root": "createAssetUpload response 201",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/asset/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"asset\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"right"
+  },
+  {
+   "root": "createAssetUpload response 201",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/AssetUploadGrant/properties/upload/properties/url @/upload/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"asset\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"right"
+  },
+  {
+   "root": "completeAssetUpload response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"rights_confirm"
+  },
+  {
+   "root": "getAsset response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"rights_confirm"
+  },
+  {
+   "root": "updateAsset body",
+   "part": "body",
+   "request": true,
+   "kind": "minProperties",
+   "at": "#/components/schemas/AssetUpdate @/",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{}"
+  },
+  {
+   "root": "updateAsset response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/Asset/properties/read_url @/read_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"mime_type\":\"image/jpeg\",\"size_bytes\":1,\"width\":1,\"height\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provenance\":\"real_photo\",\"alt_text\":\"SSSSSSSSS\",\"rights_confirm"
+  },
+  {
+   "root": "createExternalApprovalLink response 201",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ExternalApprovalLinkIssued/properties/url @/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"link\":{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"recipient_label\":\"SSSSSSSSS\",\"state\":\"active\",\"expires_at\":\"2026-12-14T10:00:00+05:30\",\"used_at\":\"2026-12-14T10:00:00+05:30\",\"created_by\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"created"
+  },
+  {
+   "root": "getExternalApproval response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/ExternalApproval/properties/content/properties/media/items/properties/url @/content/media/0/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"brand_name\":\"SSSSSSSSS\",\"recipient_label\":\"SSSSSSSSS\",\"content\":{\"caption_by_platform\":{\"k1\":\"SSSSSSSSS\"},\"media\":[{\"url\":\"https://example.test/a b\",\"provenance\":\"real_photo\"}]},\"expires_at\":\"2026-12-14T10:00:00+05:30\",\"choices\":[\"approve\"]}"
+  },
+  {
+   "root": "listPublishJobs response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/PublishJob @/data/0 -max_attempts",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"data\":[{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"content_version_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_"
+  },
+  {
+   "root": "getPublishJob response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/PublishJob @/ -max_attempts",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"content_version_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_i"
+  },
+  {
+   "root": "cancelPublishJob response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/PublishJob @/ -max_attempts",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"content_version_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_i"
+  },
+  {
+   "root": "resolveUnknownOutcome body",
+   "part": "body",
+   "request": true,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/UnknownOutcomeResolution/properties/platform_post_url @/platform_post_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"outcome\":\"published\",\"platform_post_url\":\"https://example.test/a b\",\"note\":\"SSSSSSSSS\"}"
+  },
+  {
+   "root": "resolveUnknownOutcome response 200",
+   "part": "response",
+   "request": false,
+   "kind": "drop-required",
+   "at": "#/components/schemas/PublishJob @/ -max_attempts",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"content_version_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"approval_request_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_i"
+  },
+  {
+   "root": "listPublishedPosts response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PlatformPost/properties/platform_url @/data/0/platform_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"data\":[{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_job_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"source\":\"automated\",\"state\":\"live\",\"platform_post_ref\":\"SSSSSSSSS\",\"platf"
+  },
+  {
+   "root": "getPublishedPost response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PlatformPost/properties/platform_url @/platform_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_job_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"source\":\"automated\",\"state\":\"live\",\"platform_post_ref\":\"SSSSSSSSS\",\"platform_url\":"
+  },
+  {
+   "root": "getPublishKit response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PublishKit/properties/media/items/properties/url @/media/0/url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"task_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"platform\":\"instagram\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"media\":[{\"url\":\"https://example.test/a b\",\"provenance\":\"real_photo\",\"file_name\":\"SSSSSSSSS\"}],\"deep_link\":\"https://example.test/synthetic\",\"approved_version_id\":\"6f1c2d3e-4b5a-4c6"
+  },
+  {
+   "root": "getPublishKit response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PublishKit/properties/deep_link @/deep_link",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"task_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"platform\":\"instagram\",\"caption\":\"SSSSSSSSS\",\"hashtags\":[\"SSSSSSSSS\"],\"media\":[{\"url\":\"https://example.test/synthetic\",\"provenance\":\"real_photo\",\"file_name\":\"SSSSSSSSS\"}],\"deep_link\":\"https://example.test/a b\",\"approved_version_id\":\"6f1c2d3e-4b5a-4c6"
+  },
+  {
+   "root": "completeAssistedTask body",
+   "part": "body",
+   "request": true,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/AssistedTaskComplete/properties/platform_post_url @/platform_post_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"platform_post_url\":\"https://example.test/a b\",\"completed_at\":\"2026-12-14T10:00:00+05:30\"}"
+  },
+  {
+   "root": "completeAssistedTask response 200",
+   "part": "response",
+   "request": false,
+   "kind": "format-near-miss",
+   "at": "#/components/schemas/PlatformPost/properties/platform_url @/platform_url",
+   "ajv": false,
+   "zod": true,
+   "agree": false,
+   "inst": "{\"id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"workspace_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"connected_account_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"publish_job_id\":\"6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\",\"source\":\"automated\",\"state\":\"live\",\"platform_post_ref\":\"SSSSSSSSS\",\"platform_url\":"
+  }
+ ]
+}

@@ -272,6 +272,16 @@ Spec: `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` §2.3.3, §2.3.4, AC-60, AC
 | C1-BL | Lint baseline | "Approve." The 134 inherited findings (110 `operation-4xx-response`, 24 `tag-description`) are frozen from `main` at the C-1 base, after C0 and before C1. After C1 merges the baseline is shrink-only, and new findings need separate exceptions. E-2 and E-3 stay outside the baseline. Skipping the 24 optional tag descriptions is accepted. | Approved (owner, 2026-12-14, PR #8) | `contracts/lint-baseline.json`; spec §2.3.3, AC-60 |
 | C1-D4X | Four non-configurable D-4 checks: (a) `properties` without `type`; (b) a composition wrapper with `additionalProperties`; (c) a wrapper with `x-bp-object-class` and class/value agreement; (d) an `allOf` with a closed branch | "Approve conditionally" deferral to B1. Required B1 safeguards: (1) explicit validators for all four conditions; (2) an independent negative mutation test for each; (3) mandatory in `contracts:lint`, not optional diagnostics; (4) "Until B1 is active, every intervening OpenAPI contract PR must include an independent manual review of these four conditions. Do not rely on the current inventory script as if it already covers them." | Approved with conditions; conditions pending (B1) | Spec AC-65, AC-66, §2.3.4 interim rule |
 
+### ARC-001-B0 round 2: copied schemas, decided 2026-12-14
+
+The product owner ruled on 2026-12-14, when authorising B0 round 2 after C-1 merged (59fc319). C-1 flattened
+`AuditEventDetail` and keeps `AutonomySettingsWrite`'s `overrides.items`, `quiet_hours` and `frequency` as copies of
+the `AutonomySettings` read-side shapes. Spec: `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` AC-68.
+
+| ID | Subject | Owner's ruling | Status | Where |
+|---|---|---|---|---|
+| B0R2-CD | Explicit copies versus composition for `AuditEventDetail`/`AuditEvent` and `AutonomySettingsWrite`/`AutonomySettings` | "Keep the explicit schemas rather than introducing a closed allOf composition that would reintroduce the issue D-4 resolved." B1 adds a copy-drift invariant with negative tests proving that changing either side alone fails. | Decided (owner, 2026-12-14); B1 condition: AC-68 | Spec AC-68 |
+
 
 ## Open questions
 
