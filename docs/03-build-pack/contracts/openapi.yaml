@@ -1072,7 +1072,13 @@ paths:
         - { name: error, in: query, required: false, schema: { type: string } }
       responses:
         "302":
-          description: Redirect to the workspace channels page.
+          description: |
+            Success response. The callback is a top-level browser navigation from the platform, so it completes
+            with a redirect back into the app, never with a 2xx body: the browser must not be left on an API URL,
+            and no code, token or platform payload is ever rendered. Every callback with a valid `state` gets this
+            redirect, with `result=connected`, `denied` or `error`. Only a missing, expired or reused `state`
+            returns 400. The linter's `operation-2xx-response` rule does not count 3xx as success; the reviewed
+            exception is in `.redocly.lint-ignore.yaml` next to this file.
           headers:
             Location:
               description: "/w/{workspaceSlug}/channels?result=...&correlation_id=..."
