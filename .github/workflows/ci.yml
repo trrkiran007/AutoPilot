@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -38,14 +40,29 @@ jobs:
     name: database suite
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # pgvector/pgvector:pg16, pulled 2026-12-14 (multi-arch index digest).
+      BP_PG_IMAGE: pgvector/pgvector@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+      # A dropped test must fail CI. Changing this count needs a stated reason in the PR (bp-qa owns db/tests).
+      EXPECTED_DB_TESTS: '119'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # run.sh checks the baseline against a historical commit, so it needs full history.
           fetch-depth: 0
-      - name: Pull the test image (run.sh does not pull)
-        run: docker pull pgvector/pgvector:pg16
-      - run: db/tests/run.sh all
+          persist-credentials: false
+      - name: Pull the test image by digest (run.sh does not pull)
+        run: docker pull "$BP_PG_IMAGE"
+      - name: Run the database suite and check the count
+        run: |
+          set -o pipefail
+          db/tests/run.sh all | tee db-tests.log
+          line="$(grep -E '^# tests: [0-9]+ +passed: [0-9]+ +failed: [0-9]+' db-tests.log | tail -n 1)"
+          echo "summary: ${line:-<none>}; expected ${EXPECTED_DB_TESTS} passed, 0 failed"
+          [ "$line" = "# tests: ${EXPECTED_DB_TESTS}  passed: ${EXPECTED_DB_TESTS}  failed: 0" ] || {
+            echo "::error::DB suite did not report exactly ${EXPECTED_DB_TESTS} passed and 0 failed"
+            exit 1
+          }
 
   secret-scan:
     name: secret scan
@@ -58,6 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
