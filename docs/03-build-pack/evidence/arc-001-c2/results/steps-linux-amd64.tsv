@@ -1,0 +1,41 @@
+version	node	v24.18.0
+version	pnpm	11.20.0
+platform	linux/x64
+installed	orval	8.53.0
+installed	@orval/zod	8.53.0
+installed	@orval/core	8.53.0
+installed	openapi-typescript	7.13.0
+installed	@redocly/cli	2.91.0
+installed	zod	4.6.7
+installed	ajv	8.20.0
+installed	ajv-formats	3.0.1
+installed	typescript	6.0.3
+installed	yaml	2.9.1
+installed	esbuild	0.28.2
+locale	tr_TR.UTF-8	absent
+lockfile	225abd613dc6e5a1fe398008c91d3b5143e0d26dbe3673f8243db3b32d5dc2e0
+lint-strict	0
+inventory-run1	0
+inventory-run2	0
+inventory-diff	0
+ots-run1	0
+ots-run2	0
+gen-r1-run1	0
+gen-r1-run2	0
+gen-r1-env	0
+gen-r1-cwd	0
+gen-cand-run1	0
+gen-cand-run2	0
+gen-cand-env	0
+gen-cand-cwd	0
+gen-cand-c1	0
+regression-c2	0
+regression-negative-control-c1	1
+coverage-cand	0
+tsc-cand	0
+t5-cand	0
+t5p-cand	0
+t6-cand	0
+t7-cand	0
+unsupported-scan	0
+t12-cand	0

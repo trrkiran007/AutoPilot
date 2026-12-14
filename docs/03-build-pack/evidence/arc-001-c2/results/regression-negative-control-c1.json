@@ -1,0 +1,229 @@
+{
+ "summary": {
+  "cases": 22,
+  "hold": 12,
+  "failed": 10,
+  "by_rule": {
+   "R1": {
+    "cases": 5,
+    "hold": 5
+   },
+   "R2": {
+    "cases": 5,
+    "hold": 0
+   },
+   "R3": {
+    "cases": 5,
+    "hold": 5
+   },
+   "R4": {
+    "cases": 5,
+    "hold": 0
+   },
+   "R5": {
+    "cases": 2,
+    "hold": 2
+   }
+  }
+ },
+ "results": [
+  {
+   "rule": "R1",
+   "id": "schema Workspace",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R2",
+   "id": "schema Workspace -timezone",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R1",
+   "id": "getWorkspace response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R2",
+   "id": "getWorkspace response -timezone",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R1",
+   "id": "createWorkspace response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R2",
+   "id": "createWorkspace response -timezone",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R1",
+   "id": "updateWorkspace response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R2",
+   "id": "updateWorkspace response -timezone",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R1",
+   "id": "listWorkspaces response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R2",
+   "id": "listWorkspaces response -timezone",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R3",
+   "id": "schema PublishJob",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R4",
+   "id": "schema PublishJob -max_attempts",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R3",
+   "id": "getPublishJob response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R4",
+   "id": "getPublishJob response -max_attempts",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R3",
+   "id": "cancelPublishJob response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R4",
+   "id": "cancelPublishJob response -max_attempts",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R3",
+   "id": "resolveUnknownOutcome response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R4",
+   "id": "resolveUnknownOutcome response -max_attempts",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R3",
+   "id": "listPublishJobs response",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": ""
+  },
+  {
+   "rule": "R4",
+   "id": "listPublishJobs response -max_attempts",
+   "want": "reject",
+   "zod": "accept",
+   "ajv": "reject",
+   "holds": false,
+   "note": ""
+  },
+  {
+   "rule": "R5",
+   "id": "schema WorkspaceCreate without timezone",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": "output timezone = \"Asia/Kolkata\""
+  },
+  {
+   "rule": "R5",
+   "id": "createWorkspace body without timezone",
+   "want": "accept",
+   "zod": "accept",
+   "ajv": "accept",
+   "holds": true,
+   "note": "output timezone = \"Asia/Kolkata\""
+  }
+ ]
+}

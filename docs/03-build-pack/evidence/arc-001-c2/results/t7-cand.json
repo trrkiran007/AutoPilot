@@ -1,0 +1,397 @@
+{
+ "summary": {
+  "parts_checked": 437,
+  "assertions": 874,
+  "tsc_exit": 2,
+  "failing_assertions": 34,
+  "parts_with_mismatch": 34,
+  "by_class": {
+   "E3 optional in one, required in the other (default) | ots->zod | query": 33,
+   "E3 optional in one, required in the other (default) | ots->zod | body": 1
+  },
+  "other_tsc_output": [],
+  "e3_rows": 34,
+  "e3_normalised_mutually_assignable": 34,
+  "e3_still_failing_after_normalisation": [],
+  "normalisation_tsc_exit": 0,
+  "residual_unexplained": 0
+ },
+ "rows": [
+  {
+   "id": "listSessions query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listMemberships query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listUsageLedger query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; meter?: \"ai_credit\" | \"image_generated\" | \"image_uploaded_bytes\" | \"publish_attempt\" | \"model_call\"; from?: string; to?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listWorkspaces query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listMembers query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listInvitations query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"pending\" | \"accepted\" | \"revoked\" | \"expired\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listBrands query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listBrandProfileVersions query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listBrandRules query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; kind?: \"do\" | \"dont\" | \"prohibited_claim\" | \"example_copy\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listBrandRuleVersions query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listKnowledgeSources query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listSocialConnections query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"paused\" | \"active\" | \"revoked\" | \"needs_reauth\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listConnectedAccounts query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ platform?: \"instagram\" | \"facebook_page\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; platform?: \"instagram\" | \"facebook_page\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ platform?: \"instagram\" | \"facebook_page\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; platform?: \"instagram\" | \"facebook_page\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ platform?: \"instagram\" | \"facebook_page\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; platform?: \"instagram\" | \"facebook_page\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listCapabilitySnapshots query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ latest?: boolean; limit?: number; cursor?: string; }' is not assignable to type '{ latest: boolean; limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"latest\"' is optional in type '{ latest?: boolean; limit?: number; cursor?: string; }' but required in type '{ latest: boolean; limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"latest\"' is optional in type '{ latest?: boolean; limit?: number; cursor?: string; }' but required in type '{ latest: boolean; limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "latest",
+    "limit"
+   ]
+  },
+  {
+   "id": "listPolicyRules query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listAutonomySettingsVersions query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listPauses query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ workspace_id?: string; active?: boolean; limit?: number; cursor?: string; }' is not assignable to type '{ active: boolean; limit: number; workspace_id?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"active\"' is optional in type '{ workspace_id?: string; active?: boolean; limit?: number; cursor?: string; }' but required in type '{ active: boolean; limit: number; workspace_id?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"active\"' is optional in type '{ workspace_id?: string; active?: boolean; limit?: number; cursor?: string; }' but required in type '{ active: boolean; limit: number; workspace_id?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "active",
+    "limit"
+   ]
+  },
+  {
+   "id": "listCampaigns query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"active\" | \"draft\" | \"completed\" | \"archived\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listContentPillars query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listContentItems query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"paused\" | \"draft\" | \"archived\" | \"in_review\" | \"approved\" | \"scheduled\" | \"published\"; campaign_id?: string; sort?: \"updated_at\" | \"scheduled_for\" | \"-updated_at\" | \"-scheduled_for\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listContentVersions query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listAssets query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; provenance?: \"real_photo\" | \"render\" | \"ai_generated\"; status?: \"pending\" | \"deleting\" | \"ready\" | \"rejected\" | \"deleted\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listApprovalRequests query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; status?: \"pending\" | \"expired\" | \"approved\" | \"rejected\" | \"changes_requested\" | \"superseded\" | \"withdrawn\"; sort?: \"requested_at\" | \"-requested_at\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listApprovalEvents query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ approval_request_id?: string; workspace_id?: string; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; approval_request_id?: string; workspace_id?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ approval_request_id?: string; workspace_id?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; approval_request_id?: string; workspace_id?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ approval_request_id?: string; workspace_id?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; approval_request_id?: string; workspace_id?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listExternalApprovalLinks query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listPublishJobs query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_id?: string; li...' is not assignable to type '{ limit: number; \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_...' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_id?: string; li...' but required in type '{ limit: number; \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_...'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_id?: string; li...' but required in type '{ limit: number; \"filter[state]\"?: \"paused\" | \"rate_limited\" | \"queued\" | \"cancelled\" | \"needs_reauth\" | \"published\" | \"held\" | \"sending\" | \"reconciling\" | \"failed_retryable\" | \"failed_terminal\" | \"unknown_needs_review\" | \"assisted_pending\"; sort?: \"updated_at\" | ... 2 more ... | \"-scheduled_for\"; connected_account_...'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listPublishAttempts query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "getCalendar query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ from: string; to: string; campaign_id?: string; connected_account_id?: string; limit?: number; cursor?: string; }' is not assignable to type '{ from: string; to: string; limit: number; campaign_id?: string; connected_account_id?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ from: string; to: string; campaign_id?: string; connected_account_id?: string; limit?: number; cursor?: string; }' but required in type '{ from: string; to: string; limit: number; campaign_id?: string; connected_account_id?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ from: string; to: string; campaign_id?: string; connected_account_id?: string; limit?: number; cursor?: string; }' but required in type '{ from: string; to: string; limit: number; campaign_id?: string; connected_account_id?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listPublishedPosts query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; source?: \"assisted\" | \"automated\"; sort?: \"published_at\" | \"-published_at\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listPostMetrics query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ from?: string; to?: string; connected_account_id?: string; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; from?: string; to?: string; connected_account_id?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ from?: string; to?: string; connected_account_id?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; from?: string; to?: string; connected_account_id?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ from?: string; to?: string; connected_account_id?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; from?: string; to?: string; connected_account_id?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listAssistedTasks query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; limit?: number; cursor?: string; }' but required in type '{ limit: number; state?: \"cancelled\" | \"expired\" | \"completed\" | \"open\"; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "listAuditEvents query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; limit?: number; cursor?: string; }' but required in type '{ limit: number; workspace_id?: string; entity_type?: string; entity_id?: string; actor_ref?: string; event_type?: string; from?: string; to?: string; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  },
+  {
+   "id": "exportAuditEvents body",
+   "part": "body",
+   "dir": "ots->zod",
+   "msg": "Type '{ workspace_id?: string; from: string; to: string; format?: \"csv\"; }' is not assignable to type '{ from: string; to: string; format: \"csv\"; workspace_id?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"format\"' is optional in type '{ workspace_id?: string; from: string; to: string; format?: \"csv\"; }' but required in type '{ from: string; to: string; format: \"csv\"; workspace_id?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"format\"' is optional in type '{ workspace_id?: string; from: string; to: string; format?: \"csv\"; }' but required in type '{ from: string; to: string; format: \"csv\"; workspace_id?: string; }'.",
+   "normalised_keys": [
+    "format"
+   ]
+  },
+  {
+   "id": "listDataRequests query",
+   "part": "query",
+   "dir": "ots->zod",
+   "msg": "Type '{ limit?: number; cursor?: string; }' is not assignable to type '{ limit: number; cursor?: string; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n  Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "class": "E3 optional in one, required in the other (default)",
+   "leaf": "Property '\"limit\"' is optional in type '{ limit?: number; cursor?: string; }' but required in type '{ limit: number; cursor?: string; }'.",
+   "normalised_keys": [
+    "limit"
+   ]
+  }
+ ]
+}
