@@ -1176,3 +1176,132 @@ describe('round 5 NIT 2: the Appendix C check fails closed', () => {
     expect(await setup((t) => t)).toEqual([]);
   });
 });
+
+describe('final review area 1: a name-map entry is scanned whatever its name (x-*, default, enum, const, example)', () => {
+  const EVIL = { type: 'string', not: { const: 'a' } };
+  const gate = (r: ReturnType<ReturnType<typeof scratch>['lint']>): string[] =>
+    r.findings.filter((f) => f.check === 'unsupported-static').map((f) => f.where);
+  const run = (edit: (d: Doc) => void) => {
+    const s = scratch();
+    edit(s.doc as Doc);
+    s.save();
+    return s.lint();
+  };
+  const ERR = `${S}/Error`;
+
+  it('a21: a property named x-zz whose $ref points into an x- value of Error is a misplaced $ref', () => {
+    const r = run((d) => {
+      d.components.schemas.Error['x-evil'] = { type: 'string', maxLength: 3 };
+      d.components.schemas.Error.properties['x-zz'] = { $ref: `${ERR}/x-evil` };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual([`${ERR}/properties/x-zz/$ref`]);
+    expect(r.findings.find((f) => f.where.endsWith('x-zz/$ref'))?.message).toContain(
+      '#/components/schemas/<name>',
+    );
+  });
+
+  it('a15: the same with an unsupported keyword inside the x- value', () => {
+    const r = run((d) => {
+      d.components.schemas.Error['x-evil'] = EVIL;
+      d.components.schemas.Error.properties['x-zz'] = { $ref: `${ERR}/x-evil` };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual([`${ERR}/properties/x-zz/$ref`]);
+  });
+
+  it('a19c: responses.default by $ref into an x- value of a schema is a misplaced response $ref', () => {
+    const r = run((d) => {
+      d.components.schemas.Error['x-r'] = {
+        description: 'SYNTHETIC',
+        content: { 'text/csv': { schema: EVIL } },
+      };
+      d.paths['/events'].get.responses.default = { $ref: `${ERR}/x-r` };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual(['#/paths/~1events/get/responses/default/$ref']);
+    expect(r.findings.find((f) => f.where.endsWith('default/$ref'))?.message).toContain(
+      '#/components/responses/<name>',
+    );
+  });
+
+  it.each(['default', 'enum', 'const', 'example', 'examples'])(
+    'a property named %s holding a misplaced $ref fails',
+    (name) => {
+      const r = run((d) => {
+        d['x-defs'] = { Evil: EVIL };
+        d.components.schemas.Error.properties[name] = { $ref: '#/x-defs/Evil' };
+      });
+      expect(r.ok).toBe(false);
+      expect(gate(r)).toContain(`${ERR}/properties/${name}/$ref`);
+    },
+  );
+
+  it.each(['default', 'enum', 'const', 'example', 'x-zz'])(
+    'a property named %s holding an unsupported keyword fails',
+    (name) => {
+      const r = run((d) => {
+        d.components.schemas.Error.properties[name] = EVIL;
+      });
+      expect(r.ok).toBe(false);
+      expect(gate(r)).toEqual([`${ERR}/properties/${name}/not`]);
+    },
+  );
+
+  it('a20: a component schema named default holding a misplaced $ref fails', () => {
+    const r = run((d) => {
+      d.components.schemas.Error['x-evil'] = { type: 'string', maxLength: 3 };
+      d.components.schemas.default = { $ref: `${ERR}/x-evil` };
+      d.components.schemas.Error.properties.zz = { $ref: `${S}/default` };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual([`${S}/default/$ref`]);
+  });
+
+  it('a component named x-foo is rejected: orval 8.53.0 reads it as an extension and does not export it', () => {
+    const r = run((d) => {
+      d.components.schemas['x-foo'] = { type: 'string', maxLength: 3 };
+      d.components.schemas.Error.properties.zz = { $ref: `${S}/x-foo` };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual([`${S}/x-foo`]);
+    expect(r.findings.find((f) => f.where === `${S}/x-foo`)?.message).toContain('extension');
+  });
+
+  it('an x- key under paths or under an operation responses is rejected: the generators emit it as an entry', () => {
+    const r = run((d) => {
+      d.paths['x-zz'] = {
+        get: {
+          operationId: 'zz',
+          summary: 'SYNTHETIC',
+          responses: {
+            '200': {
+              description: 'SYNTHETIC',
+              content: { 'application/json': { schema: { type: 'string', maxLength: 3 } } },
+            },
+          },
+        },
+      };
+      d.paths['/events'].get.responses['x-zz'] = { $ref: '#/components/responses/Error' };
+    });
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual(
+      expect.arrayContaining(['#/paths/x-zz', '#/paths/~1events/get/responses/x-zz']),
+    );
+  });
+
+  it('controls: genuine x- extensions and data values holding a $ref are still not scanned (a22)', () => {
+    const r = run((d) => {
+      d['x-defs'] = { Evil: EVIL };
+      d.paths['/events'].get['x-zz'] = { $ref: '#/x-defs/Evil' };
+      d.components.schemas.Error['x-zz'] = { $ref: '#/x-defs/Evil' };
+      d.components.schemas.Error.properties.zz = {
+        default: { $ref: '#/x-defs/Evil' },
+        examples: [{ $ref: '#/x-defs/Evil' }],
+      };
+    });
+    expect(gate(r)).toEqual([]);
+    expect(r.findings).toEqual([]);
+    expect(r.ok).toBe(true);
+  });
+});

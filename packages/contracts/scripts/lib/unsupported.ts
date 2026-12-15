@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { esc, getPtr, isObj, type Finding, type Obj } from './common.ts';
+import { NAME_MAPS, esc, getPtr, isObj, type Finding, type Obj } from './common.ts';
 import { runOrval } from './generators.ts';
 import { METHODS, walkDocument } from './walker.ts';
 
@@ -236,8 +236,15 @@ const SUPPORTED_COMPONENTS = new Set([
   'securitySchemes',
 ]);
 
-/** Keys whose values are data, never OpenAPI objects: a `$ref` key inside them is not a reference. */
+/**
+ * Keywords whose values are data, never OpenAPI objects: a `$ref` key inside them is not a reference. Like `x-*`
+ * extensions, they are skipped only in keyword position; as an entry name in a name map (a property called
+ * `default`, a response keyed `default`, a component called `enum`) the entry is scanned (final review, area 1).
+ */
 const DATA_KEYS = new Set(['example', 'examples', 'default', 'const', 'enum']);
+
+/** Name maps scanned entry by entry: NAME_MAPS plus `paths`, whose keys are path templates. */
+const ENTRY_MAPS: ReadonlySet<string> = new Set([...NAME_MAPS, 'paths']);
 
 /**
  * Structures the pipeline does not support, and `$ref`s that point anywhere but the component kind their position
@@ -264,6 +271,25 @@ export function refDiscipline(doc: unknown): Finding[] {
   for (const k of Object.keys(comp))
     if (!SUPPORTED_COMPONENTS.has(k))
       fail(`#/components/${esc(k)}`, `components.${k} is not supported by the contract pipeline`);
+  // An `x-` key where the pipeline reads entries, not extensions: OAS 3.1 calls it an extension and the walker skips
+  // it, but orval and openapi-typescript emit `paths` and `responses` keys as entries, and orval drops an `x-` schema
+  // name (generator failure). Rejected, so nothing reaches the generated files unvalidated (final review, area 1).
+  const extensionEntry = (ptr: string, what: string): void => {
+    fail(
+      ptr,
+      `an x- key here is an OpenAPI extension that the generators read as ${what}; the gate does not validate it, so it is not supported`,
+    );
+  };
+  for (const k of SUPPORTED_COMPONENTS) {
+    const m = comp[k];
+    if (isObj(m))
+      for (const n of Object.keys(m))
+        if (n.startsWith('x-'))
+          extensionEntry(
+            `#/components/${k}/${esc(n)}`,
+            `a component (orval 8.53.0 does not export it)`,
+          );
+  }
   // Positions where a `$ref` names an OpenAPI object other than a schema.
   const want = new Map<string, string>();
   const params = (base: string, list: unknown): void => {
@@ -277,6 +303,7 @@ export function refDiscipline(doc: unknown): Finding[] {
   };
   for (const [path, item] of Object.entries(isObj(doc.paths) ? doc.paths : {})) {
     const pp = `#/paths/${esc(path)}`;
+    if (path.startsWith('x-')) extensionEntry(pp, 'a path');
     if (!isObj(item)) continue;
     if (item.$ref !== undefined)
       fail(`${pp}/$ref`, 'a path item by $ref is not supported by the contract pipeline');
@@ -293,8 +320,10 @@ export function refDiscipline(doc: unknown): Finding[] {
       params(opp, op.parameters);
       want.set(`${opp}/requestBody`, 'requestBodies');
       if (isObj(op.responses))
-        for (const [code, r] of Object.entries(op.responses))
+        for (const [code, r] of Object.entries(op.responses)) {
+          if (code.startsWith('x-')) extensionEntry(`${opp}/responses/${esc(code)}`, 'a response');
           response(`${opp}/responses/${esc(code)}`, r);
+        }
     }
   }
   for (const n of Object.keys(isObj(comp.parameters) ? comp.parameters : {}))
@@ -305,7 +334,10 @@ export function refDiscipline(doc: unknown): Finding[] {
     response(`#/components/responses/${esc(n)}`, r);
   for (const n of Object.keys(isObj(comp.headers) ? comp.headers : {}))
     want.set(`#/components/headers/${esc(n)}`, 'headers');
-  const scan = (v: unknown, ptr: string): void => {
+  // `entries`: `v` is a name map, so every key is an entry name (`x-zz`, `default`...), never an extension or data
+  // keyword, and every entry is scanned. Otherwise keys are keywords: `x-*` extensions and data values are skipped
+  // (the generators ignore them), and a NAME_MAPS keyword's value is scanned as a name map.
+  const scan = (v: unknown, ptr: string, entries = false): void => {
     if (Array.isArray(v)) return v.forEach((x, i) => scan(x, `${ptr}/${i}`));
     if (!isObj(v)) return;
     if (v.$ref !== undefined) {
@@ -318,8 +350,11 @@ export function refDiscipline(doc: unknown): Finding[] {
           `$ref ${JSON.stringify(v.$ref)} here must name a #/components/${kind}/<name>; the pipeline validates nothing else in this position`,
         );
     }
-    for (const [k, x] of Object.entries(v))
-      if (k !== '$ref' && !DATA_KEYS.has(k) && !k.startsWith('x-')) scan(x, `${ptr}/${esc(k)}`);
+    for (const [k, x] of Object.entries(v)) {
+      if (entries) scan(x, `${ptr}/${esc(k)}`);
+      else if (k !== '$ref' && !DATA_KEYS.has(k) && !k.startsWith('x-'))
+        scan(x, `${ptr}/${esc(k)}`, ENTRY_MAPS.has(k));
+    }
   };
   scan(doc, '#');
   return out;

@@ -342,3 +342,38 @@ describe('round 5 through contracts:generate: nothing is written', () => {
     },
   );
 });
+
+describe('final review area 1 through contracts:generate: nothing is written', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a scratch OpenAPI document, mutated freely
+  const CASES: Record<string, (d: Record<string, any>) => void> = {
+    a21: (d) => {
+      d.components.schemas.Error['x-evil'] = { type: 'string', maxLength: 3 };
+      d.components.schemas.Error.properties['x-zz'] = { $ref: `${S}/Error/x-evil` };
+    },
+    a15: (d) => {
+      d.components.schemas.Error['x-evil'] = { type: 'string', not: { const: 'a' } };
+      d.components.schemas.Error.properties['x-zz'] = { $ref: `${S}/Error/x-evil` };
+    },
+    a19c: (d) => {
+      d.components.schemas.Error['x-r'] = {
+        description: 'SYNTHETIC',
+        content: { 'text/csv': { schema: { type: 'string', not: { const: 'a' } } } },
+      };
+      d.paths['/events'].get.responses.default = { $ref: `${S}/Error/x-r` };
+    },
+    propNamedEnum: (d) => {
+      d['x-defs'] = { Evil: { type: 'string', not: { const: 'a' } } };
+      d.components.schemas.Error.properties.enum = { $ref: '#/x-defs/Evil' };
+    },
+  };
+  it.each(Object.keys(CASES))('the reviewer repro "%s" stops generation at the gate', (k) => {
+    const s = scratch();
+    CASES[k]!(s.doc);
+    s.save();
+    const out = join(tmp(`gen-area1-${k}`), 'out');
+    const r = cli('generate.ts', ['--input', s.input, '--out', out, '--base', 'HEAD']);
+    expect(r.code, r.out).toBe(1);
+    expect(r.out).toContain('FAIL [unsupported-static]');
+    expect(existsSync(out)).toBe(false);
+  });
+});

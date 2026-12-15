@@ -135,3 +135,31 @@ export function binOf(pkg: string, name: string): string {
   if (typeof rel !== 'string') throw new Error(`${pkg} has no bin ${name}`);
   return join(dir, rel);
 }
+
+/**
+ * OpenAPI / JSON Schema mappings whose keys are names, not keywords: a property called `description`, a media type,
+ * a status code or a header name is part of the contract, so annotation keys are not removed directly inside these (lint-baseline.ts),
+ * and an entry is scanned for `$ref`s whatever its name, `x-*` and `default` included (unsupported.ts).
+ */
+export const NAME_MAPS: ReadonlySet<string> = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas',
+  'dependentRequired',
+  'content',
+  'encoding',
+  'headers',
+  'responses',
+  'links',
+  'callbacks',
+  'variables',
+  'scopes',
+  'mapping',
+  'schemas',
+  'parameters',
+  'requestBodies',
+  'securitySchemes',
+  'pathItems',
+]);

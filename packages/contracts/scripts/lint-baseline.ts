@@ -15,6 +15,7 @@ import {
   readYaml,
   sha256,
   type Finding,
+  NAME_MAPS,
 } from './lib/common.ts';
 import { copyDriftValidator } from './lib/copy-drift.ts';
 import { d4Validators } from './lib/d4.ts';
@@ -52,33 +53,6 @@ export const ANNOTATION_KEYS: ReadonlySet<string> = new Set([
   'example',
   'examples',
   'externalDocs',
-]);
-
-/**
- * OpenAPI / JSON Schema mappings whose keys are names, not keywords: a property called `description`, a media type,
- * a status code or a header name is part of the contract, so annotation keys are not removed directly inside these.
- */
-const NAME_MAPS: ReadonlySet<string> = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-  'dependentRequired',
-  'content',
-  'encoding',
-  'headers',
-  'responses',
-  'links',
-  'callbacks',
-  'variables',
-  'scopes',
-  'mapping',
-  'schemas',
-  'parameters',
-  'requestBodies',
-  'securitySchemes',
-  'pathItems',
 ]);
 
 /** Keywords whose values are data, kept byte for byte (as are `x-` extensions). `example` is dropped whole. */
