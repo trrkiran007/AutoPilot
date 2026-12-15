@@ -3,20 +3,36 @@ import { describe, expect, it } from 'vitest';
 import { check, loadOwnership, ownersOf, parseBody, unmatched } from './check-ownership.mjs';
 
 const MAP = loadOwnership(`
-'apps/worker': bp-integrations
-'apps/*/test': bp-qa
-'apps/api/src/platform': bp-backend
-'apps/api/src/modules/content': bp-backend
-'apps/web/src/features/home': bp-frontend-content
+'apps/worker/': bp-integrations
+'apps/*/test/': bp-qa
+'apps/api/src/platform/': bp-backend
+'apps/api/src/modules/content/': bp-backend
+'apps/web/src/features/home/': bp-frontend-content
 'apps/web/src/App.tsx': bp-frontend-platform
 'apps/*/src/**/*.spec.ts': bp-qa
 'apps/*/src/**/*.spec.tsx': bp-qa
 'apps/api/package.json': bp-backend
 'package.json': bp-devops
+'.claude/agents/': owner
+'docs/v1.2/': delivery-lead
 'pnpm-lock.yaml': bp-devops
-'db/tests': {owner: bp-architect, also: [bp-qa]}
+'db/tests/': bp-qa
 'docs/04-delivery/STATUS.md': delivery-lead
 `);
+
+describe('one owner per path (spec 2.14)', () => {
+  it.each([
+    ["'a': {owner: bp-x, also: [bp-y]}", 'also'],
+    ["'a': [bp-x, bp-y]", 'single owner'],
+    ["'a': 'bp-x, bp-y'", 'more than one owner'],
+    ["'a': 'bp-x bp-y'", 'more than one owner'],
+    ["'a': {owner: bp-x, extra: 1}", 'unknown field'],
+  ])('rejects %s', (yaml, why) => {
+    expect(() => loadOwnership(yaml)).toThrow(new RegExp(`'a'.*${why}.*2\\.14`));
+  });
+  it('accepts the object form with a single owner', () =>
+    expect(loadOwnership("'a': {owner: bp-x}")[0].owners).toEqual(['bp-x']));
+});
 
 describe('specificity', () => {
   it('apps/*/test beats apps/worker for a worker test file (N1)', () => {
@@ -28,7 +44,7 @@ describe('specificity', () => {
     expect(ownersOf(MAP, 'apps/api/src/platform/x.ts')).toEqual(['bp-backend']);
     expect(ownersOf(MAP, 'apps/api/src/main.ts')).toBeNull();
   });
-  it('co-owners', () => expect(ownersOf(MAP, 'db/tests/a.sql')).toEqual(['bp-architect', 'bp-qa']));
+  it('db/tests has one owner', () => expect(ownersOf(MAP, 'db/tests/a.sql')).toEqual(['bp-qa']));
 });
 
 describe('spec files beat every area row (owner ruling in #23)', () => {
@@ -41,6 +57,21 @@ describe('spec files beat every area row (owner ruling in #23)', () => {
     ['apps/api/src/platform/contract/x.ts', 'bp-backend'],
     ['apps/web/src/App.tsx', 'bp-frontend-platform'],
   ])('%s -> %s', (path, owner) => expect(ownersOf(MAP, path)).toEqual([owner]));
+});
+
+describe('file keys are not directories; dotted directories are directories', () => {
+  it('a file key does not match as a directory prefix (X4)', () => {
+    expect(ownersOf(MAP, 'apps/api/src/platform/evil.spec.ts/index.ts')).toEqual(['bp-backend']);
+    expect(ownersOf(MAP, 'apps/api/package.json/x')).toBeNull();
+  });
+  it('dotted directories (X3)', () => {
+    expect(ownersOf(MAP, '.claude/agents/bp-qa.md')).toEqual(['owner']);
+    expect(ownersOf(MAP, 'docs/v1.2/a/b.md')).toEqual(['delivery-lead']);
+  });
+  it('the error for an unmapped path says the map change must merge first (X5)', () =>
+    expect(
+      check({ map: MAP, body: 'Owner agent: bp-devops', changed: ['nowhere/x'] }).failures[0],
+    ).toContain('the map change must merge first, in its own PR'));
 });
 
 describe('check', () => {
@@ -65,7 +96,9 @@ describe('check', () => {
     expect(r.failures.length).toBe(1);
   });
   it('a path matching no key fails', () =>
-    expect(run('Owner agent: bp-devops', ['nowhere/x']).failures[0]).toContain('matches no glob'));
+    expect(run('Owner agent: bp-devops', ['nowhere/x']).failures[0]).toContain(
+      'matches no ownership key',
+    ));
   it('Owner agent must be the first non-empty line (N4)', () => {
     expect(run('hello\nOwner agent: bp-devops', ['package.json']).failures.length).toBe(1);
     expect(run('\n\nOwner agent: bp-devops', ['package.json']).failures).toEqual([]);

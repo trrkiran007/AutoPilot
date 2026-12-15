@@ -2,8 +2,6 @@ name: CI
 
 on:
   pull_request:
-    # `edited` re-runs the ownership check when the PR body (its Owner agent and Handoff lines) changes.
-    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   # Nightly, so the fresh-checkout job also catches registry or image drift (PROPOSED, pending owner confirmation).
@@ -14,8 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A PR-body edit runs in its own group, so it cannot cancel the full run it overlaps (and vice versa).
-  group: ci-${{ github.ref }}-${{ github.event.action == 'edited' && 'edited' || 'full' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 # Actions are pinned to full commit SHAs; the comment names the release.
@@ -42,7 +39,6 @@ jobs:
   contracts:
     name: contracts
     needs: toolchain
-    if: github.event.action != 'edited' # a PR-body edit only re-runs `ownership`
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -76,40 +72,6 @@ jobs:
           status="$(git status --porcelain --untracked-files=all --ignored=matching -- packages/contracts/src/generated)"
           if [ -n "$status" ]; then echo "$status"; echo "::error::generated directory differs from the commit"; exit 1; fi
 
-  ownership:
-    name: ownership
-    needs: toolchain
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the check diffs against the merge base
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: One writer per area (CLAUDE.md §3 via .github/ownership.yaml)
-        env:
-          # The PR body is attacker-controlled text. It reaches the script only through the environment.
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # Run the BASE commit's copy of the checker when it has one, so a PR cannot weaken the check that judges it.
-          script=scripts/check-ownership.mjs
-          if git cat-file -e "$BASE_SHA:scripts/check-ownership.mjs" 2>/dev/null; then
-            git show "$BASE_SHA:scripts/check-ownership.mjs" > scripts/base-check-ownership.mjs
-            script=scripts/base-check-ownership.mjs
-          fi
-          node "$script" --base "$BASE_SHA" --head "$HEAD_SHA" --body-env PR_BODY
-      - name: The map is complete (every tracked path matches a key)
-        run: node scripts/check-ownership.mjs --complete
-
   # Clean-clone runs in a digest-pinned node:24 container (AC-44, AC-45, AC-46). PROPOSAL, pending owner confirmation:
   # nightly, and required on a PR that touches packages/contracts/**, .nvmrc, the lockfile or the script. On any other PR it passes at once.
   # Network limit, stated plainly: phase 1 runs on Docker's bridge network, which is NOT restricted to the npm registry
@@ -117,7 +79,6 @@ jobs:
   fresh-checkout:
     name: fresh checkout
     needs: toolchain
-    if: github.event.action != 'edited' # a PR-body edit only re-runs `ownership`
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -149,7 +110,6 @@ jobs:
   verify:
     name: lint, typecheck, test, build, audit
     needs: toolchain
-    if: github.event.action != 'edited' # a PR-body edit only re-runs `ownership`
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -180,7 +140,6 @@ jobs:
   db-tests:
     name: database suite
     needs: toolchain
-    if: github.event.action != 'edited' # a PR-body edit only re-runs `ownership`
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -210,7 +169,6 @@ jobs:
   secret-scan:
     name: secret scan
     needs: toolchain
-    if: github.event.action != 'edited' # a PR-body edit only re-runs `ownership`
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

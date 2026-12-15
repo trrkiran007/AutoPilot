@@ -25,11 +25,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCKFILE = 'pnpm-lock.yaml';
 
 /**
- * A key matches a path equal to it or under it. `*` stays in one segment; `**` crosses segments, and `**` followed by
- * `/` matches zero or more whole folders (standard glob), so `apps/*\/src/**\/*.spec.ts` matches
- * `apps/api/src/health.controller.spec.ts`.
+ * Keys. A key ending in `/` is a directory: it matches a path equal to it or under it. A key without a trailing `/` is a
+ * file (or file pattern) and matches only whole paths, never as a directory prefix. `*` stays in one segment; `**`
+ * crosses segments, and `**` followed by `/` matches zero or more whole folders (standard glob), so
+ * `apps/*\/src/**\/*.spec.ts` matches `apps/api/src/health.controller.spec.ts`. With { prefix: true } (Handoff globs)
+ * any glob also covers what is under it.
  */
-export function globToRegExp(glob) {
+export function globToRegExp(glob, { prefix = false } = {}) {
+  const isDir = glob.endsWith('/') || glob.endsWith('/**');
   const g = glob.replace(/\/+$/, '').replace(/\/\*\*$/, '');
   let re = '';
   for (let i = 0; i < g.length; i++) {
@@ -44,25 +47,40 @@ export function globToRegExp(glob) {
     } else if (g[i] === '*') re += '[^/]*';
     else re += g[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}(/.*)?$`);
+  return new RegExp(isDir || prefix ? `^${re}(/.*)?$` : `^${re}$`);
 }
-// Precedence: a key whose last segment is a file name or file pattern (it contains a dot) beats every directory key.
-// Within each kind: more path segments, then more literal characters. So `apps/*/src/**/*.spec.ts` beats
-// `apps/api/src/modules/content`, and `apps/*/test` beats `apps/worker`.
+// Precedence: a file key (no trailing `/`) beats every directory key. Within each kind: more path segments, then more
+// literal characters. So `apps/*/src/**/*.spec.ts` beats `apps/api/src/modules/content/`, and `apps/*/test/` beats
+// `apps/worker/`.
 const specificity = (glob) => {
+  const isDir = glob.endsWith('/') || glob.endsWith('/**');
   const segs = glob.replace(/\/+$/, '').split('/');
-  const fileKind = segs[segs.length - 1].includes('.') ? 1 : 0;
-  return fileKind * 10_000_000 + segs.length * 100_000 + glob.replace(/\*/g, '').length;
+  return (isDir ? 0 : 10_000_000) + segs.length * 100_000 + glob.replace(/\*/g, '').length;
 };
 
-/** The parsed map: [{ glob, owners: [primary, ...co-owners], re, weight }]. */
+/**
+ * The parsed map: [{ glob, owners: [owner], re, weight }]. Spec 2.14: ONE owner agent per path. An entry that has `also`,
+ * a list, or a value naming several owners is rejected (the check throws).
+ */
 export function loadOwnership(text) {
   const y = YAML.parse(text);
   const m = y?.ownership ?? y?.paths ?? y;
   return Object.entries(m).map(([glob, v]) => {
-    const owners =
-      typeof v === 'string' ? [v] : [v.owner ?? v.agent, ...(v.also ?? [])].filter(Boolean);
-    return { glob, owners, re: globToRegExp(glob), weight: specificity(glob) };
+    const one = (name) => typeof name === 'string' && /^[^\s,;&]+$/.test(name);
+    const bad = (why) =>
+      new Error(
+        `.github/ownership.yaml: key '${glob}' ${why}; spec 2.14 allows exactly one owner agent per path (a shared area is split into keys, one owner each)`,
+      );
+    let owner;
+    if (typeof v === 'string') owner = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      if ('also' in v) throw bad('has an `also` list (co-owners)');
+      const extra = Object.keys(v).filter((k) => k !== 'owner' && k !== 'agent');
+      if (extra.length > 0) throw bad(`has unknown field(s) ${extra.join(', ')}`);
+      owner = v.owner ?? v.agent;
+    } else throw bad('does not give a single owner name');
+    if (!one(owner)) throw bad(`names more than one owner or none (${JSON.stringify(owner)})`);
+    return { glob, owners: [owner], re: globToRegExp(glob), weight: specificity(glob) };
   });
 }
 
@@ -81,7 +99,13 @@ export function parseBody(body) {
   for (const line of body.split(/\r?\n/)) {
     const m =
       /^\s*Handoff:\s*`?(\S+?)`?\s+from\s+`?([A-Za-z0-9_-]+)`?\s*(?:—|–|--?)\s*(\S.*)$/.exec(line);
-    if (m) handoffs.push({ glob: m[1], from: m[2], reason: m[3].trim(), re: globToRegExp(m[1]) });
+    if (m)
+      handoffs.push({
+        glob: m[1],
+        from: m[2],
+        reason: m[3].trim(),
+        re: globToRegExp(m[1], { prefix: true }),
+      });
   }
   return { author, handoffs };
 }
@@ -105,7 +129,7 @@ export function check({ map, body, changed }) {
     const owners = ownersOf(map, file);
     if (!owners) {
       failures.push(
-        `${file}: matches no glob in .github/ownership.yaml (add its owner to the map)`,
+        `${file}: matches no ownership key; the map change must merge first, in its own PR (the map is read from the base commit)`,
       );
       continue;
     }
