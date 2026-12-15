@@ -107,7 +107,7 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 | T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | HumanReview | owner Q2, Q5–Q7 |
 | T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 `34f8b15`; HTTP tests in #16 `2e0c3bc` | AgentReview (pushed; #12 CI green) | Q9 (sequence) |
 | T3 | B1 round 3 | bp-architect (other session) | writer | #15 `7160fe2` | Building: B1 items AC-6, AC-61 (mut), AC-59 open | Q1 decided; Q3 to record; Q4 |
-| T4 | Independent review of #15 and its repair diff | bp-reviewer + bp-security | **read-only** | #15 | **Ready now** (head `7160fe2` pushed) | — |
+| T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-review after the fix | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
 | T6 | B2 implementation | bp-devops | writer | new, from `main` after #15 | Blocked | #15 merged; Q8, Q10–Q12 |
 | T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new | Blocked | B1 merged; B3-tests PR |
