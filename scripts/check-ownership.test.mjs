@@ -6,6 +6,11 @@ const MAP = loadOwnership(`
 'apps/worker': bp-integrations
 'apps/*/test': bp-qa
 'apps/api/src/platform': bp-backend
+'apps/api/src/modules/content': bp-backend
+'apps/web/src/features/home': bp-frontend-content
+'apps/web/src/App.tsx': bp-frontend-platform
+'apps/*/src/**/*.spec.ts': bp-qa
+'apps/*/src/**/*.spec.tsx': bp-qa
 'apps/api/package.json': bp-backend
 'package.json': bp-devops
 'pnpm-lock.yaml': bp-devops
@@ -24,6 +29,18 @@ describe('specificity', () => {
     expect(ownersOf(MAP, 'apps/api/src/main.ts')).toBeNull();
   });
   it('co-owners', () => expect(ownersOf(MAP, 'db/tests/a.sql')).toEqual(['bp-architect', 'bp-qa']));
+});
+
+describe('spec files beat every area row (owner ruling in #23)', () => {
+  it.each([
+    ['apps/api/src/platform/contract/x.spec.ts', 'bp-qa'],
+    ['apps/api/src/modules/content/a/b.spec.ts', 'bp-qa'],
+    ['apps/api/src/health.controller.spec.ts', 'bp-qa'],
+    ['apps/web/src/App.spec.tsx', 'bp-qa'],
+    ['apps/web/src/features/home/a.spec.tsx', 'bp-qa'],
+    ['apps/api/src/platform/contract/x.ts', 'bp-backend'],
+    ['apps/web/src/App.tsx', 'bp-frontend-platform'],
+  ])('%s -> %s', (path, owner) => expect(ownersOf(MAP, path)).toEqual([owner]));
 });
 
 describe('check', () => {

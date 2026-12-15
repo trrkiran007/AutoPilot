@@ -1,7 +1,7 @@
 # Path ownership map (ARC-001 spec 2.14, D-10). Checked by scripts/check-ownership.mjs in the CI `ownership` job.
 #
 # Each key is a path: a file, or a directory that covers everything under it. `*` matches within one path segment and
-# `**` across segments. The most specific key wins (the one with the longest literal text). The value is the one owner
+# `**` across segments. The most specific key wins: a file key beats a directory key, then more segments, then more literal text. The value is the one owner
 # agent; the object form adds co-owners (`also`). The map mirrors CLAUDE.md section 3; the QA test in
 # tests/contracts/repo.test.ts (AC-62) fails if a row of that table is missing here or has a different owner.
 #
@@ -81,18 +81,18 @@
 'apps/api/src/app.module.ts': bp-backend
 'apps/api/src/app.setup.ts': bp-backend
 'apps/api/src/health.controller.ts': bp-backend
-'apps/api/src/health.controller.spec.ts': bp-backend
 'apps/api/tsconfig.json': bp-backend
 'apps/api/tsconfig.build.json': bp-backend
 'apps/web/index.html': bp-frontend-platform
 'apps/web/vite.config.ts': bp-frontend-platform
 'apps/web/tsconfig.json': bp-frontend-platform
 'apps/web/src/App.tsx': bp-frontend-platform
-'apps/web/src/App.spec.tsx': bp-frontend-platform
 'apps/web/src/main.tsx': bp-frontend-platform
 'apps/web/src/index.css': bp-frontend-platform
 'apps/web/src/vite-env.d.ts': bp-frontend-platform
 'apps/*/vitest*.mts': bp-qa
+'apps/*/src/**/*.spec.ts': bp-qa
+'apps/*/src/**/*.spec.tsx': bp-qa
 'docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md': bp-architect
 'docs/03-build-pack/SCHEMA-B15-SPEC.md': bp-architect
 'docs/03-build-pack/RECONCILIATION-B12.md': bp-architect
@@ -108,8 +108,8 @@
 'CLAUDE.md': owner
 'README.md': owner
 'docs/DECISIONS.md': owner
-'docs/00-inputs': owner
-'docs/02-report': owner
+'docs/00-inputs': delivery-lead
+'docs/02-report': delivery-lead
 '.claude/agents': owner
 
 # --- Not an agent area -----------------------------------------------------------------------------------------------

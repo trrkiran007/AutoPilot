@@ -24,23 +24,36 @@ import YAML from 'yaml';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCKFILE = 'pnpm-lock.yaml';
 
-/** A key matches a path equal to it or under it. `*` stays in one segment, `**` crosses segments. */
+/**
+ * A key matches a path equal to it or under it. `*` stays in one segment; `**` crosses segments, and `**` followed by
+ * `/` matches zero or more whole folders (standard glob), so `apps/*\/src/**\/*.spec.ts` matches
+ * `apps/api/src/health.controller.spec.ts`.
+ */
 export function globToRegExp(glob) {
   const g = glob.replace(/\/+$/, '').replace(/\/\*\*$/, '');
   let re = '';
   for (let i = 0; i < g.length; i++) {
     if (g[i] === '*' && g[i + 1] === '*') {
-      re += '.*';
-      i++;
+      if (g[i + 2] === '/') {
+        re += '(?:.*/)?';
+        i += 2;
+      } else {
+        re += '.*';
+        i++;
+      }
     } else if (g[i] === '*') re += '[^/]*';
     else re += g[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&');
   }
   return new RegExp(`^${re}(/.*)?$`);
 }
-// Specificity: more path segments first (so `apps/*/test` beats `apps/worker` for apps/worker/test/x.ts), then more
-// literal characters.
-const specificity = (glob) =>
-  glob.replace(/\/+$/, '').split('/').length * 100000 + glob.replace(/\*/g, '').length;
+// Precedence: a key whose last segment is a file name or file pattern (it contains a dot) beats every directory key.
+// Within each kind: more path segments, then more literal characters. So `apps/*/src/**/*.spec.ts` beats
+// `apps/api/src/modules/content`, and `apps/*/test` beats `apps/worker`.
+const specificity = (glob) => {
+  const segs = glob.replace(/\/+$/, '').split('/');
+  const fileKind = segs[segs.length - 1].includes('.') ? 1 : 0;
+  return fileKind * 10_000_000 + segs.length * 100_000 + glob.replace(/\*/g, '').length;
+};
 
 /** The parsed map: [{ glob, owners: [primary, ...co-owners], re, weight }]. */
 export function loadOwnership(text) {
