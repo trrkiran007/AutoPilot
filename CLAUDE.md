@@ -68,6 +68,13 @@ One writer per area at a time. An agent writes only inside its own areas.
 | `tests/`, `apps/*/test/`, `e2e/` | `bp-qa` |
 | `infra/`, `.github/workflows/`, `ops/runbooks/` | `bp-devops` |
 | `docs/04-delivery/STATUS.md` | the main session (delivery lead) |
+| `apps/api/src/platform/` (cross-cutting API infrastructure: contract binding, request and response validation, error envelope) | `bp-backend` |
+| `apps/api/package.json` | `bp-backend` |
+| `apps/web/package.json` | `bp-frontend-platform` |
+| `apps/worker/package.json` | `bp-integrations` |
+| Root configuration: `package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, `.gitignore`, `.prettierrc.json`, `.prettierignore`, `eslint.config.mjs`, `tsconfig.base.json`, `scripts/`, `.github/ownership.yaml` | `bp-devops` |
+| `pnpm-lock.yaml` | whoever changes a `package.json` they own, in the same PR; otherwise `bp-devops` |
+| Cross-area writes | only with a `Handoff:` line in the PR body naming the path, the owning agent and the reason; checked in CI (path-ownership job) |
 
 ## 4. Rules for every agent
 
@@ -141,9 +148,13 @@ Node 24 LTS (`.nvmrc`) and pnpm (pinned by `packageManager`; run `corepack enabl
 | Build | `pnpm build` |
 | Dependency audit | `pnpm audit --prod --audit-level high` |
 | Database suite (needs Docker; 119 tests) | `db/tests/run.sh all` (or `pnpm db:test`) |
+| Lint the API contract (Redocly, baseline, exceptions) | `pnpm contracts:lint` |
+| Regenerate the contract output (lints first; commit with the contract) | `pnpm contracts:generate` |
+| Check `MANIFEST.json` against the contract, pins and generated files (no generation) | `pnpm contracts:check` |
+| Generate twice in temp dirs; both must match each other and `src/generated/` | `pnpm contracts:drift` |
 | Run the API (after build) | `PORT=3000 pnpm --filter @brandpilot/api start`, then `GET /api/v1/health` |
 
-*Not wired yet:* integration, contract check, isolation suite, e2e and eval gate. Each is added by the story
+*Not wired yet:* integration, isolation suite, e2e and eval gate. Each is added by the story
 that creates what it tests.
 
 ## 7. Stop conditions: tell the human immediately
