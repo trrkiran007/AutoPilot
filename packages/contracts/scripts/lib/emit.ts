@@ -164,7 +164,9 @@ export function emitTypeConformance(doc: unknown, zodExports: Set<string>): stri
     const zo = keys.length
       ? `DefaultsOptional<output<typeof Z.${zodName}>, ${keys.map(q).join(' | ')}>`
       : `output<typeof Z.${zodName}>`;
-    rows.push(`  ${q(label)}: [Sub<${zo}, ${ots}>, Sub<${ots}, ${zo}>];`);
+    rows.push(
+      `  ${q(label)}: [Sub<${zo}, ${ots}>, Sub<${ots}, ${zo}>, Sub<Equal<${zo}, ${ots}>, true>];`,
+    );
   };
   const schemas =
     isObj(doc) && isObj(doc.components) && isObj(doc.components.schemas)
@@ -221,6 +223,13 @@ export function emitTypeConformance(doc: unknown, zodExports: Set<string>): stri
     '',
     '/** `A`, if `A` is assignable to `B`; a compile error naming the row otherwise. */',
     'type Sub<A extends B, B> = A;',
+    '/** Flattens intersections, recursively, so two spellings of one type compare equal. */',
+    'type Norm<T> = T extends readonly (infer E)[] ? Norm<E>[] : T extends object ? { [K in keyof T]: Norm<T[K]> } : T;',
+    '/**',
+    ' * Identical types after Norm. Mutual assignability alone misses an extra optional member on one side (AC-42).',
+    ' */',
+    'type Equal<A, B> =',
+    '  (<T>() => T extends Norm<A> ? 1 : 2) extends <T>() => T extends Norm<B> ? 1 : 2 ? true : false;',
     '/** The JSON body of a request body or response object. */',
     "type JsonBody<T> = NonNullable<T> extends { content: { 'application/json': infer B } } ? B : never;",
     '/**',

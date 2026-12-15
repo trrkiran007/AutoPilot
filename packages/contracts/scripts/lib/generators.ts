@@ -8,8 +8,17 @@ import { join } from 'node:path';
 import { binOf, configPath } from './common.ts';
 import { orvalOptions } from '../../orval.config.ts';
 
-/** The generators and formatter recorded in the banner and MANIFEST.json, in a fixed order. */
-export const GENERATOR_PACKAGES = ['openapi-typescript', 'orval', 'prettier'] as const;
+/**
+ * The tools that decide the generated output, recorded in the banner and MANIFEST.json in a fixed order: the lint
+ * gate (Redocly CLI decides whether anything is generated), the two generators and the formatter. These are the
+ * §2.2 packages other than the runtime ones (spec AC-10; §2.13 checks Redocly CLI against MANIFEST.json too).
+ */
+export const GENERATOR_PACKAGES = [
+  '@redocly/cli',
+  'openapi-typescript',
+  'orval',
+  'prettier',
+] as const;
 
 /**
  * openapi-typescript with `--redocly redocly.generate.yaml` (spec §2.3.1 step 2). `nodeArgs` lets the D-12 proof
