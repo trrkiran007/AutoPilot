@@ -34,9 +34,10 @@ import { configureApp } from '../../../src/app.setup';
 
 export const REPO = resolve(__dirname, '../../../../..');
 const CONTRACT_PATH = join(REPO, 'docs/03-build-pack/contracts/openapi.yaml');
-// The shared QA helpers are plain CommonJS (tests/contracts/support/*.cjs), because apps/api's tsconfig is CommonJS and
-// rooted at apps/api, so it cannot compile tests/contracts' TypeScript.
-const requireQa = createRequire(join(REPO, 'tests/contracts/package.json'));
+// The QA helpers (oracle.cjs: Ajv 2020-12 over the contract; lib.cjs: contract walker and synthetic instance builder) are
+// plain CommonJS files next to this one, so these HTTP tests install and run on their own (round 3: they no longer depend on
+// tests/contracts). They are byte-identical copies of tests/contracts/support/{oracle,lib}.cjs on the QA-1 branch.
+const requireQa = createRequire(__filename);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type J = any;
@@ -48,14 +49,14 @@ export interface Operation {
   pathItem: J;
   base: string;
 }
-const oracleMod = requireQa('./support/oracle.cjs') as {
+const oracleMod = requireQa('./oracle.cjs') as {
   oracleFor(file: string): {
     doc: J;
     validatorAt(p: string): (v: unknown) => boolean;
     compileLocal(s: unknown): (v: unknown) => boolean;
   };
 };
-const lib = requireQa('./support/lib.cjs') as {
+const lib = requireQa('./lib.cjs') as {
   operations(doc: J): Operation[];
   roots(doc: J): { id: string; op?: string; part: string; ptr: string; baseSchema: J }[];
   synth(doc: J, schema: J, ptr: string): J;

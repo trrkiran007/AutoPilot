@@ -168,10 +168,28 @@ describe('AC-59 TypeScript 6 compatibility proof is in the repo (static)', () =>
     const files = sh('git', ['ls-files', 'packages/contracts', 'tests'], {
       cwd: REPO,
     }).stdout.split('\n');
+    // Round 3: the TS5 proof is identified by what it IS, not by a filename pattern: a tracked script in
+    // packages/contracts/scripts that names TypeScript 5.9.3, and a tracked isolated install (own package.json pinning
+    // typescript exactly 5.9.3 and its own lockfile) that is not a workspace package.
+    const script = files.find((f) => /^packages\/contracts\/scripts\/proof-ts5\.ts$/.test(f));
+    expect(script, 'packages/contracts/scripts/proof-ts5.ts is tracked').toBeTruthy();
+    expect(readFileSync(join(REPO, script!), 'utf8')).toContain('5.9.3');
+    const iso = files.filter((f) =>
+      /^packages\/contracts\/proofs\/ts5\/(package\.json|pnpm-lock\.yaml)$/.test(f),
+    );
+    expect(iso.sort(), 'the isolated TypeScript 5 install and its own lockfile').toEqual([
+      'packages/contracts/proofs/ts5/package.json',
+      'packages/contracts/proofs/ts5/pnpm-lock.yaml',
+    ]);
+    const isoPkg = JSON.parse(
+      readFileSync(join(REPO, 'packages/contracts/proofs/ts5/package.json'), 'utf8'),
+    );
+    expect(isoPkg.dependencies.typescript, 'pinned exactly').toBe('5.9.3');
     expect(
-      files.some((f) => /(^|\/)ts-?5.*types|types-under-ts5|ts5.*gen|compat/i.test(f)),
-      'a script generating types under TypeScript 5.9.3 and 6.0.3',
-    ).toBe(true);
+      readFileSync(join(REPO, 'packages/contracts/proofs/ts5/pnpm-lock.yaml'), 'utf8'),
+    ).toContain('5.9.3');
+    const ws = readFileSync(join(REPO, 'pnpm-workspace.yaml'), 'utf8');
+    expect(ws, 'the isolated install is not matched by a workspace glob').not.toMatch(/proofs/);
     expect(
       files.some((f) => /\.test-d\.ts$/.test(f) && /packages\/contracts/.test(f)),
       'expectTypeOf tests in packages/contracts',
@@ -181,6 +199,17 @@ describe('AC-59 TypeScript 6 compatibility proof is in the repo (static)', () =>
       'runtime client tests against a mocked fetch',
     ).toBe(true);
   });
+});
+
+describe('AC-59 (behaviour) the TypeScript 5 proof runs and reports byte-identical output', () => {
+  it('AC-59: running the proof script exits 0, reports TypeScript 5.9.3 and 6.0.3, and says the outputs are byte-identical (needs the registry or a warm pnpm store)', () => {
+    const r = sh('node', ['scripts/proof-ts5.ts'], { cwd: join(REPO, 'packages/contracts') });
+    const out = `${r.stdout}${r.stderr}`;
+    expect(r.status, out.slice(0, 600)).toBe(0);
+    expect(out).toContain('5.9.3');
+    expect(out).toContain('6.0.3');
+    expect(out).toMatch(/byte-identical/);
+  }, 240_000);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

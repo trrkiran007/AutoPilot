@@ -20,7 +20,8 @@ import { REPO } from './support/repo';
 
 const SERVER = `
 const http = require('node:http');
-const s = http.createServer((req, res) => { res.setHeader('content-type','text/plain'); res.end('REACHED-APPLICATION'); });
+let handled = 0;
+const s = http.createServer((req, res) => { if (req.url === '/__count') { res.end(String(handled)); return; } handled++; res.setHeader('content-type','text/plain'); res.end('REACHED-APPLICATION'); });
 s.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ port: s.address().port, maxHeaderSize: http.maxHeaderSize, version: process.version, execArgv: process.execArgv })));
 `;
 
@@ -82,6 +83,29 @@ function raw(requestHead: string): Promise<Probe> {
     setTimeout(() => sock.destroy(), 5000).unref();
   });
 }
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+const handledCount = async () => Number((await raw(req('/__count'))).body);
+/**
+ * Round 3 (flaky 200 ms): a single wall-clock sample taken inside a busy Vitest worker, while other files run pnpm installs
+ * and clones, can be stalled by the machine (one 231 ms outlier was seen); the server itself answers in about 1 ms (20+
+ * measured runs per shape, see the PR). So the 200 ms claim is asserted on the MEDIAN of 9 requests after one warm-up
+ * request, and the stronger, load-independent property is asserted separately and exactly: none of the rejected requests
+ * ever reached the application handler (the server's own counter does not move).
+ */
+async function rejectedFast(requestHead: string, label: string): Promise<Probe> {
+  await raw(requestHead); // warm-up, not measured
+  const before = await handledCount();
+  const runs: Probe[] = [];
+  for (let i = 0; i < 9; i++) runs.push(await raw(requestHead));
+  expect(await handledCount(), `${label}: the handler ran for a rejected request`).toBe(before);
+  const med = median(runs.map((r) => r.ms));
+  expect(
+    med,
+    `${label}: median of 9 was ${med.toFixed(1)} ms (runs ${runs.map((r) => r.ms.toFixed(1)).join(', ')})`,
+  ).toBeLessThan(200);
+  return runs[0]!;
+}
+
 const req = (target: string, extraHeaders = '') =>
   `GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n${extraHeaders}\r\n`;
 const MB = 'a'.repeat(1_000_000);
@@ -135,8 +159,8 @@ describe('F4: the pinned Node and its default header limit', () => {
     ['header value on the contract Prefer header', '/api/v1/jobs/job_SYNTH1', `Prefer: ${MB}\r\n`],
   ];
   for (const [name, target, hdr] of cases) {
-    it(`${name}: a head of 1 MB (sent in full, as a client would) is rejected by Node, never reaches the application, no envelope, within 200 ms`, async () => {
-      const r = await raw(req(target, hdr));
+    it(`${name}: a head of 1 MB (sent in full, as a client would) is rejected by Node, never reaches the application, no envelope, never reaches the handler, median of 9 under 200 ms`, async () => {
+      const r = await rejectedFast(req(target, hdr), `${name} full`);
       // Node writes 431 and destroys the socket while the client is still sending: the client either reads the 431 or sees
       // ECONNRESET/EPIPE first. Both are transport-level; the test pins that nothing else is possible.
       expect(
@@ -145,15 +169,13 @@ describe('F4: the pinned Node and its default header limit', () => {
       expect(r.body).not.toContain('REACHED-APPLICATION');
       expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
       expect(r.headers.toLowerCase()).not.toContain('application/json');
-      expect(r.ms).toBeLessThan(200);
     });
     it(`${name}: deterministic form, only the first 20000 bytes of the 1 MB head are sent: 431 Request Header Fields Too Large, Connection: close, empty body`, async () => {
-      const r = await raw(req(target, hdr).slice(0, 20000));
+      const r = await rejectedFast(req(target, hdr).slice(0, 20000), `${name} 20000`);
       expect(r.statusLine).toBe('HTTP/1.1 431 Request Header Fields Too Large');
       expect(r.headers.toLowerCase()).toContain('connection: close');
       expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
       expect(r.body).toBe('');
-      expect(r.ms).toBeLessThan(200);
     });
   }
 });

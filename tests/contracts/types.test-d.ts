@@ -41,8 +41,9 @@ describe('AC-14 a wrong request body type fails typecheck', () => {
 
 describe('AC-14 an undeclared key in a body literal fails typecheck', () => {
   test('AC-14: through the client call, as the spec words it (see PR: openapi-fetch may not flag excess properties)', () => {
-    // @ts-expect-error undeclared key on a closed body literal
+    // Round 3: the error is reported on the `body:` property line, so the marker sits directly above it.
     void api.POST('/auth/otp/start', {
+      // @ts-expect-error undeclared key on a closed body literal
       body: { email: 'synthetic+1@example.test', is_admin: true },
     });
   });

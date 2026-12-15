@@ -2,6 +2,7 @@
 // All mutations run in a scratch CLONE of the repo (spec §4: never the working tree); `contracts:drift` takes no
 // arguments in §2.1, so it must run on a tree whose generated directory is the thing being changed.
 // CI-level mutations (AC-39 and AC-41 "CI red") are demonstrated in throwaway PRs, not here (spec §4).
+import { pathToFileURL } from 'node:url';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -49,9 +50,40 @@ describe('baseline: the committed tree is consistent', () => {
   });
 });
 
+// Round 3: the maximum of 254 is verified SEMANTICALLY, not as the literal text `.max(254)`. orval emits
+// `export const otpStartRequestEmailMax = 254;` and `.max(otpStartRequestEmailMax)`. The effective maximum is measured by
+// parsing an address of 254 and of 255 characters with the generated OtpStartRequest schema; the mutation raises whichever
+// form the generator used (the constant, or a literal) and the test proves the effective maximum became 255.
+const emailOfLength = (n: number) => `${'a'.repeat(n - '@example.test'.length)}@example.test`;
+async function effectiveEmailMax(dir: string): Promise<number> {
+  const file = join(dir, 'zod.gen.ts');
+  const Z = (await import(
+    /* @vite-ignore */ `${pathToFileURL(file).href}?v=${Date.now()}${Math.random()}`
+  )) as Record<string, { safeParse(v: unknown): { success: boolean } } | undefined>;
+  const sch = Z.OtpStartRequest;
+  if (!sch) throw new Error(`MISSING OUTPUT: ${file} does not export OtpStartRequest`);
+  let max = 0;
+  for (let n = 250; n <= 260; n++) if (sch.safeParse({ email: emailOfLength(n) }).success) max = n;
+  return max;
+}
+function raiseEmailMax(t: string): string {
+  const viaConstant = t.replace(/(otpStartRequestEmailMax\s*=\s*)254\b/, '$1255');
+  if (viaConstant !== t) return viaConstant;
+  const viaLiteral = t.replace('.max(254)', '.max(255)');
+  if (viaLiteral === t)
+    throw new Error(
+      'MISSING PRECONDITION: no email maximum of 254 (constant or literal) in zod.gen.ts',
+    );
+  return viaLiteral;
+}
+
 describe('AC-33 a hand-edited generated file fails', () => {
-  it('AC-33 (mut): zod.gen.ts `.max(254)` -> `.max(255)`: check exits 1 naming zod.gen.ts; drift exits 1', () => {
-    editFile(gf('zod.gen.ts'), (t) => t.replace('.max(254)', '.max(255)'));
+  it('AC-33 (mut): the effective email maximum 254 -> 255 in zod.gen.ts: check exits 1 naming zod.gen.ts; drift exits 1', async () => {
+    expect(await effectiveEmailMax(S.gen), 'control: effective maximum before the edit').toBe(254);
+    editFile(gf('zod.gen.ts'), raiseEmailMax);
+    expect(await effectiveEmailMax(S.gen), 'the edit really changed the effective maximum').toBe(
+      255,
+    );
     const c = check();
     expectGenuineFailure(c, 'check after hand edit');
     expect(c.out).toContain('zod.gen.ts');
@@ -62,9 +94,11 @@ describe('AC-33 a hand-edited generated file fails', () => {
 });
 
 describe('AC-34 hand edit plus forged manifest still fails', () => {
-  it('AC-34 (mut): the manifest hash is updated too: check passes, drift exits 1', () => {
-    const { before, after } = editFile(gf('zod.gen.ts'), (t) =>
-      t.replace('.max(254)', '.max(255)'),
+  it('AC-34 (mut): the manifest hash is updated too: check passes, drift exits 1', async () => {
+    expect(await effectiveEmailMax(S.gen), 'control: effective maximum before the edit').toBe(254);
+    const { before, after } = editFile(gf('zod.gen.ts'), raiseEmailMax);
+    expect(await effectiveEmailMax(S.gen), 'the edit really changed the effective maximum').toBe(
+      255,
     );
     editFile(gf('MANIFEST.json'), (m) => {
       const old = sha256(before);

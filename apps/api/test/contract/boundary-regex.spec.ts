@@ -32,6 +32,22 @@ async function timed(
   }
 }
 
+/**
+ * Round 3 (flaky 200 ms): one wall-clock sample in a busy Vitest worker can be stalled by the machine (a 231 ms outlier was
+ * seen once while other suites ran). The 200 ms bound is therefore asserted on the MEDIAN of 5 requests after one unmeasured
+ * warm-up request; the bound itself is unchanged. The stronger load-independent property, that the handler never runs for
+ * a rejected request, is asserted by every caller through the stub spies.
+ */
+async function timedMedian(
+  make: () => Promise<request.Response>,
+): Promise<{ res?: request.Response; ms: number; err?: Error }> {
+  await timed(make()); // warm-up
+  const runs: { res?: request.Response; ms: number; err?: Error }[] = [];
+  for (let i = 0; i < 5; i++) runs.push(await timed(make()));
+  const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[2]!;
+  return { res: runs[0]!.res, err: runs[0]!.err, ms };
+}
+
 describe('AC-55 (c) a 1 MB value is bounded over HTTP', () => {
   const cases: [string, () => Promise<request.Response>][] = [
     [
@@ -66,7 +82,7 @@ describe('AC-55 (c) a 1 MB value is bounded over HTTP', () => {
   ];
   for (const [name, call] of cases) {
     it(`AC-55 (c): ${name} -> 4xx envelope within 200 ms`, async () => {
-      const { res, ms, err } = await timed(call());
+      const { res, ms, err } = await timedMedian(call);
       expect(err?.message, 'the server answered (no socket error)').toBeUndefined();
       expect([413, 422]).toContain(res!.status);
       await expectValidEnvelope(res!.body, `AC-55c ${name}`);
@@ -106,7 +122,7 @@ describe('AC-55 (c) application-level validation vs transport rejection', () => 
   ];
   for (const [name, call] of fit) {
     it(`${name} (fits in the head): 422 validation_failed envelope within 200 ms`, async () => {
-      const { res, ms, err } = await timed(call());
+      const { res, ms, err } = await timedMedian(call);
       expect(err?.message).toBeUndefined();
       expect(res!.status).toBe(422);
       expect(res!.body.error.code).toBe('validation_failed');
@@ -115,10 +131,11 @@ describe('AC-55 (c) application-level validation vs transport rejection', () => 
     });
   }
   it('1 MB patterned query parameter (does not fit in the head): transport rejection, 431 or a reset connection, no envelope, never the handler', async () => {
-    const { res, ms, err } = await timed(
-      request(app.getHttpServer()).get(
-        `/api/v1/usage?period=${MB}`,
-      ) as unknown as Promise<request.Response>,
+    const { res, ms, err } = await timedMedian(
+      () =>
+        request(app.getHttpServer()).get(
+          `/api/v1/usage?period=${MB}`,
+        ) as unknown as Promise<request.Response>,
     );
     if (res) {
       expect(res.status).toBe(431);
