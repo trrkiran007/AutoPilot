@@ -580,8 +580,13 @@ and never to an error tracker with a body or local variables attached.
 #### 2.5.4 Error envelope (minimum for this story; §6.2)
 
 A global exception filter emits the envelope for `validation_failed` (422), `unsupported_media_type` (415),
-`payload_too_large` (413, from the body parser's size limit, so oversized input never reaches a regex; AC-55) and
-`internal_error` (500, the generic body of §2.5.3), and nothing else in this story. `correlation_id` echoes a valid `X-Correlation-Id` request
+`payload_too_large` (413, from the body parser's size limit, so oversized input never reaches a regex; AC-55),
+`internal_error` (500, the generic body of §2.5.3) and `not_found` (404, below), and nothing else in this story.
+`not_found` is sent for any request no route answers: any path, inside or outside `/api/v1`, and any method the
+app does not serve at that path. Its message is fixed and quotes nothing from the request. The reason: the
+framework's default 404 page quotes the requested URL, which breaks AC-27 (errors never echo input) and AC-29 (every
+error is a valid envelope); `bp-security` found this on B3 (PR #20, D-8). `not_found` is already in the contract's
+`ErrorCode` enum, so the contract does not change. `correlation_id` echoes a valid `X-Correlation-Id` request
 header or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header. "Valid" means a UUID: the
 contract's `CorrelationId` response header is `format: uuid` and is normative (owner, ARC-001-B1 round 2, F2), so a
 request value that is not a UUID is never echoed.
@@ -1581,6 +1586,15 @@ Removed or weakened, disclosed: one narrowing. A change to only `description`, `
 assertion is removed or weakened. The trigger now covers more than before: referenced components, implicit inputs,
 and fail-closed references. AC-6 is unchanged.
 
+**Unmatched routes return `not_found` (2026-12-16; documentation only; for owner ruling).**
+- **Changed (§2.5.4, §6.2):** the filter's emitted set grows from four codes to five. `not_found` (404) is sent, as
+  the standard envelope with the correlation id, for any request no route answers, inside or outside `/api/v1`,
+  any method. The framework's default 404 page quotes the URL, which breaks AC-27 and AC-29; `bp-security` found it
+  on B3 (PR #20, D-8), and `bp-qa` wrote the failing tests first (`apps/api/test/contract/unknown-routes.spec.ts`).
+  `not_found` is already in `ErrorCode`; `openapi.yaml` is unchanged.
+
+Removed or weakened: none. No AC changes; the amendment brings §2.5.4 and §6.2 into line with AC-27 and AC-29.
+
 ---
 
 ## 4. Test harness contract
@@ -1653,8 +1667,9 @@ after this one. The round-2 gates passed and D-3 was formally closed on 2026-12-
 **Needed.** R4's ACs must say what a rejected request returns, and the contract already requires the envelope on every
 error. Without it, AC-19 to AC-29 have nothing to check.
 
-**Minimum defined here.** Only four codes: `validation_failed` (422), `unsupported_media_type` (415),
-`payload_too_large` (413) and `internal_error` (500), all already in `ErrorCode`; `correlation_id` handling (§2.5.4); and the shape of
+**Minimum defined here.** Only five codes: `validation_failed` (422), `unsupported_media_type` (415),
+`payload_too_large` (413), `internal_error` (500) and `not_found` (404, for unmatched routes and methods only, so the
+framework's URL-quoting default page is never sent; §2.5.4), all already in `ErrorCode`; `correlation_id` handling (§2.5.4); and the shape of
 `details` for `validation_failed` (§2.10 item 2), because the frontend maps field errors by path
 (`docs/01-discovery/frontend/frontend-architecture.md`, "Errors", which calls them `fieldErrors`; the contract's snake_case `details.field_errors`
 wins). Everything else in BE-001 stays in BE-001.
