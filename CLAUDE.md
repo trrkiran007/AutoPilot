@@ -60,7 +60,8 @@ One writer per area at a time. An agent writes only inside its own areas.
 |---|---|
 | `docs/03-build-pack/adr/`, `docs/03-build-pack/contracts/`, `packages/contracts/` | `bp-architect` |
 | `packages/db/` (migrations) | `bp-architect` writes; `bp-backend` proposes |
-| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Decided 2026-12-14) and `db/tests/` | `bp-architect` writes migrations; `bp-qa` owns `db/tests/` |
+| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Decided 2026-12-14) | `bp-architect` |
+| `db/tests/` | `bp-qa` |
 | `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}` | `bp-backend` |
 | `apps/api/src/modules/{gateway,generation,quality}`, `evals/` | `bp-ai-engineer` |
 | `apps/api/src/modules/{connectors,publishing,webhooks,publish-kit}`, `apps/worker/` | `bp-integrations` |
@@ -69,13 +70,23 @@ One writer per area at a time. An agent writes only inside its own areas.
 | `apps/web/src/ui/` (shared components), `design/` | `bp-ux` specifies; a frontend agent builds |
 | `tests/`, `apps/*/test/`, `e2e/` | `bp-qa` |
 | `infra/`, `.github/workflows/`, `ops/runbooks/` | `bp-devops` |
-| `docs/04-delivery/STATUS.md` | the main session (delivery lead) |
+| `docs/04-delivery/STATUS.md` | `delivery-lead` (the main session) |
 | `apps/api/src/platform/` (cross-cutting API infrastructure: contract binding, request and response validation, error envelope) | `bp-backend` |
 | `apps/api/package.json` | `bp-backend` |
 | `apps/web/package.json` | `bp-frontend-platform` |
 | `apps/worker/package.json` | `bp-integrations` |
 | Root configuration: `package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, `.gitignore`, `.prettierrc.json`, `.prettierignore`, `eslint.config.mjs`, `tsconfig.base.json`, `scripts/`, `.github/ownership.yaml` | `bp-devops` |
 | `pnpm-lock.yaml` | whoever changes a `package.json` they own, in the same PR; otherwise `bp-devops` |
+| `apps/api/src/{main.ts,app.module.ts,app.setup.ts,health.controller.ts}`, `apps/api/{tsconfig.json,tsconfig.build.json}` (the API shell) | `bp-backend` |
+| `apps/web/{index.html,vite.config.ts,tsconfig.json}`, `apps/web/src/{App.tsx,main.tsx,index.css,vite-env.d.ts}` (the web shell) | `bp-frontend-platform` |
+| `apps/*/vitest*.mts` (which tests run is QA's decision, not the implementer's) | `bp-qa` |
+| `apps/*/src/**/*.spec.{ts,tsx}` (tests kept beside the code; this rule beats any area row, including the platform folder) | `bp-qa` |
+| `docs/03-build-pack/{CONTRACT-PIPELINE-SPEC.md,SCHEMA-B15-SPEC.md,RECONCILIATION-B12.md,RECORD-B13-B15.md,README.md}` | `bp-architect` |
+| `docs/03-build-pack/evidence/` (new files only; past evidence is never edited) | `bp-architect` |
+| `docs/03-build-pack/wireframes/` | `bp-ux` |
+| `docs/03-build-pack/{PRD.md,BACKLOG.md,DEFINITION-OF-DONE.md}`, `docs/04-delivery/` (except the status file, above) | `delivery-lead` (the main session) |
+| `docs/00-inputs/`, `docs/01-discovery/`, `docs/02-report/` (history: **read-only**; nobody edits them, and the owner rules on any exception) | `delivery-lead` (the main session) |
+| `CLAUDE.md`, `README.md`, `docs/DECISIONS.md`, `.claude/agents/` (each agent's model and tools, D-017; no agent edits its own definition) | `owner` (the human product owner; every merge is by the human tech lead, D-020). Agents and the delivery lead only propose changes, in a PR the owner approves and the tech lead merges |
 | Cross-area writes | only with a `Handoff:` line in the PR body naming the path, the owning agent and the reason; checked in CI (path-ownership job) |
 
 ## 4. Rules for every agent
