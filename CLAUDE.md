@@ -82,7 +82,7 @@ One writer per area at a time. An agent writes only inside its own areas.
 | `docs/03-build-pack/evidence/` (new files only; past evidence is never edited) | `bp-architect` |
 | `docs/03-build-pack/wireframes/` | `bp-ux` |
 | `docs/03-build-pack/{PRD.md,BACKLOG.md,DEFINITION-OF-DONE.md}`, `docs/04-delivery/` (except `STATUS.md`, above), `docs/01-discovery/` (background only, read-only) | `delivery-lead` (the main session) |
-| `CLAUDE.md`, `README.md`, `docs/DECISIONS.md`, `docs/00-inputs/`, `docs/02-report/`, `.claude/agents/` (each agent's model and tools, D-017; no agent edits its own definition) | `owner` (the human product owner; every merge is by the human tech lead, D-020). Agents and the delivery lead only propose changes, in a PR the owner merges |
+| `CLAUDE.md`, `README.md`, `docs/DECISIONS.md`, `docs/00-inputs/`, `docs/02-report/`, `.claude/agents/` (each agent's model and tools, D-017; no agent edits its own definition) | `owner` (the human product owner; every merge is by the human tech lead, D-020). Agents and the delivery lead only propose changes, in a PR the owner approves and the tech lead merges |
 | Cross-area writes | only with a `Handoff:` line in the PR body naming the path, the owning agent and the reason; checked in CI (path-ownership job) |
 
 ## 4. Rules for every agent
