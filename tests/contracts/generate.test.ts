@@ -35,6 +35,17 @@ import { buildCases, runCases } from './support/differential';
 import { roots } from './support/synth';
 import { loadGeneratedZod, pickZod } from './support/zodload';
 import { oracleFor } from './support/oracle.cjs';
+import {
+  MUST_BE_IDENTICAL,
+  TS_FILES,
+  byCondition,
+  checkAc6,
+  normaliseBanner,
+  parseBanner,
+  sha256,
+  type Result,
+  type Scenario,
+} from './support/ac6';
 
 function schemaKeysOfTypesGen(file: string): string[] {
   const src = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -145,31 +156,309 @@ describe('AC-8 the environment does not leak in', () => {
 });
 
 describe('AC-6 generated files are derived only from the contract', () => {
-  it('AC-6: a description-only change alters only description-bearing files and the manifest contract hash', () => {
-    const s = scratchContract((d) => {
-      d.paths['/health'].get.description =
-        `${d.paths['/health'].get.description}\nSYNTHETIC extra sentence.`;
-    });
-    const out = join(tmp(), 'o');
-    expectSuccess(generateTo(out, s.input), 'generate description-only mutation');
-    const mutatedSha = createHash('sha256').update(readFileSync(s.input)).digest('hex');
+  // Owner's amended AC-6 (2026-12-15): the contract's sha256 stays in every generated file's first banner line; a
+  // description-only change may move that sha256 and the matching MANIFEST.json hashes and nothing else, apart from the
+  // places that embed the changed description.
+  interface Run {
+    out: string;
+    sc: Scenario;
+    res: Result;
+  }
+  const runs: Record<'health' | 'control' | 'maxLength', Run> = {} as never;
+
+  const generateScenario = (
+    name: keyof typeof runs,
+    edit: (d: J) => void,
+    marker: string,
+    anchor: () => string,
+  ): void => {
+    const s = scratchContract(edit);
+    const out = join(tmp(), `o-${name}`);
+    expectSuccess(generateTo(out, s.input), `generate AC-6 scenario ${name}`);
+    const newSha = sha256(readFileSync(s.input));
     s.cleanup();
-    const a = tree(A);
-    const b = tree(out);
-    const changed = Object.keys(a)
-      .filter((k) => a[k]!.sha !== b[k]?.sha)
-      .sort();
-    expect(changed).toContain('MANIFEST.json');
-    for (const f of changed)
+    const oldSha = sha256(readFileSync(CONTRACT));
+    expect(newSha, 'the scenario changes the contract').not.toBe(oldSha);
+    const sc: Scenario = { oldSha, newSha, marker, anchor: anchor() };
+    runs[name] = { out, sc, res: checkAc6(A, out, sc) };
+  };
+
+  beforeAll(() => {
+    // Scenario 1: the owner's example, a description of an operation gets one more sentence (multi-line embedding).
+    generateScenario(
+      'health',
+      (d) => {
+        d.paths['/health'].get.description =
+          `${d.paths['/health'].get.description}\nSYNTHETIC extra sentence.`;
+      },
+      'SYNTHETIC extra sentence.',
+      () => 'Added by ARC-001 C-1 (spec §2.10 item 1).',
+    );
+    // Scenario 2 (control): an unrelated description elsewhere, a schema property's, extended on the same line.
+    let ctrlOriginal = '';
+    generateScenario(
+      'control',
+      (d) => {
+        const all: string[] = [];
+        const walk = (x: unknown) => {
+          if (Array.isArray(x)) x.forEach(walk);
+          else if (x && typeof x === 'object')
+            for (const [k, val] of Object.entries(x)) {
+              if (k === 'description' && typeof val === 'string') all.push(val);
+              else walk(val);
+            }
+        };
+        walk(d);
+        for (const [sn, sch] of Object.entries<J>(d.components.schemas))
+          for (const [pn, p] of Object.entries<J>(sch.properties ?? {})) {
+            const t = p?.description;
+            if (
+              typeof t === 'string' &&
+              t.length >= 20 &&
+              t.length <= 60 &&
+              /^[A-Za-z0-9 ,.-]+$/.test(t) &&
+              all.filter((x) => x === t).length === 1 &&
+              ctrlOriginal === ''
+            ) {
+              ctrlOriginal = t;
+              d.components.schemas[sn].properties[pn].description = `${t} SYNTHETIC-CTRL marker.`;
+            }
+          }
+        expect(ctrlOriginal, 'a unique short property description exists to mutate').not.toBe('');
+      },
+      'SYNTHETIC-CTRL marker.',
+      () => ctrlOriginal,
+    );
+    // Scenario 3 (negative): NOT a description change. A maxLength moves by one.
+    generateScenario(
+      'maxLength',
+      (d) => {
+        let done = false;
+        for (const sch of Object.values<J>(d.components.schemas))
+          for (const p of Object.values<J>(sch.properties ?? {}))
+            if (!done && typeof p?.maxLength === 'number') {
+              p.maxLength += 1;
+              done = true;
+            }
+        expect(done, 'a maxLength exists to mutate').toBe(true);
+      },
+      'SYNTHETIC-NO-DESCRIPTION-CHANGE',
+      () => '',
+    );
+  }, 600_000);
+
+  const positive = ['health', 'control'] as const;
+
+  it.each(positive)(
+    "AC-6 (%s): the contract sha256 stays in line 1 of every generated .ts file, changes to the changed contract's, and line 1 differs in nothing else",
+    (n) => {
+      const { out, sc, res } = runs[n];
+      expect(byCondition(res, 'BANNER')).toEqual([]);
+      for (const f of TS_FILES) {
+        const a = parseBanner(readFileSync(join(A, f), 'utf8'))!;
+        const b = parseBanner(readFileSync(join(out, f), 'utf8'))!;
+        expect(a.sha, `${f} reference banner`).toBe(sc.oldSha);
+        expect(b.sha, `${f} banner is neither removed nor frozen`).toBe(sc.newSha);
+        expect([b.prefix, b.suffix]).toEqual([a.prefix, a.suffix]);
+        // normalising only the sha value makes line 1 equal
+        const l1 = (d: string) => normaliseBanner(readFileSync(join(d, f), 'utf8')).split('\n')[0];
+        expect(l1(out)).toBe(l1(A));
+      }
+    },
+  );
+
+  it.each(positive)(
+    'AC-6 (%s): operations.gen.ts and type-conformance.gen.ts are byte-identical after normalising only the line 1 sha256',
+    (n) => {
+      const { out, res } = runs[n];
+      expect(byCondition(res, 'IDENTICAL')).toEqual([]);
+      for (const f of MUST_BE_IDENTICAL) {
+        const a = Buffer.from(normaliseBanner(readFileSync(join(A, f), 'utf8')));
+        const b = Buffer.from(normaliseBanner(readFileSync(join(out, f), 'utf8')));
+        expect(b.equals(a), `${f} bytes`).toBe(true);
+        expect(
+          readFileSync(join(A, f)).equals(readFileSync(join(out, f))),
+          `${f} raw bytes do differ (the banner moved)`,
+        ).toBe(false);
+      }
+    },
+  );
+
+  it.each(positive)(
+    'AC-6 (%s): types.gen.ts and zod.gen.ts change only where they embed the changed description (every changed line carries it, line counts agree)',
+    (n) => {
+      const { res, sc } = runs[n];
+      expect(byCondition(res, 'DESC')).toEqual([]);
+      const bearing = (['types.gen.ts', 'zod.gen.ts'] as const).filter(
+        (f) => res.files[f]!.anchorOccurrences > 0,
+      );
       expect(
-        ['MANIFEST.json', 'types.gen.ts', 'zod.gen.ts'],
-        `${f} should not depend on a description`,
-      ).toContain(f);
-    expect(changed).not.toContain('operations.gen.ts');
-    expect(changed).not.toContain('type-conformance.gen.ts');
-    const mb = readFileSync(join(out, 'MANIFEST.json'), 'utf8');
-    expect(mb).toContain(mutatedSha);
-    expect(readFileSync(join(A, 'MANIFEST.json'), 'utf8')).not.toContain(mutatedSha);
+        bearing.length,
+        'at least one description-bearing output embeds the changed description',
+      ).toBeGreaterThan(0);
+      for (const f of bearing) {
+        const d = res.files[f]!;
+        expect(d.hunks, `${f} changed`).toBeGreaterThan(0);
+        expect(d.markerOccurrences, `${f} embeds the new text once per old embedding`).toBe(
+          d.anchorOccurrences,
+        );
+        expect(d.lineDelta).toBe(d.added - d.removed);
+      }
+      if (n === 'health') {
+        // a pure sentence addition: no line removed, and each embedding grows by a blank separator plus the sentence
+        for (const f of bearing) {
+          expect(res.files[f]!.removed, `${f} removes no line`).toBe(0);
+          expect(
+            res.files[f]!.added,
+            `${f} adds the sentence and at most one separator per embedding`,
+          ).toBeLessThanOrEqual(2 * res.files[f]!.anchorOccurrences);
+          expect(res.files[f]!.added).toBeGreaterThanOrEqual(res.files[f]!.markerOccurrences);
+        }
+      }
+      // the other outputs carry no trace of it
+      for (const f of MUST_BE_IDENTICAL) expect(res.files[f]!.markerOccurrences, f).toBe(0);
+      expect(sc.marker.length).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(positive)(
+    'AC-6 (%s): MANIFEST.json changes only in the contract hash and the per-file hashes; generators, inputs, paths and file list are identical, each new per-file hash is the sha256 of the new file',
+    (n) => {
+      const { out, sc, res } = runs[n];
+      expect(byCondition(res, 'MANIFEST')).toEqual([]);
+      const ma = JSON.parse(readFileSync(join(A, 'MANIFEST.json'), 'utf8'));
+      const mb = JSON.parse(readFileSync(join(out, 'MANIFEST.json'), 'utf8'));
+      expect(mb.contract.sha256).toBe(sc.newSha);
+      expect(mb.contract.path).toBe(ma.contract.path);
+      expect(mb.generators).toEqual(ma.generators);
+      expect(mb.inputs).toEqual(ma.inputs);
+      expect(Object.keys(mb.files)).toEqual(Object.keys(ma.files));
+      for (const f of TS_FILES)
+        expect(mb.files[f], `${f} manifest hash`).toBe(sha256(readFileSync(join(out, f))));
+      const strip = (m: J) => {
+        const c = structuredClone(m);
+        c.contract.sha256 = '-';
+        for (const f of Object.keys(c.files)) c.files[f] = '-';
+        return c;
+      };
+      expect(strip(mb)).toEqual(strip(ma));
+    },
+  );
+
+  // Each check must be able to fail. Same checker, deliberately broken outputs.
+  describe('AC-6 negative: the checks reject what the amended AC-6 forbids', () => {
+    const broken = (edit: (dir: string) => void): Result => {
+      const d = join(tmp(), 'broken');
+      cpSync(runs.health.out, d, { recursive: true });
+      edit(d);
+      return checkAc6(A, d, runs.health.sc);
+    };
+    const rewrite = (dir: string, f: string, fn: (t: string) => string) =>
+      writeFileSync(join(dir, f), fn(readFileSync(join(dir, f), 'utf8')));
+    const rewriteManifest = (dir: string, fn: (m: J) => void) => {
+      const m = JSON.parse(readFileSync(join(dir, 'MANIFEST.json'), 'utf8'));
+      fn(m);
+      writeFileSync(join(dir, 'MANIFEST.json'), `${JSON.stringify(m, null, 2)}\n`);
+    };
+
+    it('AC-6 (neg): a non-description change (maxLength) is reported as more than a banner/description change', () => {
+      const { res } = runs.maxLength;
+      const changedFiles = TS_FILES.filter((f) => res.files[f]!.hunks > 0);
+      expect(changedFiles.length, 'a maxLength edit changes generated code').toBeGreaterThan(0);
+      expect(
+        byCondition(res, 'DESC').length,
+        'changed lines without description text are reported',
+      ).toBeGreaterThan(0);
+      expect(byCondition(res, 'DESC').join('\n')).toMatch(
+        /do not contain the changed description|appears 0x|embeds the description/,
+      );
+      // and the banner and manifest checks, which the maxLength edit does not break, stay quiet
+      expect(byCondition(res, 'BANNER')).toEqual([]);
+    });
+
+    it('AC-6 (neg): a banner whose sha256 is frozen at the old value is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'types.gen.ts', (t) => t.replace(runs.health.sc.newSha, runs.health.sc.oldSha)),
+      );
+      expect(byCondition(r, 'BANNER').join('\n')).toMatch(/types\.gen\.ts: banner sha256/);
+    });
+
+    it('AC-6 (neg): a banner with the sha256 removed (moved to the manifest only) is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'zod.gen.ts', (t) => t.replace(/ \(sha256 [0-9a-f]{64}\)/, '')),
+      );
+      expect(byCondition(r, 'BANNER').join('\n')).toMatch(
+        /zod\.gen\.ts: line 1 is not the provenance banner/,
+      );
+    });
+
+    it('AC-6 (neg): a banner that changes outside the sha256 value is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'operations.gen.ts', (t) => t.replace('DO NOT EDIT.', 'DO NOT EDIT!')),
+      );
+      expect(byCondition(r, 'BANNER').length).toBeGreaterThan(0);
+    });
+
+    it('AC-6 (neg): a one-character change in operations.gen.ts body is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'operations.gen.ts', (t) => t.replace('getHealth', 'getHealtH')),
+      );
+      expect(byCondition(r, 'IDENTICAL').join('\n')).toMatch(
+        /operations\.gen\.ts differs after normalising/,
+      );
+    });
+
+    it('AC-6 (neg): a change to type-conformance.gen.ts that is not the banner is rejected', () => {
+      const r = broken((d) => rewrite(d, 'type-conformance.gen.ts', (t) => `${t}// extra\n`));
+      expect(byCondition(r, 'IDENTICAL').join('\n')).toMatch(/type-conformance\.gen\.ts differs/);
+    });
+
+    it('AC-6 (neg): an unrelated line changed in types.gen.ts is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'types.gen.ts', (t) => t.replace('export interface', 'export  interface')),
+      );
+      expect(byCondition(r, 'DESC').join('\n')).toMatch(/do not contain the changed description/);
+    });
+
+    it('AC-6 (neg): the description updated in only one of two embeddings, or an extra copy elsewhere, is rejected', () => {
+      const r = broken((d) =>
+        rewrite(d, 'zod.gen.ts', (t) => t.replace(/ \*\n \* SYNTHETIC extra sentence\.\n/, '')),
+      );
+      expect(byCondition(r, 'DESC').join('\n')).toMatch(/zod\.gen\.ts/);
+    });
+
+    it('AC-6 (neg): a changed generator version in the manifest is rejected', () => {
+      const r = broken((d) => rewriteManifest(d, (m) => (m.generators[2] = 'orval@8.53.1')));
+      expect(byCondition(r, 'MANIFEST').join('\n')).toMatch(
+        /something other than|generators changed/,
+      );
+    });
+
+    it('AC-6 (neg): a changed config (inputs) hash in the manifest is rejected', () => {
+      const r = broken((d) =>
+        rewriteManifest(d, (m) => {
+          const k = Object.keys(m.inputs)[0]!;
+          m.inputs[k] = '0'.repeat(64);
+        }),
+      );
+      expect(byCondition(r, 'MANIFEST').join('\n')).toMatch(/inputs changed/);
+    });
+
+    it('AC-6 (neg): a per-file manifest hash that is not the sha256 of the new file is rejected', () => {
+      const r = broken((d) => rewriteManifest(d, (m) => (m.files['zod.gen.ts'] = '0'.repeat(64))));
+      expect(byCondition(r, 'MANIFEST').join('\n')).toMatch(
+        /files\[zod\.gen\.ts\] is not the sha256/,
+      );
+    });
+
+    it('AC-6 (neg): a manifest whose contract hash is not updated, or with a file dropped from the list, is rejected', () => {
+      const r1 = broken((d) =>
+        rewriteManifest(d, (m) => (m.contract.sha256 = runs.health.sc.oldSha)),
+      );
+      expect(byCondition(r1, 'MANIFEST').join('\n')).toMatch(/contract\.sha256/);
+      const r2 = broken((d) => rewriteManifest(d, (m) => delete m.files['operations.gen.ts']));
+      expect(byCondition(r2, 'MANIFEST').length).toBeGreaterThan(0);
+    });
   });
 
   it('AC-6: no generated file contains a host, a path, a user name or a time', () => {
