@@ -11,10 +11,26 @@ const CALLBACK = '/social/oauth/callback';
 const E1 = `#/paths/${esc(CALLBACK)}/get/responses`;
 
 describe('contracts:lint on the committed contract', () => {
-  it('passes with every validator run', () => {
+  it('passes with every validator run, once the pending location entries are approved (scratch fixture)', () => {
     const r = scratch().lint();
     expect(r.findings).toEqual([]);
     expect(r.ok).toBe(true);
+  });
+
+  it('with the committed register it FAILS: L-1 and L-2 are pending, so they cover nothing (owner, 2026-12-15)', () => {
+    const r = scratch({ committedRegister: true }).lint();
+    expect(r.ok).toBe(false);
+    const where = r.findings.map((f) => `${f.check} ${f.where}`);
+    expect(where.every((w) => w.startsWith('unsupported-static '))).toBe(true);
+    const msgs = r.findings.map((f) => f.message);
+    expect(msgs.filter((m) => m.includes('(response-header)') && m.includes('L-1'))).toHaveLength(
+      11,
+    );
+    expect(
+      msgs.filter((m) => m.includes('(response-2xx-non-json)') && m.includes('L-2')),
+    ).toHaveLength(2);
+    expect(r.findings).toHaveLength(13);
+    expect(msgs.every((m) => m.includes('pending owner approval and covers nothing'))).toBe(true);
   });
 });
 
@@ -436,6 +452,14 @@ describe('AC-69 part 1: unsupported-static', () => {
     ((reg.supported as Record<string, string[]>).schema_keywords ?? []).push('uniqueItems');
     s.writeYaml('unsupported-constructs.yaml', reg);
     expect(checks(s.lint()).filter((c) => c.startsWith('unsupported-'))).toEqual([]);
+  });
+
+  it('a pending refinement covers nothing and fails', () => {
+    const s = scratch();
+    const reg = s.readYaml('unsupported-constructs.yaml');
+    (reg.refinements as Array<Record<string, unknown>>)[0]!.approved_on = 'pending';
+    s.writeYaml('unsupported-constructs.yaml', reg);
+    expect(checks(s.lint())).toContain('unsupported-static refinements/R-1');
   });
 
   it('fails on a register entry without a reason, and on a stale location entry', () => {

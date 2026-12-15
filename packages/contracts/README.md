@@ -59,7 +59,10 @@ proven to validate (B0 round 2, T5/T6), the two refinements in `orval.config.ts`
 the pointers where orval reports a construct it does not validate natively (O-1, `minProperties` on six PATCH
 bodies, handled by R-1). Anything else fails: in `contracts:lint` (static) or in `contracts:generate`, which runs
 orval 8.53.0 in `unsupported: 'error'` mode before writing. Adding an entry needs a reason, an approver, a date and
-a decision; that is the review.
+a decision; that is the review. An entry whose `approved_on` is not a date (for example "pending") stays visible
+but covers nothing: the gate fails exactly as if it were absent. L-1 and L-2 are pending (owner, 2026-12-15: not
+approved), so `contracts:lint` and therefore `contracts:generate` and `contracts:drift` fail on the current
+contract with 13 findings (11 response-header schemas, 2 non-JSON 2xx bodies) until the owner decides.
 
 ## Locked configuration (D-3)
 
