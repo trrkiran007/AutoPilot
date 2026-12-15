@@ -1,0 +1,17 @@
+{
+  "contract": {
+    "path": "docs/03-build-pack/contracts/openapi.yaml",
+    "sha256": "749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d"
+  },
+  "generators": ["openapi-typescript@7.13.0", "orval@8.53.0", "prettier@3.10.2"],
+  "inputs": {
+    "packages/contracts/orval.config.ts": "a951206c92ad5abb7b5af9987401de05a52efef133cba59905b022944cd4d9a6",
+    "docs/03-build-pack/contracts/redocly.generate.yaml": "be870d3ba27369b90733f3320a78d3f69217cfbbdda8779c2c9b37393e8ed59d"
+  },
+  "files": {
+    "operations.gen.ts": "c9f6033e78a661354d3cf440d2f66689adcfc131ed440091cbafaf229e7be6d8",
+    "type-conformance.gen.ts": "8d0d54629e00449bb4210a1123650311dcdba6a75abf437ea154ac89eb0ae35f",
+    "types.gen.ts": "fd5a79d805d88d04aa6c8d00ee59f095bd1491a78c07c4612821dabe989d7084",
+    "zod.gen.ts": "bd501f3e5c8e6dcdf8cf1b4343e9b472c724a977d40dcc48eb3f2301a4494f70"
+  }
+}

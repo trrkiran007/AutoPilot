@@ -46,7 +46,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-68 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-69 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -1042,7 +1042,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-68)
+### 3.9 Added after the owner's reviews (AC-51 to AC-69)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1282,6 +1282,32 @@ named pointer):
   to 12; fails.
 - **(pos)** Each of the last five changes made on **both** sides together passes AC-68 (other ACs may still apply).
 
+**AC-69 Unsupported OpenAPI constructs fail unless reviewed (B1).** Owner, D-3 round-2 ruling (2026-12-14), kept by
+the D-3 closure (2026-12-15), verbatim: "The mandatory B1 unsupported-construct check must detect any newly
+unsupported OpenAPI construct and fail unless it is covered by an explicitly reviewed exception or refinement." The
+check has two mandatory parts, both automated and failing; the committed register is
+`packages/contracts/unsupported-constructs.yaml`, and every entry in it carries a reason, an approver, an approval
+date and the decision it rests on.
+1. **Static, in `contracts:lint`.** Every schema node in a location the generated zod validates (component schemas,
+   parameters, `application/json` request bodies, `2xx` `application/json` responses) uses only the keywords,
+   `format` values and JSON types the register lists as supported (proven by B0 round 2's T5/T6), or a refinement
+   the register lists and `orval.config.ts` implements. A schema in any other location (for example a response
+   header, a non-JSON body) fails unless the register lists that location class as not validated. A register
+   entry that no longer matches anything fails (stale), and so does a refinement that is not in `orval.config.ts`.
+2. **orval's own report, in `contracts:generate`.** After the lint gate and before writing anything, orval 8.53.0
+   runs in its `unsupported: 'error'` mode with the registered constructs neutralised at their registered
+   pointers; every construct orval reports as not validated fails, naming its pointer, unless the register lists it
+   at that pointer. A registered pointer that no longer carries its construct fails (stale).
+- **(neg)** Add `uniqueItems: true` to an array property of `PageInfo`: `contracts:lint` fails, naming the pointer.
+- **(neg)** Add `format: ipv4` to a string property: fails.
+- **(neg)** Add a `text/plain` request body with a schema: fails (location not validated, not registered).
+- **(neg)** Add a register location entry that matches nothing: fails (stale).
+- **(neg)** Add `maxProperties: 5` to `PageInfo`: `contracts:generate` fails, naming `#/components/schemas/PageInfo`,
+  and writes nothing.
+- **(neg)** Add `minProperties: 1` to a schema not in the register's `minProperties` pointer list: fails.
+- **(neg)** Remove `minProperties` from `TenantUpdate`: fails (stale register pointer).
+- **(pos)** Add `uniqueItems` to the register's supported keywords: the static part passes.
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1337,6 +1363,7 @@ named pointer):
 | | | | AC-66 | R1 | D-4 |
 | | | | AC-67 | R1 | D-11 |
 | | | | AC-68 | R1 | D-4, B0R2-CD |
+| | | | AC-69 | R1, R4 | D-3 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1380,6 +1407,10 @@ Removed or weakened: none.
 **B0 round 2 (2026-12-14).** **Added:** AC-68 (the copy-drift invariant for `AuditEventDetail`/`AuditEvent` and
 `AutonomySettingsWrite`/`AutonomySettings`, a mandatory `contracts:lint` validator with one-side-only negative
 tests). Removed or weakened: none.
+
+**ARC-001-B1 (2026-12-15).** **Added:** AC-69 (the unsupported-construct check the D-3 round-2 ruling made mandatory
+for B1: a static part in `contracts:lint` and orval's own report in `contracts:generate`, each failing unless the
+construct is in the reviewed register). Removed or weakened: none.
 
 ---
 
