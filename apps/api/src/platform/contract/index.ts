@@ -18,5 +18,5 @@ export {
   type FieldError,
   type RawParameters,
 } from './decoder';
-export { readContractViolations, VIOLATION_COUNTER } from './telemetry';
+export { BOUNDARY_FAULT_COUNTER, readContractViolations, VIOLATION_COUNTER } from './telemetry';
 export { UnmatchedRouteHandler } from './unmatched-route';

@@ -18,7 +18,13 @@ import {
 import { fieldErrors, MAX_VIOLATIONS, violations } from './issues';
 import type { OperationSpec, RequestPart } from './operations';
 import { ContractRegistry } from './registry';
-import { countViolation, RELEASE, writeRecord } from './telemetry';
+import {
+  countBoundaryFault,
+  countViolation,
+  RELEASE,
+  writeRecord,
+  type BoundaryFaultReason,
+} from './telemetry';
 
 interface Req {
   method: string;
@@ -34,11 +40,11 @@ interface Res {
 
 /**
  * A boundary fault that ends in the generic 500 without a response to validate: one allow-listed record (fixed reason,
- * no request data) and one count under `code: custom`.
+ * no request data) and one count on `contract_boundary_faults_total{reason}` (never a response violation).
  */
 function boundaryFault(
   id: string,
-  reason: 'unbound_handler' | 'missing_body_schema',
+  reason: BoundaryFaultReason,
   operationId: string,
   op?: OperationSpec,
 ): void {
@@ -51,7 +57,7 @@ function boundaryFault(
     ...(op ? { method: op.method, route: op.path } : {}),
     release: RELEASE,
   });
-  countViolation(operationId, 'custom');
+  countBoundaryFault(reason);
 }
 
 /** Media type of the request body, or undefined when the request has no body. */

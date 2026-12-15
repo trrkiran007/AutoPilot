@@ -1,5 +1,7 @@
 // The internal side of the boundary: one JSON line per record on stdout (the API's structured log; ADR-0013 ships it
-// through OpenTelemetry once OPS-004 lands), and the `contract_response_violations_total{operation_id, code}` counter.
+// through OpenTelemetry once OPS-004 lands), and two OpenTelemetry counters:
+//   contract_response_violations_total{operation_id, code}  responses that failed response validation
+//   contract_boundary_faults_total{reason}                    boundary misconfiguration that ended in the generic 500
 import { metrics, type Counter, type MeterProvider } from '@opentelemetry/api';
 
 /** The build's git SHA, set by the deploy (never derived from the request). */
@@ -11,40 +13,57 @@ export function writeRecord(record: Record<string, unknown>): void {
 }
 
 export const VIOLATION_COUNTER = 'contract_response_violations_total';
+export const BOUNDARY_FAULT_COUNTER = 'contract_boundary_faults_total';
+export type BoundaryFaultReason = 'unbound_handler' | 'missing_body_schema';
 
-// In-process totals, the read seam for tests and health tooling (`readContractViolations`).
+// In-process totals of response violations, behind the test and read seam `readContractViolations` only.
 const totals = new Map<string, Map<string, number>>();
 
-// The OpenTelemetry counter. With no SDK registered, the API is a no-op; the counter is re-created if a provider is
-// registered later, so an SDK started after this module loads still receives the counts.
-let otel: { provider: MeterProvider; counter: Counter } | undefined;
-function otelCounter(): Counter {
+// The OpenTelemetry counters: the production metrics once OPS-004 registers the SDK. With no SDK registered the API is a
+// no-op. The counters are re-created when a different global provider is found, so increments made after a later
+// registration are exported; increments made before it are not replayed to the new provider (the in-process totals
+// above are not an export buffer).
+const METER = '@brandpilot/api';
+let otel: { provider: MeterProvider; violations: Counter; faults: Counter } | undefined;
+function counters(): NonNullable<typeof otel> {
   const provider = metrics.getMeterProvider();
-  if (!otel || otel.provider !== provider)
+  if (!otel || otel.provider !== provider) {
+    const meter = provider.getMeter(METER);
     otel = {
       provider,
-      counter: provider.getMeter('@brandpilot/api').createCounter(VIOLATION_COUNTER, {
+      violations: meter.createCounter(VIOLATION_COUNTER, {
         description:
           'Responses that failed their contract schema and were replaced by a generic 500.',
       }),
+      faults: meter.createCounter(BOUNDARY_FAULT_COUNTER, {
+        description:
+          'Requests the contract boundary could not check (no bound operation, no generated body schema), answered with a generic 500.',
+      }),
     };
-  return otel.counter;
+  }
+  return otel;
 }
 
 /**
- * Count one violating response. Each response adds exactly 1, labelled with the code of its first violation, so the
- * sum over `code` is the number of violating responses; the log record carries every violation.
+ * Count one response that failed response validation (owner ruling on A-13): exactly 1 per response, labelled with the
+ * code of its first violation. The structured log record is the detailed diagnostic, with every violation and the total.
  */
-export function countViolation(operationId: string, code: string): void {
+export function countViolation(operationId: string, firstCode: string): void {
   const byCode = totals.get(operationId) ?? new Map<string, number>();
   totals.set(operationId, byCode);
-  byCode.set(code, (byCode.get(code) ?? 0) + 1);
-  otelCounter().add(1, { operation_id: operationId, code });
+  byCode.set(firstCode, (byCode.get(firstCode) ?? 0) + 1);
+  counters().violations.add(1, { operation_id: operationId, code: firstCode });
+}
+
+/** Count one boundary fault. Never counted as a response violation. */
+export function countBoundaryFault(reason: BoundaryFaultReason): void {
+  counters().faults.add(1, { reason });
 }
 
 /**
- * The current total of `contract_response_violations_total{operation_id, code}` for one operation, summed over
- * `code` (harness assumption A-13). Read-only.
+ * A test and read seam only, not operational telemetry (harness assumption A-13): the number of responses of one
+ * operation that failed response validation in this process, i.e. `contract_response_violations_total{operation_id}`
+ * summed over `code`. Boundary faults are not included. Production monitoring reads the OpenTelemetry counter.
  */
 export function readContractViolations(operationId: string): number {
   let n = 0;
