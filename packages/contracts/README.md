@@ -90,7 +90,6 @@ Re-run them on any upgrade of openapi-typescript or TypeScript.
 
 ## QA wiring
 
-`vitest.config.mts` adds bp-qa's suite in `tests/contracts/` (QA-1) as a second project once it exists, using
-QA's own `vitest.config.ts`, `tsconfig.json` and pinned dependencies. `scripts/qa-deps.ts` installs those
-(`pnpm install --dir tests/contracts --ignore-workspace --frozen-lockfile`) before `pnpm test`, because
-`tests/contracts/` is not a workspace package. `pnpm --filter @brandpilot/contracts test` runs both projects.
+bp-qa's independent suite (QA-1) is the workspace package `@brandpilot/contract-tests` in `tests/contracts/`, with its
+own pins in the one workspace lockfile. Run it with `pnpm --filter @brandpilot/contract-tests run qa:test`. Its
+scripts are named `qa:*`, so root `pnpm test` runs only this package's own tests, not QA's.

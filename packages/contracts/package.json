@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/qa-deps.ts && vitest run",
+    "test": "vitest run",
     "contracts:lint": "node scripts/lint.ts",
     "contracts:generate": "node scripts/generate.ts",
     "contracts:check": "node scripts/check.ts",
