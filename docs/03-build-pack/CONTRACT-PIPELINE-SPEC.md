@@ -46,7 +46,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-68 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-69 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -399,8 +399,46 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
   `bp-architect` proposes; `bp-reviewer` checks the reason; no agent approves its own exception.
 - **Expiry.** Each entry has `expires_on` (at most 90 days ahead) or, only for a permanent design fact, a
   `review_trigger` (for example "whenever `oauthCallback` changes"). On or after `expires_on`, CI fails until the
-  entry is renewed by the owner or the finding is fixed. A `review_trigger` entry fails CI when a PR changes anything
-  under its pointer, until the PR re-confirms it.
+  entry is renewed by the owner or the finding is fixed.
+- **Review triggers.** A `review_trigger` entry also has `review_scope` (a list of JSON pointers) and
+  `reviewed_sha256` (the fingerprint recorded when the owner last confirmed it). `contracts:lint` recomputes the
+  fingerprint and fails CI when it differs, until the PR re-confirms the entry by recording the new value. The lint
+  message prints that value. Re-confirming is an owner approval in the PR.
+  - **What the fingerprint covers.** It has three parts, and each target is included once, keyed by its pointer and
+    sorted, so a reference cycle terminates. A component no scope reaches is not covered.
+    - The values at the `review_scope` pointers.
+    - The implicit inputs of a scope pointer that is an operation (`#/paths/<p>/<method>`). These are values outside
+      the pointer that still decide the operation's behaviour: the path item's `parameters` and `servers`, root
+      `servers`, and root `security` when the operation has no `security` of its own. A scope pointer that is a
+      whole path item (`#/paths/<p>`) gets root `servers`, and root `security` if any of its operations has none of
+      its own; its own `parameters` and `servers` are already in its value. An absent implicit input is hashed as
+      null, so adding one fires. A component scope pointer has no implicit inputs.
+    - Every local component all of these reference, transitively: each `$ref` in keyword position, and each security
+      scheme named by a `security` requirement, root `security` included. References inside a referenced component
+      are followed too.
+  - **Normalisation.** Every value, in the scope, in each implicit input and in each referenced component, is normalised before hashing by
+    removing `description`, `summary`, `example`, `examples` and `externalDocs` at every depth. Two exceptions: entries
+    of a name map (`properties`, `responses`, `headers`, `content` and the rest) are kept whatever their name, so a
+    property called `description` stays; and data values (`default`, `const`, `enum`, `x-*`) are kept byte for byte.
+  - **What fires.** An annotation-only change does not fire the trigger, in the scope, in an implicit input or in a
+    referenced component. Any behavioural change in any of them does. That covers parameters (operation- and
+    path-level), request bodies, response codes, schemas and headers, security requirements (own or inherited) and
+    schemes, servers (root and path-level), `operationId`, validation keywords, `$ref` targets, data values and vendor
+    extensions.
+  - **References that are data.** A `$ref` inside a data value (`default`, `const`, `enum`, `x-*`) is data, not a
+    reference: it is not followed, and it stays in the hash as data, so changing it fires. A `$ref` inside an
+    annotation (`example`, `examples`) is removed with the annotation.
+  - **Fails closed.** A reference in the closure that is not a string, not local (`#/...`) or does not resolve fails
+    `contracts:lint` with "cannot fingerprint the review_scope of <id>", naming the reference. It is never treated
+    as unchanged. External references are also rejected by the unsupported-construct check (AC-69), independently.
+    A percent-encoded fragment (such as `#/components/schemas/A%20B`) is not decoded, so it fails closed rather
+    than resolving.
+  - **Implementation and tests.** `scopeFingerprint` and `reviewClosure` in
+    `packages/contracts/scripts/lint-baseline.ts`. The tests are in `packages/contracts/test/review-closure.test.ts`
+    (references) and `packages/contracts/test/lint.test.ts` (round 4 S-2, data values). QA's AC-61 cases are in
+    `tests/contracts/lint.test.ts`.
+  - **Rulings.** The owner's E-2 option (a) ruling (2026-12-15) and the hold on PR #15 (2026-12-15) are recorded
+    in `DECISIONS.md`, "ARC-001-B1: review-trigger fingerprints".
 - **Register today** (`lint-exceptions.yaml`):
   - **E-1:** `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`. Reason: "success is a
     302 redirect". `review_trigger: oauthCallback changes`. Approved by the owner on PR #7.
@@ -429,7 +467,7 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
 packages/contracts/
   package.json          exports "." (index), "./types", "./zod", "./client", "./operations"; exact pins
   orval.config.ts       zod output settings (§2.2)
-  conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); starts empty
+  conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); exactly V1–V5 (D-3)
   scripts/generate.ts   orchestrates the lint gate → openapi-typescript (redocly.generate.yaml) → orval → operations table → Prettier → banner → manifest
   scripts/check.ts      §2.1 contracts:check
   scripts/lint-baseline.ts   §2.3.3 baseline and exception check
@@ -544,7 +582,9 @@ and never to an error tracker with a body or local variables attached.
 A global exception filter emits the envelope for `validation_failed` (422), `unsupported_media_type` (415),
 `payload_too_large` (413, from the body parser's size limit, so oversized input never reaches a regex; AC-55) and
 `internal_error` (500, the generic body of §2.5.3), and nothing else in this story. `correlation_id` echoes a valid `X-Correlation-Id` request
-header (`^[A-Za-z0-9-]{8,64}$`) or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header.
+header or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header. "Valid" means a UUID: the
+contract's `CorrelationId` response header is `format: uuid` and is normative (owner, ARC-001-B1 round 2, F2), so a
+request value that is not a UUID is never echoed.
 
 ### 2.6 Preventing and detecting manual edits
 
@@ -575,7 +615,10 @@ Two generators read one contract. Three checks keep them honest:
    `maxLength`, `minimum`, `maximum`, `maxItems` and `format`; `null` where not nullable; wrong JSON type). Ajv
    (2020-12, with formats) and the generated zod must give the same accept or reject result for every instance.
 3. **Exceptions are reviewed.** `conformance-exceptions.yaml` lists each allowed difference with schema pointer,
-   instance class, reason and the PR that added it. It starts empty. A difference not listed fails; an entry without
+   instance class, reason and the PR that added it. It holds exactly V1–V5, the differences the owner accepted at the
+   D-3 closure (2026-12-15: "Accept as explicit Zod-versus-JSON-Schema exceptions. Keep current Zod behavior."), and
+   nothing else; any addition needs its own owner approval. V6–V8 are product email policy (zod and Ajv both reject)
+   and V9–V12 are tightened in QA's Ajv harness, so neither is an entry. A difference not listed fails; an entry without
    a reason fails; an entry that no longer matches any difference fails (so stale exceptions are removed).
 
 Expected first differences, for the B0 trial to settle (T5, T6): zod's `email` and Ajv's `email` formats differ in edge cases;
@@ -628,7 +671,9 @@ infrastructure that every feature, content or platform, imports).
    closed object nodes (the `getHealth` 200 body, `ValidationFailedDetails` and its `field_errors` item), so the full
    C-1 contract has **179 object nodes, 155 closed**; QA regenerates the inventory from it (AC-53).
 4. Add `maxLength` to the 14 string schemas that have a `pattern` but no length limit (`rule/pattern-has-max-length`,
-   AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers.
+   AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers. (14 is the C0
+   count. C-1 also copied `quiet_hours.start` and `.end`, with their `maxLength`, into `AutonomySettingsWrite`, so
+   the C-1 contract has **16 pattern sites**; AC-55 lists them.)
 5. Optional, to shrink the baseline: tag descriptions (24 entries).
 
 C0 (the OAuth callback, PR #7) merges before C-1. C-1 is independent of P-010 (the BP-SCHEMA-B15 contract PR). Either may merge first; the pipeline regenerates.
@@ -856,10 +901,18 @@ route table is exactly `{ GET /api/v1/health → getHealth }`.
 **AC-5 Health conforms.** `GET /api/v1/health` returns `200`, a body that the generated `getHealth` response schema
 and Ajv both accept, and an `X-Correlation-Id` header.
 
-**AC-6 Generated files are derived only from the contract.** Changing a description-only string in a scratch copy
-changes only the generated files that embed descriptions (or none), and changes the manifest's contract hash. No
-generated file contains a value that is not traceable to the contract or the generator versions (no host, path, user
-or time).
+**AC-6 Generated files are derived only from the contract.** (Amended by the owner, 2026-12-15; the §2.6 banner,
+with the contract's sha256 in every generated file, stays mandatory.) A description-only contract change may update
+the source SHA-256 in every generated file's first provenance-banner line and the corresponding contract and
+generated-file hashes in `MANIFEST.json`. After normalising only the source SHA-256 value in that first banner line:
+
+- `operations.gen.ts` and `type-conformance.gen.ts` remain byte-identical.
+- Description-bearing outputs change only where they actually embed the changed description.
+- `MANIFEST.json` changes only in the relevant contract and generated-output hashes.
+- Generator versions, configuration, runtime code and all unrelated content remain unchanged.
+
+Regression tests verify each of these conditions. No generated file contains a value that is not traceable to the
+contract or the generator versions (no host, path, user or time).
 
 ### 3.2 R2: deterministic generation
 
@@ -954,7 +1007,7 @@ with an undeclared field (`internal_note: "SYNTHETIC-SECRET"`), and then one wit
 **AC-27 Errors never echo input.** For AC-19 to AC-25, the response body never contains the submitted value
 (`"not-an-email"`, the 255-character address, `abc`, `SYNTHETIC-SECRET`).
 
-**AC-28 Correlation ID.** A valid `X-Correlation-Id: synth-corr-0001` is echoed in the header and in
+**AC-28 Correlation ID.** A valid `X-Correlation-Id: 5b0c7a42-3c1e-4f6b-9d28-7e1a4c9f0b13` (a SYNTHETIC UUID) is echoed in the header and in
 `error.correlation_id`. **(neg)** An invalid one (`<script>`, or 200 characters) is replaced by a fresh UUID v4.
 
 **AC-29 Every error the boundary emits is a valid envelope.** All error bodies from AC-19 to AC-28 pass the `Error`
@@ -1042,7 +1095,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-68)
+### 3.9 Added after the owner's reviews (AC-51 to AC-69)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1136,14 +1189,77 @@ const and enum values, link parameter values) and name-keyed map keys.
 
 The reference implementation is `inventory.mjs` (B0 evidence §1, walker self-test).
 
-**AC-55 Pathological regex input is bounded.** For each of the 14 contract patterns (§2.10 item 4): (a) a static
+**AC-55 Pathological regex input is bounded.** For each of the 16 pattern sites of the C-1 contract (9 distinct
+patterns; the inventory below): (a) a static
 check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the pattern safe; (b) the generated zod
 schema, given adversarial strings (the pattern's near-miss repeated to its `maxLength`, then to 10 times its
 `maxLength`, then 1 MB), returns within **5 ms per input** on the CI runner, and over-length strings are rejected by
 `maxLength` before the pattern runs; (c) over HTTP, a 1 MB value in a patterned query, path or header parameter, and
-in a patterned body field, gets a `4xx` envelope within **200 ms** (`413 payload_too_large` or `422`). **(mut)** A
+in a patterned body field, is rejected within **200 ms**, at the boundary that owns it (below), measured as stated
+under "Timing measurement" below. **(mut)** A
 scratch contract with `pattern: "^(a+)+$"` fails (a). *(The body-size limit itself is BE-001's; this AC needs only
 that one exists and returns the envelope.)*
+
+AC-55(c) distinguishes two boundaries (owner, ARC-001-B1 round 2, F4):
+- **Application-level validation failures return the API error envelope.** A patterned body field of 1 MB gets
+  `413 payload_too_large` (body parser limit) or `422 validation_failed`, as an `Error` envelope. A patterned query,
+  path or header value that fits in the request head but fails its `maxLength` or `pattern` gets `422`, as an
+  envelope.
+- **A request head over the HTTP parser's limit is rejected at the transport boundary**, before NestJS or the
+  application sees it, and gets no envelope: Node answers `431 Request Header Fields Too Large` with an empty body,
+  or resets the connection while the client is still sending. A 1 MB query, path or header value is always this
+  case. The configured limit is Node 24.18.0's default `http.maxHeaderSize`, **16,384**, which
+  `apps/api/src/main.ts` does not override (NestJS 12.6.3, Express 5.3.0). This spec does not state a byte-exact
+  head limit: what Node's parser counts against that setting was not established, and the measured effective limit
+  is slightly above it. Measurements on Node 24.18.0, 2026-12-15:
+  - QA's node-limits probe: the largest accepted request head was about **16,406 bytes**.
+  - bp-architect's check (the built `apps/api`, raw sockets), which measured the size of one query or header
+    **value**, not the whole head: a 16,200-byte value gets `200`; 16,384-byte and 17,000-byte values get `431` with
+    an empty body; 64 KiB and 1 MiB values get a connection reset within 1 ms.
+
+**AC-55 expected responses (owner, 2026-12-15).** Each input has exactly one expected outcome:
+- a 1 MB query, path or header value: transport rejection (`431` or a reset connection), no envelope;
+- a 1 MB body that exceeds the body parser's limit: `413 payload_too_large`, as an envelope;
+- a 12 KB query, path or header value that fits in the request head: `422 validation_failed`, as an envelope;
+- any request head over 16 KiB: `431` or a reset connection, no envelope.
+
+No test expects an application envelope for an input that Node rejects at the transport layer.
+
+**Timing measurement (owner, 2026-12-15).** These criteria say what is measured; they are not evidence that it is met.
+- **AC-55(c) and the node-limits checks:** for each rejection path, 5 unmeasured warm-up requests, then 40 measured
+  requests sent one after another to the same running server. Each of the 40 is asserted individually: it gets its
+  expected response above, and the handler-invocation counter, read before and after the 40, does not change. The
+  nearest-rank 95th percentile of the 40 response times (the 38th smallest) is under 200 ms, and the slowest is under
+  1,000 ms.
+- **AC-55(b):** one warm-up per exact probe input, then one measured execution; every measured probe is strictly under
+  5 ms. No percentile relaxation.
+- **Isolation:** the wall-clock tests run as a separate, serial phase after the ordinary tests, and no other test,
+  container, database or installation job runs at the same time on the same host.
+- **Evidence still owed:** these measurements are re-run on the CI runner and against the real B3 boundary. Results
+  from the Express stand-in are preliminary.
+
+  The limit is not raised.
+
+Pattern sites (C-1 contract, 16):
+
+| Pointer | Pattern | maxLength |
+|---|---|---|
+| `#/components/schemas/Job/properties/id` | `^job_[0-9A-Za-z]+$` | 64 |
+| `#/components/schemas/OtpVerifyRequest/properties/code` | `^[0-9]{6}$` | 6 |
+| `#/components/schemas/Tenant/properties/gstin` | `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$` | 15 |
+| `#/components/schemas/Workspace/properties/slug` | `^[a-z0-9-]{3,48}$` | 48 |
+| `#/components/schemas/WorkspaceCreate/properties/slug` | `^[a-z0-9-]{3,48}$` | 48 |
+| `#/components/schemas/PolicyRuleWrite/properties/rule_key` | `^[a-z][a-z0-9_.-]{1,63}$` | 64 |
+| `#/components/schemas/AutonomySettings/properties/quiet_hours/properties/start` | `^([01][0-9]\|2[0-3]):[0-5][0-9]$` | 5 |
+| `#/components/schemas/AutonomySettings/properties/quiet_hours/properties/end` | same | 5 |
+| `#/components/schemas/AutonomySettingsWrite/properties/quiet_hours/properties/start` | same | 5 |
+| `#/components/schemas/AutonomySettingsWrite/properties/quiet_hours/properties/end` | same | 5 |
+| `#/components/schemas/Asset/properties/sha256` | `^[a-f0-9]{64}$` | 64 |
+| `#/components/schemas/AssetUploadCreate/properties/sha256` | `^[a-f0-9]{64}$` | 64 |
+| `#/components/parameters/RuleKey/schema` | `^[a-z][a-z0-9_.-]{1,63}$` | 64 |
+| `#/paths/~1usage/get/parameters/1/schema` | `^\d{4}-\d{2}$` | 7 |
+| `#/paths/~1jobs~1{jobId}/parameters/0/schema` | `^job_[0-9A-Za-z]+$` | 64 |
+| `#/paths/~1jobs~1{jobId}/get/parameters/0/schema` | `^wait=([0-9]\|10)$` | 7 |
 
 **AC-56 Safe error responses.** For every error response the boundary can produce (`422`, `415`, `413`, `500`):
 the body is a valid envelope (AC-29); it never contains the submitted value (AC-27); and it never contains a stack
@@ -1180,8 +1296,12 @@ entry: passes, and the baseline is 133.
 
 **AC-61 Exceptions are approved and expire.** **(mut)** An ignore-file entry with no `lint-exceptions.yaml` entry
 fails. An exception entry missing `reason`, `approved_by`, `pr`, or both `expires_on` and `review_trigger` fails. An
-`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that changes the
-`oauthCallback` operation without re-confirming E-1 fails.
+`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that makes a
+behavioural change to the `oauthCallback` operation without re-confirming E-1 fails. So does a PR that makes a
+behavioural change to a component it references, directly or transitively, such as `Error`, or to one of its implicit
+inputs (§2.3.4), such as a path-level parameter or root `servers`. A PR that changes only
+`description`, `summary`, `example`, `examples` or `externalDocs`, in the operation or in a component it references,
+does not fire E-1 (§2.3.4, "Review triggers").
 
 **AC-62 One-writer enforcement.** The path-ownership job (§2.14) passes on each ARC-001 PR. **(mut)** A PR whose body
 says `Owner agent: bp-frontend-platform` and which changes `apps/api/src/platform/x.ts` fails, naming the file and its
@@ -1282,6 +1402,32 @@ named pointer):
   to 12; fails.
 - **(pos)** Each of the last five changes made on **both** sides together passes AC-68 (other ACs may still apply).
 
+**AC-69 Unsupported OpenAPI constructs fail unless reviewed (B1).** Owner, D-3 round-2 ruling (2026-12-14), kept by
+the D-3 closure (2026-12-15), verbatim: "The mandatory B1 unsupported-construct check must detect any newly
+unsupported OpenAPI construct and fail unless it is covered by an explicitly reviewed exception or refinement." The
+check has two mandatory parts, both automated and failing; the committed register is
+`packages/contracts/unsupported-constructs.yaml`, and every entry in it carries a reason, an approver, an approval
+date and the decision it rests on.
+1. **Static, in `contracts:lint`.** Every schema node in a location the generated zod validates (component schemas,
+   parameters, `application/json` request bodies, `2xx` `application/json` responses) uses only the keywords,
+   `format` values and JSON types the register lists as supported (proven by B0 round 2's T5/T6), or a refinement
+   the register lists and `orval.config.ts` implements. A schema in any other location (for example a response
+   header, a non-JSON body) fails unless the register lists that location class as not validated. A register
+   entry that no longer matches anything fails (stale), and so does a refinement that is not in `orval.config.ts`.
+2. **orval's own report, in `contracts:generate`.** After the lint gate and before writing anything, orval 8.53.0
+   runs in its `unsupported: 'error'` mode with the registered constructs neutralised at their registered
+   pointers; every construct orval reports as not validated fails, naming its pointer, unless the register lists it
+   at that pointer. A registered pointer that no longer carries its construct fails (stale).
+- **(neg)** Add `uniqueItems: true` to an array property of `PageInfo`: `contracts:lint` fails, naming the pointer.
+- **(neg)** Add `format: ipv4` to a string property: fails.
+- **(neg)** Add a `text/plain` request body with a schema: fails (location not validated, not registered).
+- **(neg)** Add a register location entry that matches nothing: fails (stale).
+- **(neg)** Add `maxProperties: 5` to `PageInfo`: `contracts:generate` fails, naming `#/components/schemas/PageInfo`,
+  and writes nothing.
+- **(neg)** Add `minProperties: 1` to a schema not in the register's `minProperties` pointer list: fails.
+- **(neg)** Remove `minProperties` from `TenantUpdate`: fails (stale register pointer).
+- **(pos)** Add `uniqueItems` to the register's supported keywords: the static part passes.
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1337,6 +1483,7 @@ named pointer):
 | | | | AC-66 | R1 | D-4 |
 | | | | AC-67 | R1 | D-11 |
 | | | | AC-68 | R1 | D-4, B0R2-CD |
+| | | | AC-69 | R1, R4 | D-3 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1381,6 +1528,59 @@ Removed or weakened: none.
 `AutonomySettingsWrite`/`AutonomySettings`, a mandatory `contracts:lint` validator with one-side-only negative
 tests). Removed or weakened: none.
 
+**ARC-001-B1 (2026-12-15).** **Added:** AC-69 (the unsupported-construct check the D-3 round-2 ruling made mandatory
+for B1: a static part in `contracts:lint` and orval's own report in `contracts:generate`, each failing unless the
+construct is in the reviewed register). Removed or weakened: none.
+
+**ARC-001-B1 round 2 corrections (2026-12-15; documentation only, owner rulings F2–F4).**
+- **Changed (F2):** §2.5.4, AC-28 and §4 used the non-UUID example `synth-corr-0001`; the contract's `CorrelationId`
+  is `format: uuid` and stays normative, so a valid correlation id is a UUID.
+- **Changed (F3):** AC-55 counted 14 patterns, the C0 count of §2.10 item 4. The C-1 contract has 16 pattern sites
+  (9 distinct); the inventory is listed under AC-55. No pattern is removed or changed.
+- **Changed (F4):** AC-55(c) separates application validation failures (envelope) from request heads over Node's
+  parser limit (`http.maxHeaderSize` 16,384; effective accepted head measured at about 16,406 bytes; `431` or a
+  reset, no envelope), with the runtime measurements. The limit is not raised.
+- **Changed:** `conformance-exceptions.yaml` holds exactly V1–V5 (D-3), not "starts empty".
+
+Removed or weakened: AC-55(c) no longer expects an error envelope for a 1 MB query, path or header value, because such
+a request never reaches the application; it now expects transport-level rejection within 200 ms (owner ruling F4).
+No other AC or assertion is removed or weakened.
+
+**AC-6 and AC-55 timing (owner, 2026-12-15).**
+- **Changed:** AC-6 allows the banner's contract sha256 to change on a description-only edit, with the conditions in
+  AC-6. §2.6 is unchanged.
+- **Changed:** AC-55 states one expected response per input, and how the 200 ms and 5 ms bounds are measured.
+
+Removed or weakened, disclosed: the 200 ms bound of AC-55(c) is asserted on the 95th percentile of 40 warmed requests,
+with a 1,000 ms ceiling, instead of on every request: up to 2 of 40 may take 200 ms or more. Per-request correctness
+and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is not relaxed.
+
+**Review-trigger fingerprints (2026-12-15; owner's E-2 option (a) ruling and hold on PR #15).**
+- **Changed (§2.3.4):** the old text said a `review_trigger` entry "fails CI when a PR changes anything under its
+  pointer". That was wrong in two directions. The new "Review triggers" bullet states what `contracts:lint` does.
+  - **Narrower (option (a), owner-approved):** an annotation-only change does not fire. The removed keys are
+    `description`, `summary`, `example`, `examples` and `externalDocs`.
+  - **Wider (the hold):** the fingerprint now covers every local component the scope references, transitively,
+    including security schemes named by a `security` requirement. Before, a behavioural change to a referenced
+    component, such as `Error` for E-1 and E-2, did not fire.
+  - **Wider (implicit inputs):** for an operation scope the fingerprint also covers the path item's `parameters`
+    and `servers`, root `servers`, root `security` when the operation has no `security` of its own, and the schemes
+    those name. A whole path-item scope gets the same rule. Before, a path-level parameter or server, a root server
+    change, or an inherited root security change did not fire.
+  - **Fails closed:** a reference in the closure that is external or does not resolve fails lint.
+- **Changed (AC-61):** the E-1 case says "a behavioural change". It now covers referenced components, and states
+  that an annotation-only edit does not fire.
+- **Changed (`lint-exceptions.yaml`):** E-1 and E-2 have new `reviewed_sha256` values, recomputed on the unchanged
+  contract (sha256 `749d4cd1...341d`). They changed only because the algorithm now includes referenced components
+  and implicit inputs: root `servers`, and the absent path-level `parameters` and `servers`. Root `security` is not
+  an input of either, because both declare `security: []`. E-3's value is unchanged, because its scope is two
+  components that reference nothing.
+
+Removed or weakened, disclosed: one narrowing. A change to only `description`, `summary`, `example`, `examples` or
+`externalDocs` no longer fires a review trigger. The owner approved this (E-2 option (a), 2026-12-15). No test
+assertion is removed or weakened. The trigger now covers more than before: referenced components, implicit inputs,
+and fail-closed references. AC-6 is unchanged.
+
 ---
 
 ## 4. Test harness contract
@@ -1392,7 +1592,8 @@ tests). Removed or weakened: none.
   AC-41) are demonstrated once in throwaway PRs or branches and linked from the story PR, then closed unmerged.
 - **Oracle.** The differential test loads the contract with its own YAML parser and Ajv 2020-12; it does not import
   `operations.gen.ts`, so a bug in our generator cannot hide itself.
-- **Fixtures.** SYNTHETIC values only: emails under `example.test`, job IDs `job_SYNTH*`, correlation IDs `synth-*`.
+- **Fixtures.** SYNTHETIC values only: emails under `example.test`, job IDs `job_SYNTH*`, correlation IDs SYNTHETIC UUIDs (the contract's
+  `CorrelationId` is `format: uuid`; §2.5.4).
 - **Pass signal.** `pnpm test` exits 0 and prints the differential corpus size and exception count.
 - **Independence (D-019).** `bp-qa` authors its tests independently, from this spec, before seeing the
   implementation, and commits them before the implementation branch merges (AC-63). It must disclose every removed or
@@ -1482,6 +1683,10 @@ before that. D-4 carries the status the owner set in the second review (2026-12-
 | D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. **PR #8 (C-1), 2026-12-14:** E-2 "Approve."; E-3 "Approve."; baseline "Approve." (134, captured at the C1 base, frozen when C1 merges); the four non-configurable D-4 checks deferred to B1, "Approve conditionally", with the safeguards of AC-65 and the interim rule of §2.3.4 (AC-66); E-3 stale-suppression check AC-67. Recorded verbatim in `DECISIONS.md`. |
 | D-12 | `openapi-typescript` peers TypeScript 5; repo is on 6.0. | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | **Approved with conditions; conditions pending** | The three proofs of §2.12 (AC-59), recorded in B1; the owner reviews them. Preliminary: TS 5.9.3 and 6.0.3 give byte-identical output (scratch). |
 | D-13 | Toolchain (PR #5 F1, ADR-0019). | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | **Approved with conditions; conditions pending** | CI `toolchain` job (§2.13) passing with its mutation cases (AC-58), built in B2. |
+
+**AC-6 amendment (owner, 2026-12-15), verbatim:** "Keep the SHA-256 contract hash in every generated file's
+provenance banner. Do not remove it or move it exclusively to MANIFEST.json." The amended AC-6 text in §3.1 is the
+owner's wording. "Update AC-6 in PR #14. Preserve §2.6's mandatory generated-file banner requirement."
 
 **Separate instruction, recorded:** "Resolve the OAuth callback success-response defect in a separate contract PR
 before implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge.

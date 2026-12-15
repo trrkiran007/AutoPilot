@@ -293,6 +293,37 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | QA-014 | Pen-test liaison and finding verification | QA | S | 2 | 14-16 | OPS-009 | NFR-SEC-01 | Gap (G-R5 cost) | High and critical findings verified closed. |
 | | **Epic total** | | | **36** | | | | | |
 
+
+### ARC-001 obligations: contract conformance owed by later stories (owner rulings B1-L1, B1-L2, 2026-12-15)
+
+Added 2026-12-15 by the delivery lead, so the obligations in `docs/DECISIONS.md` B1-L1 and B1-L2 have IDs, owners and
+acceptance criteria. L-1 and L-2 exempt some contract locations from generated zod validation, so these tests are what
+checks them instead. **Owner** is the seat that writes the test. The implementing story's PR must include it, or it
+must merge before that PR. A story in **Depends on** cannot be marked done until its row here passes. Operations and
+header values are those of `docs/03-build-pack/contracts/openapi.yaml` (sha256 `749d4cd1…341d`). These rows are
+**not yet in the §2 totals**: 14 days, all QA, added to QA's load at G-CAL.
+
+| ID | Story | Owner | Size | Days | Weeks | Depends on | Ruling | Status | Acceptance |
+|---|---|---|---|---:|---|---|---|---|---|
+| QA-016 | Response-header conformance: `X-Correlation-Id` (L-1) | QA | S | 2 | with ARC-001-B3 | ARC-001-B3; BE-001 | B1-L1 | Decided | On every operation's responses, including errors, 401/403, 422, 429 and a forced 500, `X-Correlation-Id` is a valid UUID. A valid inbound id is echoed; an invalid or missing one is replaced by a new UUID. Never a non-UUID. This covers every response: the contract's own conventions say "Every response carries `X-Correlation-Id`" (`openapi.yaml` line 27), and spec §2.5.4 and AC-28 cover the error envelope. The per-response declarations omit it on several 2xx responses, `GET /events` and `/webhooks/{provider}`. That is a contract gap to raise with the architect, not a reason to skip the test. |
+| QA-017 | Response-header conformance: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After` (L-1) | QA | S | 2 | with the rate-limit story | **Gap G-ARC-RL: no story in this backlog implements these headers**, which the contract declares on 113 to 114 operations. Owner to assign (BE) | B1-L1 | Gap (G-ARC-RL) | Where the contract declares them, the values are non-negative integers. `Remaining` never exceeds `Limit` and goes down on consecutive requests. Every 429 carries a valid `Retry-After`, and so does the `POST /webhooks/{provider}` 429. |
+| QA-018 | Response-header conformance: `ETag` and `Location` (L-1) | QA | S | 2 | with each story | BE-011 (brand profile), BE-007 (jobs), and each story that ships an operation declaring them (9 `ETag`, 18 `Location`) | B1-L1 | Decided | Each operation declaring `ETag` returns one that changes when the resource changes and stays the same when it does not, and a stale `If-Match` gets `409 version_changed`, as the contract's conventions state. Each declaring `Location` returns a `uri-reference` to the created resource, or `/api/v1/jobs/{id}` for a 202, and a GET on it succeeds for the same caller. The `GET /social/oauth/callback` 302 `Location` stays inside the app. |
+| QA-019 | Response-header conformance: `Set-Cookie` on `POST /auth/otp/verify` (L-1) | QA | S | 2 | with BE-002 | BE-002 | B1-L1 | Decided | The session cookie has `HttpOnly`, `Secure`, `SameSite=Lax` and `Path=/api`, and no `Domain` wider than the API host. A failed verify sets no cookie. (The contract declares no `Set-Cookie` on sign-out, `DELETE /auth/session`, so how sign-out clears the cookie is BE-002's to specify, and is not tested here.) |
+| QA-020 | Response-header conformance: `Cache-Control` on `GET /external-approvals/{token}` (L-1) | QA | S | 2 | with BE-018 | BE-018 | B1-L1 | Decided | The 200 response has exactly `Cache-Control: no-store`, the contract's `const`. Expired, used and invalid tokens never return a cacheable response. |
+| QA-021 | SSE conformance for `GET /events` (L-2) | QA | S | 2 | with BE-010 | BE-010. If v1 ships polling only (§5.3, "SSE deferred"), this row moves with it | B1-L2 | Decided | `text/event-stream` with correct framing. Each event matches its versioned envelope. Replay with `Last-Event-ID` is gap-free and has no duplicates. A client never receives another tenant's or workspace's events. No event payload carries secrets, tokens or personal data beyond the contract. The `events.md` catalogue is **not** approved by L-2 (ARC-002). |
+| QA-022 | Webhook verification challenge `GET /webhooks/{provider}` (L-2) | QA | S | 2 | with INT-010 | INT-010 | B1-L2 | Decided | A valid verify token gets 200 `text/plain` and an exact echo of the challenge, and nothing else. An invalid or missing token gets 403 and no echo. The token comparison is constant-time, checked by code review plus a test that the comparison uses a timing-safe function. |
+
+**ARC-001 pipeline follow-ups (bp-reviewer, final review of PR #15, 2026-12-15).** These are not L-1 or L-2 obligations.
+They are tracked here at the owner's request. ARC-004 and ARC-005 fail closed (too strict). ARC-006 and ARC-007 are narrow gaps where a change is not caught (fail open); neither occurs in today's contract. ARC-008 is message text only.
+
+| ID | Story | Owner | Size | Days | Weeks | Depends on | Ruling | Status | Acceptance |
+|---|---|---|---|---:|---|---|---|---|---|
+| ARC-004 | `contracts:lint` wrongly rejects a schema property literally named `$ref` (`unsupported.ts`, `refDiscipline`) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | `properties: { $ref: { type: string } }` passes lint and generate. Every existing misplaced-`$ref` test still fails closed. |
+| ARC-005 | Wrong error text for a lowercase `x-` name in a non-schema `components` map ("orval does not export it" is true only for schemas) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | The message names the real reason for each components map. It is still rejected. |
+| ARC-006 | Fingerprint: a security scheme named `description`, `summary`, `example`, `examples` or `externalDocs` loses its scope list in a security requirement (`lint-baseline.ts` `withoutAnnotations`) (reviewer N-1) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | Either requirement objects are treated as name maps (changing such a scheme's scopes fires the trigger), or those scheme names are rejected by the gate. A test covers it. |
+| ARC-007 | `jsonSchemaDialect` is neither in the fingerprint nor rejected by the gate (reviewer N-2; no effect on generated output today) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | A non-default `jsonSchemaDialect` fails `contracts:lint` with a clear message. A test covers it. |
+| ARC-008 | The review-trigger message names only "<scope> or a component it references", even when an implicit input changed (`lint-baseline.ts` message and comment) (reviewer N-3) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | The message names what changed (scope, a referenced component or an implicit input). The test asserts the text. |
+
 ---
 
 ## 4. Frontend reconciliation with the FE breakdown
