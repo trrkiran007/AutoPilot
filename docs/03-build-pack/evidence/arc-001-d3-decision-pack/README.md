@@ -1,6 +1,26 @@
 # ARC-001 D-3 decision pack (for the owner's review)
 
-**Status: submitted for the product owner's review. D-3 is OPEN. This pack does not close it.**
+**Status: reviewed by the product owner. D-3 was CLOSED by the owner on 2026-12-15** (`docs/DECISIONS.md` D-3). The
+owner's rulings on §1 and §2 and the owner's own verification run (§3.6) are recorded in §0. The rest of this pack is
+kept as submitted: its recommendations were proposals when written, and §0 records what the owner decided.
+
+## 0. Owner's decisions (2026-12-15)
+
+Recorded verbatim. The owner's answer to "Do you formally approve closing D-3?": "Close D-3".
+
+| Item | Owner decision (verbatim) |
+|---|---|
+| V1–V5 | "Accept as explicit Zod-versus-JSON-Schema exceptions. Keep current Zod behavior." |
+| V6–V8 | "Reject these three listed email forms as product policy. QA must establish the wider validation boundary." |
+| V9–V12 | "Tighten Ajv in the QA differential harness. No Zod or generator change." |
+| Platform scope | "Approve the precisely tested macOS 26.6.2 Apple silicon and pinned Debian 12 Docker environments, with the documented architecture limitations." |
+| Independent verification | "Passed on the owner's Mac." |
+
+The owner's review also noted, on V6–V8, that approving the three listed rejections does not approve a claim that zod and
+Ajv implement an identical email grammar; QA establishes their shared boundary. On the platform scope, the approval
+applies to contract generation and verification, not to the application's production runtime.
+
+**Original status line (2026-12-14):** submitted for the product owner's review. D-3 was OPEN. This pack did not close it.
 
 The pack prepares evidence and recommendations for the three things the owner's round-2 ruling (2026-12-14, recorded
 in `docs/DECISIONS.md` D-3) asks to settle before closure. Every recommendation below is a proposal. None is
@@ -429,6 +449,25 @@ interrupt between `docker create` returning and its ID being recorded) leaves a 
 removing one.
 
 **Still outstanding:** the owner's own run of §3.1. Nothing in this section stands in for it.
+
+### 3.6 The owner's independent run (2026-12-15)
+
+Run by the product owner on the owner's Mac, as §3.1, from a fresh clone of GitHub at the PR head
+`4d4cd330835ef673b1be419acb8c599afe6cf70a`. The output, as the owner ran it:
+- **Prerequisites:** `v24.18.0`, `11.20.0`, `Docker version 29.6.1, build 8900f1d`; `== clone` printed
+  `4d4cd330835ef673b1be419acb8c599afe6cf70a`; `trial install exit 0`.
+- **Hashes:** the seven hash lines of §3.2 on `darwin/arm64`, `linux/arm64` (container ID `737509730b4e`) and
+  `linux/x64` (container ID `82b38e7e12a7`), with the same `# tools` line on all three.
+  `macOS = linux-arm64: IDENTICAL`, `macOS = linux-amd64: IDENTICAL`.
+- **Sample:** S1–S9 PASS, `9/9 as expected`.
+- **Format values:** V1–V12 as §1.2; `format values = committed baseline results/format-values-c2.json: IDENTICAL`.
+- **End:** `VERIFY PASSED`. The script prints that line only when its exit status is 0, and exits with that status.
+- **Containers afterwards:** `docker ps -a --filter name=bp-d3` printed the header line only.
+
+**Note:** the shell printed `[WARN] The "workspaces" field in package.json is not supported by pnpm` at the start,
+because the run started in a folder whose own `package.json` has a `workspaces` field (an unrelated repository). The
+trial install uses its own `pnpm-workspace.yaml` and completed with exit 0. The run's files were moved out of that
+folder afterwards.
 
 ## 4. Status of the other round-2 items (for context; not decisions)
 
