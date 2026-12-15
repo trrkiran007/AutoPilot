@@ -4,8 +4,10 @@
 # Expiry: `expires_on` (at most 90 days ahead) or, only for a permanent design fact, `review_trigger`.
 # A `review_trigger` entry also carries `review_scope` (the pointers whose change fires the trigger) and
 # `reviewed_sha256`: the fingerprint of the entry's review closure when it was last confirmed. The closure is the
-# scope pointers' values plus every local component they reference (`$ref`, and security schemes named by a
-# `security` requirement), followed transitively (owner's hold on PR #15, 2026-12-15). Every value is hashed with
+# scope pointers' values; for an operation (or path-item) scope also its implicit inputs: the path item's
+# `parameters` and `servers`, root `servers`, and root `security` when the operation has none of its own; plus every
+# local component all of these reference (`$ref`, and security schemes named by a `security` requirement), followed
+# transitively (owner's hold on PR #15, 2026-12-15). Every value is hashed with
 # `description`, `summary`, `example`, `examples` and `externalDocs` removed (owner ruling on E-2 vs AC-6, option
 # (a), 2026-12-15), so documentation edits do not fire a trigger and behavioural changes do, in the scope or in a
 # referenced component. Algorithm: `scopeFingerprint` in packages/contracts/scripts/lint-baseline.ts.
@@ -13,9 +15,12 @@
 # recording the new fingerprint (spec §2.3.4, AC-61). It also fails, closed, when a reference in the closure is
 # external or does not resolve.
 # The fingerprints below are of the contract at f9defd2 (sha256 749d4cd1...341d), unchanged by B1. On 2026-12-15 E-1
-# and E-2 were recomputed only because the algorithm now includes referenced components (E-1: schemas Error and
-# ErrorCode; E-2: headers CorrelationId, responses Error, schemas Error and ErrorCode). The contract did not change.
-# E-3's value is unchanged: its two scope pointers reference no component.
+# and E-2 were recomputed twice, only because the algorithm changed; the contract did not change. First, referenced
+# components were included (E-1: schemas Error and ErrorCode; E-2: headers CorrelationId, responses Error, schemas
+# Error and ErrorCode). Second, implicit inputs were included: root `servers` (present) and the path item's
+# `parameters` and `servers` (absent, hashed as null so adding one fires). Root `security` is not an input of
+# either, because both operations declare `security: []`. E-3's value is unchanged: its two scope pointers are
+# components, which have no implicit inputs, and reference no component.
 exceptions:
   - id: E-1
     rule: operation-2xx-response
@@ -26,7 +31,7 @@ exceptions:
     pr: 7
     review_trigger: oauthCallback changes
     review_scope: ["#/paths/~1social~1oauth~1callback/get"]
-    reviewed_sha256: 6b345b6626d9d029f17fa1eb957d4547535b4fb40f3beef6d640f1b3549a1f51
+    reviewed_sha256: a1662e39830c38b0766dfe34a92dbf7e6108ef9ff23e7a71a33599e3d06ba08a
   - id: E-2
     # Owner, 2026-12-14 (PR #8): "Do not add a fictitious 4xx response just to satisfy a generic lint rule."
     rule: operation-4xx-response
@@ -39,7 +44,7 @@ exceptions:
     pr: 8
     review_trigger: getHealth changes
     review_scope: ["#/paths/~1health/get"]
-    reviewed_sha256: 68d7a4dcfac9739f619ddc53d3f88c00a75d81aef34f9771373bf40c41360650
+    reviewed_sha256: d8aaae522d51bf5609d24b31ebc0f9b56e8e1de3c6669635ca91bf195046fac6
   - id: E-3
     rule: no-unused-components
     pointer: "#/components/schemas/ValidationFailedDetails"

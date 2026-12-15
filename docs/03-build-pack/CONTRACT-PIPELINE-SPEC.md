@@ -404,24 +404,35 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
   `reviewed_sha256` (the fingerprint recorded when the owner last confirmed it). `contracts:lint` recomputes the
   fingerprint and fails CI when it differs, until the PR re-confirms the entry by recording the new value. The lint
   message prints that value. Re-confirming is an owner approval in the PR.
-  - **What the fingerprint covers.** The values at the `review_scope` pointers, plus every local component they
-    reference, transitively: each `$ref` in keyword position, and each security scheme named by a `security`
-    requirement. References inside a referenced component are followed too. Each target is included once, keyed by
-    its pointer and sorted, so a reference cycle terminates. A component no scope reaches is not covered.
-  - **Normalisation.** Every value, in the scope and in each referenced component, is normalised before hashing by
+  - **What the fingerprint covers.** It has three parts, and each target is included once, keyed by its pointer and
+    sorted, so a reference cycle terminates. A component no scope reaches is not covered.
+    - The values at the `review_scope` pointers.
+    - The implicit inputs of a scope pointer that is an operation (`#/paths/<p>/<method>`). These are values outside
+      the pointer that still decide the operation's behaviour: the path item's `parameters` and `servers`, root
+      `servers`, and root `security` when the operation has no `security` of its own. A scope pointer that is a
+      whole path item (`#/paths/<p>`) gets root `servers`, and root `security` if any of its operations has none of
+      its own; its own `parameters` and `servers` are already in its value. An absent implicit input is hashed as
+      null, so adding one fires. A component scope pointer has no implicit inputs.
+    - Every local component all of these reference, transitively: each `$ref` in keyword position, and each security
+      scheme named by a `security` requirement, root `security` included. References inside a referenced component
+      are followed too.
+  - **Normalisation.** Every value, in the scope, in each implicit input and in each referenced component, is normalised before hashing by
     removing `description`, `summary`, `example`, `examples` and `externalDocs` at every depth. Two exceptions: entries
     of a name map (`properties`, `responses`, `headers`, `content` and the rest) are kept whatever their name, so a
     property called `description` stays; and data values (`default`, `const`, `enum`, `x-*`) are kept byte for byte.
-  - **What fires.** An annotation-only change does not fire the trigger, in the scope or in a referenced component.
-    Any behavioural change does, in the scope or in a referenced component. That covers parameters, request bodies,
-    response codes, schemas and headers, security requirements and schemes, `operationId`, validation keywords, `$ref`
-    targets, data values and vendor extensions.
+  - **What fires.** An annotation-only change does not fire the trigger, in the scope, in an implicit input or in a
+    referenced component. Any behavioural change in any of them does. That covers parameters (operation- and
+    path-level), request bodies, response codes, schemas and headers, security requirements (own or inherited) and
+    schemes, servers (root and path-level), `operationId`, validation keywords, `$ref` targets, data values and vendor
+    extensions.
   - **References that are data.** A `$ref` inside a data value (`default`, `const`, `enum`, `x-*`) is data, not a
     reference: it is not followed, and it stays in the hash as data, so changing it fires. A `$ref` inside an
     annotation (`example`, `examples`) is removed with the annotation.
   - **Fails closed.** A reference in the closure that is not a string, not local (`#/...`) or does not resolve fails
     `contracts:lint` with "cannot fingerprint the review_scope of <id>", naming the reference. It is never treated
     as unchanged. External references are also rejected by the unsupported-construct check (AC-69), independently.
+    A percent-encoded fragment (such as `#/components/schemas/A%20B`) is not decoded, so it fails closed rather
+    than resolving.
   - **Implementation and tests.** `scopeFingerprint` and `reviewClosure` in
     `packages/contracts/scripts/lint-baseline.ts`. The tests are in `packages/contracts/test/review-closure.test.ts`
     (references) and `packages/contracts/test/lint.test.ts` (round 4 S-2, data values). QA's AC-61 cases are in
@@ -1287,7 +1298,8 @@ entry: passes, and the baseline is 133.
 fails. An exception entry missing `reason`, `approved_by`, `pr`, or both `expires_on` and `review_trigger` fails. An
 `expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that makes a
 behavioural change to the `oauthCallback` operation without re-confirming E-1 fails. So does a PR that makes a
-behavioural change to a component it references, directly or transitively, such as `Error`. A PR that changes only
+behavioural change to a component it references, directly or transitively, such as `Error`, or to one of its implicit
+inputs (§2.3.4), such as a path-level parameter or root `servers`. A PR that changes only
 `description`, `summary`, `example`, `examples` or `externalDocs`, in the operation or in a component it references,
 does not fire E-1 (§2.3.4, "Review triggers").
 
@@ -1551,17 +1563,23 @@ and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is 
   - **Wider (the hold):** the fingerprint now covers every local component the scope references, transitively,
     including security schemes named by a `security` requirement. Before, a behavioural change to a referenced
     component, such as `Error` for E-1 and E-2, did not fire.
+  - **Wider (implicit inputs):** for an operation scope the fingerprint also covers the path item's `parameters`
+    and `servers`, root `servers`, root `security` when the operation has no `security` of its own, and the schemes
+    those name. A whole path-item scope gets the same rule. Before, a path-level parameter or server, a root server
+    change, or an inherited root security change did not fire.
   - **Fails closed:** a reference in the closure that is external or does not resolve fails lint.
 - **Changed (AC-61):** the E-1 case says "a behavioural change". It now covers referenced components, and states
   that an annotation-only edit does not fire.
 - **Changed (`lint-exceptions.yaml`):** E-1 and E-2 have new `reviewed_sha256` values, recomputed on the unchanged
-  contract (sha256 `749d4cd1...341d`). They changed only because the algorithm now includes referenced components.
-  E-3's value is unchanged, because its scope references no component.
+  contract (sha256 `749d4cd1...341d`). They changed only because the algorithm now includes referenced components
+  and implicit inputs: root `servers`, and the absent path-level `parameters` and `servers`. Root `security` is not
+  an input of either, because both declare `security: []`. E-3's value is unchanged, because its scope is two
+  components that reference nothing.
 
 Removed or weakened, disclosed: one narrowing. A change to only `description`, `summary`, `example`, `examples` or
 `externalDocs` no longer fires a review trigger. The owner approved this (E-2 option (a), 2026-12-15). No test
-assertion is removed or weakened. The trigger now covers more than before: referenced components, and fail-closed
-references. AC-6 is unchanged.
+assertion is removed or weakened. The trigger now covers more than before: referenced components, implicit inputs,
+and fail-closed references. AC-6 is unchanged.
 
 ---
 

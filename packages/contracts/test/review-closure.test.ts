@@ -323,6 +323,131 @@ describe('closure edges', () => {
   });
 });
 
+describe('implicit inputs of an operation scope: path-item parameters and servers, root servers, inherited root security', () => {
+  const PATH = '#/paths/~1health';
+  const pathParam = (d: Doc): void => {
+    node(d, PATH).parameters = [
+      { name: 'z_probe', in: 'query', required: false, schema: { type: 'string', maxLength: 8 } },
+    ];
+  };
+
+  it('a path-level parameter added to /health fires E-2', () => {
+    expect(fired(after(pathParam))).toEqual(['E-2']);
+  });
+
+  it('a path-level parameter changed on /health fires E-2; its description alone fires nothing', () => {
+    expect(
+      fired(
+        after((d) => {
+          node(d, `${PATH}/parameters/0/schema`).maxLength = 9;
+        }, pathParam),
+      ),
+    ).toEqual(['E-2']);
+    expect(
+      fired(
+        after((d) => {
+          node(d, `${PATH}/parameters/0`).description = 'SYNTHETIC annotation';
+        }, pathParam),
+      ),
+    ).toEqual([]);
+  });
+
+  it('a path-level parameter by $ref is followed: changing parameters/Limit fires E-2', () => {
+    const s = after(
+      (d) => {
+        node(d, '#/components/parameters/Limit/schema').maximum = 7;
+      },
+      (d) => {
+        node(d, PATH).parameters = [{ $ref: '#/components/parameters/Limit' }];
+      },
+    );
+    expect(fired(s)).toEqual(['E-2']);
+  });
+
+  it('path-level servers on /health fire E-2 when added or changed; a server description fires nothing', () => {
+    const seed = (d: Doc): void => {
+      node(d, PATH).servers = [{ url: '/api/v1' }];
+    };
+    expect(fired(after(seed))).toEqual(['E-2']);
+    expect(
+      fired(
+        after((d) => {
+          node(d, `${PATH}/servers/0`).url = '/api/v2';
+        }, seed),
+      ),
+    ).toEqual(['E-2']);
+    expect(
+      fired(
+        after((d) => {
+          node(d, `${PATH}/servers/0`).description = 'SYNTHETIC annotation';
+        }, seed),
+      ),
+    ).toEqual([]);
+  });
+
+  it('root servers fire E-1 and E-2 (operation scopes) but not E-3 (a component scope); a description fires nothing', () => {
+    expect(
+      fired(
+        after((d) => {
+          d.servers[0].url = '/api/v2';
+        }),
+      ),
+    ).toEqual(['E-1', 'E-2']);
+    expect(
+      fired(
+        after((d) => {
+          d.servers[0].description = 'SYNTHETIC annotation';
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('root security does not fire for operations with their own security (E-1 and E-2 declare security: [])', () => {
+    expect(
+      fired(
+        after((d) => {
+          d.security = [{ bearerAuth: [] }];
+          node(d, '#/components/securitySchemes/cookieSession').name = 'z_session';
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  describe('getHealth seeded without security, so it inherits root security', () => {
+    const inherit = (d: Doc): void => {
+      delete node(d, HEALTH).security;
+    };
+    it('changing root security fires E-2 only', () => {
+      expect(
+        fired(
+          after((d) => {
+            d.security = [{ bearerAuth: [] }];
+          }, inherit),
+        ),
+      ).toEqual(['E-2']);
+    });
+    it('changing a security scheme root security names fires E-2 only', () => {
+      expect(
+        fired(
+          after((d) => {
+            node(d, '#/components/securitySchemes/cookieSession').name = 'z_session';
+          }, inherit),
+        ),
+      ).toEqual(['E-2']);
+    });
+    it('an annotation-only change to that scheme fires nothing', () => {
+      expect(
+        fired(
+          after((d) => {
+            node(d, '#/components/securitySchemes/cookieSession').description =
+              'SYNTHETIC annotation';
+          }, inherit),
+        ),
+      ).toEqual([]);
+    });
+  });
+});
+
 describe('scopeFingerprint, directly', () => {
   const doc = (): Doc => ({
     paths: { '/p': { get: { responses: { '200': { $ref: '#/components/responses/R' } } } } },
@@ -361,6 +486,35 @@ describe('scopeFingerprint, directly', () => {
     d.components.schemas.B.description = 'added';
     d.components.schemas.Unreached.maxLength = 1;
     expect(scopeFingerprint(d, scope)).toBe(before);
+  });
+
+  it('a whole path item scope has the same implicit inputs: root servers, and root security if an operation inherits it', () => {
+    const base = (): Doc => {
+      const d = doc();
+      d.servers = [{ url: '/a' }];
+      d.security = [{ s: [] }];
+      d.components.securitySchemes = { s: { type: 'http', scheme: 'bearer' } };
+      return d;
+    };
+    const item = ['#/paths/~1p'];
+    const before = scopeFingerprint(base(), item);
+    const servers = base();
+    servers.servers = [{ url: '/b' }];
+    expect(scopeFingerprint(servers, item)).not.toBe(before);
+    // The operation has no security of its own, so it inherits root security.
+    const security = base();
+    security.security = [];
+    expect(scopeFingerprint(security, item)).not.toBe(before);
+    // ...and the schemes it names.
+    const scheme = base();
+    scheme.components.securitySchemes.s.scheme = 'basic';
+    expect(scopeFingerprint(scheme, item)).not.toBe(before);
+    // With its own security, root security is not an input.
+    const own = base();
+    own.paths['/p'].get.security = [];
+    const ownBefore = scopeFingerprint(own, item);
+    own.security = [];
+    expect(scopeFingerprint(own, item)).toBe(ownBefore);
   });
 
   it('throws on a dangling or external ref', () => {

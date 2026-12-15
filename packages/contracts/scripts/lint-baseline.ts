@@ -19,6 +19,7 @@ import {
   NAME_MAPS,
 } from './lib/common.ts';
 import { copyDriftValidator } from './lib/copy-drift.ts';
+import { METHODS } from './lib/walker.ts';
 import { d4Validators } from './lib/d4.ts';
 import type { Problem } from './lib/redocly.ts';
 import { readRegister, unsupportedStatic } from './lib/unsupported.ts';
@@ -71,11 +72,7 @@ export function withoutAnnotations(v: unknown, nameMap = false, refs?: unknown[]
   if (!isObj(v)) return v;
   if (refs && !nameMap) {
     if (Object.hasOwn(v, '$ref')) refs.push(v.$ref);
-    if (Array.isArray(v.security))
-      for (const req of v.security)
-        if (isObj(req))
-          for (const name of Object.keys(req))
-            refs.push(`#/components/securitySchemes/${esc(name)}`);
+    refs.push(...securitySchemeRefs(v.security));
   }
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) {
@@ -92,12 +89,45 @@ export function withoutAnnotations(v: unknown, nameMap = false, refs?: unknown[]
   return out;
 }
 
+/** The security schemes a list of security requirements names, as pointers. */
+function securitySchemeRefs(security: unknown): string[] {
+  if (!Array.isArray(security)) return [];
+  return security.flatMap((req) =>
+    isObj(req) ? Object.keys(req).map((n) => `#/components/securitySchemes/${esc(n)}`) : [],
+  );
+}
+
+const METHOD_SET: ReadonlySet<string> = new Set(METHODS);
+
+/**
+ * The implicit inputs of a scope pointer that is an operation (`#/paths/<p>/<method>`) or a whole path item
+ * (`#/paths/<p>`): values outside the pointer that still decide the operation's behaviour. Always root `servers`.
+ * For an operation, also its path item's `parameters` and `servers` (a whole path item already contains them).
+ * Root `security` when the operation, or any operation of the path item, has no `security` of its own and so
+ * inherits it. Any other pointer has none.
+ */
+export function implicitInputs(doc: unknown, ptr: string): string[] {
+  const m = /^#\/paths\/([^/]+)(?:\/([^/]+))?$/.exec(ptr);
+  if (!m) return [];
+  const item = `#/paths/${m[1]}`;
+  const method = m[2];
+  if (method !== undefined && !METHOD_SET.has(method)) return [];
+  const out = ['#/servers'];
+  if (method !== undefined) out.push(`${item}/parameters`, `${item}/servers`);
+  const ops =
+    method !== undefined ? [getPtr(doc, ptr)] : METHODS.map((x) => getPtr(doc, `${item}/${x}`));
+  if (ops.some((op) => isObj(op) && !Object.hasOwn(op, 'security'))) out.push('#/security');
+  return out;
+}
+
 /** A review scope that cannot be fingerprinted: a reference that is external, malformed or does not resolve. */
 export class ReviewScopeError extends Error {}
 
 /**
- * The review closure of `scope`: the normalised value of each scope pointer (absent pointers as null), then of every
- * local target those values reference, transitively (owner's hold on PR #15, 2026-12-15: "Transitive $ref
+ * The review closure of `scope`: the normalised value of each scope pointer (absent pointers as null); then of each
+ * implicit input of an operation or path-item scope (`implicitInputs`; absent ones as null, so adding one fires),
+ * sorted by pointer, the security schemes a root `security` names included; then of every local target all of those
+ * reference, transitively (owner's hold on PR #15, 2026-12-15: "Transitive $ref
  * dependencies included in review fingerprints"). Targets are keyed by their pointer and sorted, each listed once,
  * so a cycle terminates and the order of discovery does not matter. A scope pointer that is also referenced is not
  * listed again. Fails closed: a reference that is not a string, not local (`#/...`), or that does not resolve throws
@@ -107,7 +137,11 @@ export class ReviewScopeError extends Error {}
 export function reviewClosure(
   doc: unknown,
   scope: string[],
-): { scope: Array<[string, unknown]>; refs: Array<[string, unknown]> } {
+): {
+  scope: Array<[string, unknown]>;
+  implicit: Array<[string, unknown]>;
+  refs: Array<[string, unknown]>;
+} {
   const seen = new Set(scope);
   const pending: Array<{ ref: unknown; from: string }> = [];
   const normalise = (value: unknown, from: string): unknown => {
@@ -117,6 +151,18 @@ export function reviewClosure(
     return out;
   };
   const scoped = scope.map((p): [string, unknown] => [p, normalise(getPtr(doc, p) ?? null, p)]);
+  const implicitPtrs = [...new Set(scope.flatMap((p) => implicitInputs(doc, p)))]
+    .filter((p) => !seen.has(p))
+    .sort();
+  const implicit = implicitPtrs.map((p): [string, unknown] => {
+    seen.add(p);
+    const value = getPtr(doc, p) ?? null;
+    // Root security is a bare list of requirements, so name its schemes here (withoutAnnotations finds the
+    // `security` keyword of an object).
+    if (p === '#/security')
+      for (const ref of securitySchemeRefs(value)) pending.push({ ref, from: p });
+    return [p, normalise(value, p)];
+  });
   const refs: Array<[string, unknown]> = [];
   while (pending.length > 0) {
     const { ref, from } = pending.pop()!;
@@ -138,21 +184,23 @@ export function reviewClosure(
     refs.push([ref, normalise(target, ref)]);
   }
   refs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return { scope: scoped, refs };
+  return { scope: scoped, implicit, refs };
 }
 
 /**
  * sha256 over the review closure: one line `<pointer>=<canonical JSON>` per scope pointer, in scope order, then one
- * line `ref <pointer>=<canonical JSON>` per referenced target, sorted by pointer. Every value is normalised by
+ * line `implicit <pointer>=<canonical JSON>` per implicit input, then one line `ref <pointer>=<canonical JSON>` per
+ * referenced target, each sorted by pointer. Every value is normalised by
  * `withoutAnnotations`, so a description, summary, example, examples or externalDocs edit, in the scope or in a
- * referenced component, does not fire a review trigger; any behavioural change in either does. A scope that
- * references nothing hashes exactly as before references were followed. Throws ReviewScopeError (fail closed).
+ * referenced component or an implicit input, does not fire a review trigger; any behavioural change in any of
+ * them does. A component scope that references nothing hashes exactly as before references were followed. Throws ReviewScopeError (fail closed).
  */
 export function scopeFingerprint(doc: unknown, scope: string[]): string {
   const c = reviewClosure(doc, scope);
   return sha256(
     [
       ...c.scope.map(([p, v]) => `${p}=${canonicalJson(v)}`),
+      ...c.implicit.map(([p, v]) => `implicit ${p}=${canonicalJson(v)}`),
       ...c.refs.map(([p, v]) => `ref ${p}=${canonicalJson(v)}`),
     ].join('\n'),
   );
