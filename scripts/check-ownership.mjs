@@ -7,7 +7,7 @@
 // so the body is never interpolated into a shell. Needs full history (`fetch-depth: 0`), because it diffs
 // `<base>...<head>` (the changes since the merge base).
 //
-//   1. The body's `Owner agent: bp-<seat>` line names the author. Missing: fail.
+//   1. The first line, `Owner agent: <name>` (bp-<seat>, delivery-lead or owner), names the author. Missing: fail.
 //   2. Every changed path is mapped, by .github/ownership.yaml, to its owner (the most specific key wins).
 //      A path that no key matches fails.
 //   3. A path owned by another agent fails unless the body has `Handoff: <path> from bp-<owner> - <reason>` covering
@@ -79,7 +79,9 @@ export function check({ map, body, changed }) {
   const notes = [];
   const { author, handoffs } = parseBody(body);
   if (!author) {
-    failures.push('the first non-empty line of the PR body is not `Owner agent: bp-<seat>`');
+    failures.push(
+      'the first non-empty line of the PR body is not `Owner agent: <name>` (bp-<seat>, delivery-lead or owner)',
+    );
     return { failures, notes };
   }
   notes.push(`PR owner agent: ${author}`);

@@ -16,7 +16,7 @@
 'packages/contracts': bp-architect
 'packages/db': bp-architect
 'db/migrations': bp-architect
-'db/tests': { owner: bp-architect, also: [bp-qa] }
+'db/tests': bp-qa
 'apps/api/src/modules/tenancy': bp-backend
 'apps/api/src/modules/auth': bp-backend
 'apps/api/src/modules/brands': bp-backend
@@ -58,10 +58,6 @@
 'infra': bp-devops
 '.github/workflows': bp-devops
 'ops/runbooks': bp-devops
-# db/tests is `bp-qa`'s in CLAUDE.md section 3, but its row names `bp-architect` first, and the AC-62 test reads the
-# first owner of a row. So `owner` is bp-architect (what the test reads) and `bp-qa` is a co-owner (the real rule).
-# Splitting that row in CLAUDE.md would let this entry say `bp-qa` alone.
-
 # --- CLAUDE.md section 3 rows proposed by spec 2.14 (the owner adds them; kept here so they are enforced from B2) ----
 'apps/api/src/platform': bp-backend
 'apps/api/package.json': bp-backend
@@ -79,6 +75,42 @@
 'scripts': bp-devops
 '.github/ownership.yaml': bp-devops
 'pnpm-lock.yaml': bp-devops
+
+# --- Rows proposed in PR #23 (the owner rules on them by merging that PR) ---------------------------------------
+'apps/api/src/main.ts': bp-backend
+'apps/api/src/app.module.ts': bp-backend
+'apps/api/src/app.setup.ts': bp-backend
+'apps/api/src/health.controller.ts': bp-backend
+'apps/api/src/health.controller.spec.ts': bp-backend
+'apps/api/tsconfig.json': bp-backend
+'apps/api/tsconfig.build.json': bp-backend
+'apps/web/index.html': bp-frontend-platform
+'apps/web/vite.config.ts': bp-frontend-platform
+'apps/web/tsconfig.json': bp-frontend-platform
+'apps/web/src/App.tsx': bp-frontend-platform
+'apps/web/src/App.spec.tsx': bp-frontend-platform
+'apps/web/src/main.tsx': bp-frontend-platform
+'apps/web/src/index.css': bp-frontend-platform
+'apps/web/src/vite-env.d.ts': bp-frontend-platform
+'apps/*/vitest.config.mts': bp-qa
+'docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md': bp-architect
+'docs/03-build-pack/SCHEMA-B15-SPEC.md': bp-architect
+'docs/03-build-pack/RECONCILIATION-B12.md': bp-architect
+'docs/03-build-pack/RECORD-B13-B15.md': bp-architect
+'docs/03-build-pack/README.md': bp-architect
+'docs/03-build-pack/evidence': bp-architect
+'docs/03-build-pack/wireframes': bp-ux
+'docs/03-build-pack/PRD.md': delivery-lead
+'docs/03-build-pack/BACKLOG.md': delivery-lead
+'docs/03-build-pack/DEFINITION-OF-DONE.md': delivery-lead
+'docs/04-delivery': delivery-lead
+'docs/01-discovery': delivery-lead
+'CLAUDE.md': owner
+'README.md': owner
+'docs/DECISIONS.md': owner
+'docs/00-inputs': owner
+'docs/02-report': owner
+'.claude/agents': owner
 
 # --- Not an agent area -----------------------------------------------------------------------------------------------
 'docs/04-delivery/STATUS.md': delivery-lead

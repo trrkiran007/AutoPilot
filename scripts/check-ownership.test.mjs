@@ -59,6 +59,8 @@ describe('check', () => {
     ).toEqual([]);
     expect(run('Owner agent: bp-backend', ['pnpm-lock.yaml']).failures.length).toBe(1);
   });
+  it('owner is accepted as an Owner agent value', () =>
+    expect(run('Owner agent: owner', ['package.json']).failures[0]).toContain('bp-devops'));
   it('non-bp owners work', () =>
     expect(run('Owner agent: delivery-lead', ['docs/04-delivery/STATUS.md']).failures).toEqual([]));
 });
