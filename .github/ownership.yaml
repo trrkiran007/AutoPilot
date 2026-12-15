@@ -92,7 +92,7 @@
 'apps/web/src/main.tsx': bp-frontend-platform
 'apps/web/src/index.css': bp-frontend-platform
 'apps/web/src/vite-env.d.ts': bp-frontend-platform
-'apps/*/vitest.config.mts': bp-qa
+'apps/*/vitest*.mts': bp-qa
 'docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md': bp-architect
 'docs/03-build-pack/SCHEMA-B15-SPEC.md': bp-architect
 'docs/03-build-pack/RECONCILIATION-B12.md': bp-architect
