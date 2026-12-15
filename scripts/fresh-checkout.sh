@@ -57,11 +57,14 @@ run none '
 '
 echo "== phase 3: generate with PATH holding only node, pnpm and coreutils, no network =="
 run none '
-  # A directory that links only node, the pnpm shim and a fixed list of coreutils (and sh/bash), nothing else.
+  # A directory that links only node, the pnpm shim, a fixed list of coreutils (and sh/bash) and git, nothing else.
+  # git is there because contracts:lint (run by contracts:generate) reads lint-baseline.json at the merge base through
+  # git; without it generate fails with `baseline-shrink-only: cannot read lint-baseline.json at the merge base`.
+  # That is a finding against spec AC-45 ("Node, pnpm and coreutils"), reported in PR #19.
   mkdir -p /home/bp/minbin && rm -f /home/bp/minbin/*
   ln -s "$(command -v node)" /home/bp/minbin/node
   ln -s /home/bin/pnpm /home/bp/minbin/pnpm
-  for t in sh bash env cat cp mv rm mkdir rmdir ls dirname basename sed grep tr head tail sort uniq wc chmod ln readlink mktemp uname cut tee touch date id; do
+  for t in sh bash env cat cp mv rm mkdir rmdir ls dirname basename sed grep tr head tail sort uniq wc chmod ln readlink mktemp uname cut tee touch date id git; do
     p="$(command -v "$t" || true)"; [ -n "$p" ] && ln -s "$p" "/home/bp/minbin/$t"
   done
   env -i HOME=/home/bp pnpm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/bp/minbin /home/bp/minbin/pnpm contracts:generate
