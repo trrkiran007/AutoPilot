@@ -1,0 +1,15 @@
+// The API's contract boundary (ARC-001 spec §2.5). Owned by bp-backend.
+export { API_PREFIX, CORRELATION_HEADER, JSON_BODY_LIMIT } from './constants';
+export { ContractOperation } from './contract-operation.decorator';
+export { ContractModule } from './contract.module';
+export { ContractRegistry, type BoundRoute } from './registry';
+export { ContractInterceptor } from './contract.interceptor';
+export { ContractExceptionFilter } from './contract-exception.filter';
+export {
+  decodeParameter,
+  decodeParameters,
+  decodeValue,
+  type FieldError,
+  type RawParameters,
+} from './decoder';
+export { readContractViolations, VIOLATION_COUNTER } from './telemetry';
