@@ -15,7 +15,9 @@ export class MissingOutput extends Error {
 }
 
 /** Loads the generated zod schemas (the SUBJECT under test). The oracle never calls this. */
-export async function loadGeneratedZod(dir: string = process.env.BP_QA_ZOD_DIR ?? GENERATED): Promise<Record<string, ZodLike>> {
+export async function loadGeneratedZod(
+  dir: string = process.env.BP_QA_ZOD_DIR ?? GENERATED,
+): Promise<Record<string, ZodLike>> {
   const file = join(dir, 'zod.gen.ts');
   if (!existsSync(file)) throw new MissingOutput(file);
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, ZodLike>;

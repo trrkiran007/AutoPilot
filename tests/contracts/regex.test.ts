@@ -9,13 +9,19 @@ import { findPlacements, setAt } from './support/differential';
 import { roots } from './support/synth';
 import { oracleFor } from './support/oracle.cjs';
 
-interface PatternSite { pattern: string; maxLength?: number; ptr: string; sitePtr: string }
+interface PatternSite {
+  pattern: string;
+  maxLength?: number;
+  ptr: string;
+  sitePtr: string;
+}
 function patternSites(doc: J): PatternSite[] {
   const out: PatternSite[] = [];
   (function w(n: J, p: string) {
     if (Array.isArray(n)) return n.forEach((x, i) => w(x, `${p}/${i}`));
     if (n && typeof n === 'object') {
-      if (typeof n.pattern === 'string' && n.type !== 'object') out.push({ pattern: n.pattern, maxLength: n.maxLength, ptr: p, sitePtr: p });
+      if (typeof n.pattern === 'string' && n.type !== 'object')
+        out.push({ pattern: n.pattern, maxLength: n.maxLength, ptr: p, sitePtr: p });
       for (const [k, v] of Object.entries(n)) w(v, `${p}/${esc(k)}`);
     }
   })(doc, '#');
@@ -38,7 +44,8 @@ describe('AC-55 (a) static ReDoS analysis of the contract patterns', () => {
     for (const p of distinct) {
       const r = await recheck(p, '', { timeout: 20_000 });
       if (r.status === 'vulnerable') bad.push(`${p}: vulnerable (${r.complexity?.type})`);
-      else if (r.status !== 'safe') bad.push(`${p}: ${r.status} (analyser could not prove it safe)`);
+      else if (r.status !== 'safe')
+        bad.push(`${p}: ${r.status} (analyser could not prove it safe)`);
     }
     expect(bad).toEqual([]);
   }, 300_000);
@@ -80,7 +87,7 @@ describe('AC-55 (b) the generated zod schemas are bounded on adversarial strings
         if (ms > 5) slow.push(`${s.ptr} len ${len}: ${ms.toFixed(1)} ms`);
       }
     }
-    // eslint-disable-next-line no-console
+
     console.log(`AC-55 (b): ${n} adversarial probes over ${sites.length} pattern sites`);
     expect(accepted).toEqual([]);
     expect(slow).toEqual([]);

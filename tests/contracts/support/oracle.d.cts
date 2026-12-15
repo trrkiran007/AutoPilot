@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type Ajv from 'ajv/dist/2020';
 import type { ValidateFunction } from 'ajv';
 

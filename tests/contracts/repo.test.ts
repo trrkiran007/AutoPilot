@@ -13,7 +13,12 @@ const read = (p: string) => readFileSync(join(REPO, p), 'utf8');
 const json = (p: string): J => JSON.parse(read(p));
 const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const PINS: Record<string, string> = {
-  orval: '8.53.0', 'openapi-typescript': '7.13.0', 'openapi-fetch': '0.17.0', zod: '4.6.7', '@redocly/cli': '2.91.0', prettier: '3.10.2',
+  orval: '8.53.0',
+  'openapi-typescript': '7.13.0',
+  'openapi-fetch': '0.17.0',
+  zod: '4.6.7',
+  '@redocly/cli': '2.91.0',
+  prettier: '3.10.2',
 };
 
 describe('AC-10 versions are pinned', () => {
@@ -22,7 +27,8 @@ describe('AC-10 versions are pinned', () => {
     const all = { ...pkg.dependencies, ...pkg.devDependencies };
     const root = json('package.json');
     for (const [name, v] of Object.entries(PINS)) {
-      const found = all[name] ?? (name === 'prettier' ? { ...root.devDependencies }[name] : undefined);
+      const found =
+        all[name] ?? (name === 'prettier' ? { ...root.devDependencies }[name] : undefined);
       expect(found, `${name} is declared`).toBeDefined();
       expect(found, `${name} is an exact version (no ^ ~ * range, tag or URL)`).toMatch(EXACT);
       expect(found, `${name} pinned at the spec's version`).toBe(v);
@@ -33,17 +39,35 @@ describe('AC-10 versions are pinned', () => {
     const text = readFileSync(join(GENERATED, 'MANIFEST.json'), 'utf8');
     for (const [name, v] of Object.entries(PINS)) {
       if (['openapi-fetch', 'zod'].includes(name)) continue; // runtime packages are not generators
-      expect(text, `${name}@${v}`).toMatch(new RegExp(`${name.replace('/', '\\/')}[^\\n]{0,8}${v.replace(/\./g, '\\.')}`));
+      expect(text, `${name}@${v}`).toMatch(
+        new RegExp(`${name.replace('/', '\\/')}[^\\n]{0,8}${v.replace(/\./g, '\\.')}`),
+      );
     }
   });
 
   it('AC-49: production dependencies: zod and openapi-fetch are the only new runtime packages; no generator is a production dependency', () => {
     const pkg = json('packages/contracts/package.json');
     expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(['openapi-fetch', 'zod']);
-    for (const p of ['package.json', 'apps/api/package.json', 'apps/web/package.json', 'apps/worker/package.json', 'packages/contracts/package.json']) {
+    for (const p of [
+      'package.json',
+      'apps/api/package.json',
+      'apps/web/package.json',
+      'apps/worker/package.json',
+      'packages/contracts/package.json',
+    ]) {
       const deps = Object.keys(json(p).dependencies ?? {});
-      for (const bad of ['orval', 'openapi-typescript', '@redocly/cli', 'ajv', 'ajv-formats', 'recheck', 'yaml'])
-        expect(deps.includes(bad), `${bad} must not be a production dependency of ${p}`).toBe(false);
+      for (const bad of [
+        'orval',
+        'openapi-typescript',
+        '@redocly/cli',
+        'ajv',
+        'ajv-formats',
+        'recheck',
+        'yaml',
+      ])
+        expect(deps.includes(bad), `${bad} must not be a production dependency of ${p}`).toBe(
+          false,
+        );
     }
   });
 });
@@ -51,7 +75,7 @@ describe('AC-10 versions are pinned', () => {
 describe('AC-38 CI contract job exists and is required', () => {
   const wf = YAML.parse(read('.github/workflows/ci.yml'));
   it('AC-38: runs on pull_request and push to main', () => {
-    const on = wf.on ?? wf[true];
+    const on = wf.on ?? (wf as J)['true'];
     expect(Object.keys(on)).toEqual(expect.arrayContaining(['pull_request', 'push']));
     expect(on.push.branches).toContain('main');
   });
@@ -59,29 +83,41 @@ describe('AC-38 CI contract job exists and is required', () => {
     const job = wf.jobs.contracts;
     expect(job, 'job `contracts`').toBeDefined();
     const runs: string[] = (job.steps as J[]).map((s) => (s.run ?? '') as string);
-    const idx = (needle: string, from = 0) => runs.findIndex((r, i) => i >= from && r.includes(needle));
+    const idx = (needle: string, from = 0) =>
+      runs.findIndex((r, i) => i >= from && r.includes(needle));
     const a = idx('pnpm install --frozen-lockfile');
     const b = idx('contracts:lint', a + 1);
     const c = idx('contracts:check', b + 1);
     const d = idx('contracts:drift', c + 1);
-    expect([a, b, c, d].every((x) => x >= 0), `order ${[a, b, c, d]}`).toBe(true);
+    expect(
+      [a, b, c, d].every((x) => x >= 0),
+      `order ${[a, b, c, d]}`,
+    ).toBe(true);
     for (const s of job.steps as J[]) expect(s['continue-on-error']).not.toBe(true);
     expect(job['continue-on-error']).not.toBe(true);
   });
   it('AC-38: every action in the workflow is pinned to a full commit SHA', () => {
     const uses: string[] = [];
-    for (const job of Object.values<J>(wf.jobs)) for (const s of job.steps ?? []) if (s.uses) uses.push(s.uses);
+    for (const job of Object.values<J>(wf.jobs))
+      for (const s of job.steps ?? []) if (s.uses) uses.push(s.uses);
     expect(uses.length).toBeGreaterThan(0);
     for (const u of uses) expect(u, u).toMatch(/@[0-9a-f]{40}$/);
   });
   it('AC-51 (static; assumption A-9): the contracts job compares two generations and the committed directory byte for byte', () => {
+    if (!wf.jobs?.contracts)
+      throw new Error('MISSING OUTPUT: the CI workflow has no `contracts` job yet');
     const text = JSON.stringify(wf.jobs.contracts);
     const generates = (text.match(/contracts:generate/g) ?? []).length;
-    expect(generates >= 2 || /diff -r|cmp /.test(text), 'two generate runs or a byte comparison step').toBe(true);
+    expect(
+      generates >= 2 || /diff -r|cmp /.test(text),
+      'two generate runs or a byte comparison step',
+    ).toBe(true);
   });
   it('AC-58 (static): a `toolchain` job exists and the other jobs need it; scripts/verify-toolchain.mjs exists', () => {
     expect(wf.jobs.toolchain, 'job `toolchain`').toBeDefined();
-    for (const [name, job] of Object.entries<J>(wf.jobs)) if (name !== 'toolchain') expect([job.needs].flat(), `${name} needs toolchain`).toContain('toolchain');
+    for (const [name, job] of Object.entries<J>(wf.jobs))
+      if (name !== 'toolchain')
+        expect([job.needs].flat(), `${name} needs toolchain`).toContain('toolchain');
     expect(existsSync(join(REPO, 'scripts/verify-toolchain.mjs'))).toBe(true);
   });
 });
@@ -108,10 +144,15 @@ describe('AC-47 documented', () => {
 describe('AC-48 no application API', () => {
   it('AC-48: apps/api/src has no controller other than health and no src/modules directory', () => {
     const files: string[] = [];
-    const walk = (d: string) => readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(join(d, e.name)) : files.push(join(d, e.name))));
+    const walk = (d: string) =>
+      readdirSync(d, { withFileTypes: true }).forEach((e) =>
+        e.isDirectory() ? walk(join(d, e.name)) : files.push(join(d, e.name)),
+      );
     walk(join(REPO, 'apps/api/src'));
     const controllers = files.filter((f) => /\.controller\.ts$/.test(f) && !/\.spec\.ts$/.test(f));
-    expect(controllers.map((f) => f.slice(REPO.length + 1))).toEqual(['apps/api/src/health.controller.ts']);
+    expect(controllers.map((f) => f.slice(REPO.length + 1))).toEqual([
+      'apps/api/src/health.controller.ts',
+    ]);
     expect(existsSync(join(REPO, 'apps/api/src/modules'))).toBe(false);
   });
   it('AC-48: apps/web/src gains no feature or screen', () => {
@@ -124,10 +165,21 @@ describe('AC-48 no application API', () => {
 
 describe('AC-59 TypeScript 6 compatibility proof is in the repo (static)', () => {
   it('AC-59: the three proofs of §2.12 exist', () => {
-    const files = sh('git', ['ls-files', 'packages/contracts', 'tests'], { cwd: REPO }).stdout.split('\n');
-    expect(files.some((f) => /(^|\/)ts-?5.*types|types-under-ts5|ts5.*gen|compat/i.test(f)), 'a script generating types under TypeScript 5.9.3 and 6.0.3').toBe(true);
-    expect(files.some((f) => /\.test-d\.ts$/.test(f) && /packages\/contracts/.test(f)), 'expectTypeOf tests in packages/contracts').toBe(true);
-    expect(files.some((f) => /client.*\.test\.ts$/.test(f) && /packages\/contracts/.test(f)), 'runtime client tests against a mocked fetch').toBe(true);
+    const files = sh('git', ['ls-files', 'packages/contracts', 'tests'], {
+      cwd: REPO,
+    }).stdout.split('\n');
+    expect(
+      files.some((f) => /(^|\/)ts-?5.*types|types-under-ts5|ts5.*gen|compat/i.test(f)),
+      'a script generating types under TypeScript 5.9.3 and 6.0.3',
+    ).toBe(true);
+    expect(
+      files.some((f) => /\.test-d\.ts$/.test(f) && /packages\/contracts/.test(f)),
+      'expectTypeOf tests in packages/contracts',
+    ).toBe(true);
+    expect(
+      files.some((f) => /client.*\.test\.ts$/.test(f) && /packages\/contracts/.test(f)),
+      'runtime client tests against a mocked fetch',
+    ).toBe(true);
   });
 });
 
@@ -144,19 +196,31 @@ export function parseClaudeSection3(md: string): { glob: string; owner: string }
   };
   for (const line of sec.split('\n')) {
     const cells = line.split('|').map((c) => c.trim());
-    if (cells.length < 4 || !/^`/.test(cells[1] ?? '') || !/`bp-[a-z-]+`/.test(cells[2] ?? '')) continue;
-    const globs = [...(cells[1] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1]!).filter((g) => /[/.]/.test(g));
+    if (cells.length < 4 || !/^`/.test(cells[1] ?? '') || !/`bp-[a-z-]+`/.test(cells[2] ?? ''))
+      continue;
+    const globs = [...(cells[1] ?? '').matchAll(/`([^`]+)`/g)]
+      .map((m) => m[1]!)
+      .filter((g) => /[/.]/.test(g));
     const owners = [...(cells[2] ?? '').matchAll(/`(bp-[a-z-]+)`/g)].map((m) => m[1]!);
-    for (const g of globs) for (const e of expand(g)) rows.push({ glob: e.replace(/\/\*\*?$/, '').replace(/\/$/, ''), owner: owners[0]! });
+    for (const g of globs)
+      for (const e of expand(g))
+        rows.push({ glob: e.replace(/\/\*\*?$/, '').replace(/\/$/, ''), owner: owners[0]! });
   }
   return rows;
 }
 export function readOwnership(y: unknown): { glob: string; owner: string }[] {
   const norm = (g: string) => g.replace(/\/\*\*?$/, '').replace(/\/$/, '');
-  if (Array.isArray(y)) return (y as J[]).map((e) => ({ glob: norm(String(e.glob ?? e.path ?? e.pattern)), owner: String(e.owner ?? e.agent) }));
+  if (Array.isArray(y))
+    return (y as J[]).map((e) => ({
+      glob: norm(String(e.glob ?? e.path ?? e.pattern)),
+      owner: String(e.owner ?? e.agent),
+    }));
   const m = ((y as J)?.ownership ?? (y as J)?.paths ?? y) as J;
   if (Array.isArray(m)) return readOwnership(m);
-  return Object.entries(m ?? {}).map(([k, v]) => ({ glob: norm(k), owner: String(typeof v === 'object' && v ? (v as J).owner ?? (v as J).agent : v) }));
+  return Object.entries(m ?? {}).map(([k, v]) => ({
+    glob: norm(k),
+    owner: String(typeof v === 'object' && v ? ((v as J).owner ?? (v as J).agent) : v),
+  }));
 }
 export function ownershipDisagreements(md: string, y: unknown): string[] {
   const claude = parseClaudeSection3(md);
@@ -165,7 +229,8 @@ export function ownershipDisagreements(md: string, y: unknown): string[] {
   for (const r of claude) {
     const m = own.find((o) => o.glob === r.glob);
     if (!m) out.push(`${r.glob}: in CLAUDE.md §3 (${r.owner}) but not in ownership.yaml`);
-    else if (m.owner !== r.owner) out.push(`${r.glob}: CLAUDE.md says ${r.owner}, ownership.yaml says ${m.owner}`);
+    else if (m.owner !== r.owner)
+      out.push(`${r.glob}: CLAUDE.md says ${r.owner}, ownership.yaml says ${m.owner}`);
   }
   return out;
 }
@@ -189,21 +254,30 @@ describe('AC-62 one-writer enforcement: ownership.yaml agrees with CLAUDE.md §3
     const rows = parseClaudeSection3(md);
     const full = Object.fromEntries(rows.map((r) => [r.glob, r.owner]));
     expect(ownershipDisagreements(md, full)).toEqual([]);
-    expect(ownershipDisagreements(md, { ...full, tests: 'bp-backend' })).toEqual([expect.stringContaining('tests: CLAUDE.md says bp-qa')]);
+    expect(ownershipDisagreements(md, { ...full, tests: 'bp-backend' })).toEqual([
+      expect.stringContaining('tests: CLAUDE.md says bp-qa'),
+    ]);
     const { tests: _drop, ...without } = full; // eslint-disable-line @typescript-eslint/no-unused-vars
-    expect(ownershipDisagreements(md, without)).toEqual([expect.stringContaining('tests: in CLAUDE.md')]);
+    expect(ownershipDisagreements(md, without)).toEqual([
+      expect.stringContaining('tests: in CLAUDE.md'),
+    ]);
   });
 });
 
 describe('AC-63 QA independence is visible', () => {
   it('AC-63: the first commit that touches tests/contracts is an ancestor of the first commit that touches packages/contracts/src', () => {
-    const first = (p: string) => sh('git', ['log', '--reverse', '--format=%H', '--', p], { cwd: REPO }).stdout.split('\n').find(Boolean);
+    const first = (p: string) =>
+      sh('git', ['log', '--reverse', '--format=%H', '--', p], { cwd: REPO })
+        .stdout.split('\n')
+        .find(Boolean);
     const qa = first('tests/contracts');
     const impl = first('packages/contracts/src');
     expect(qa, 'a commit touching tests/contracts').toBeTruthy();
-    expect(impl, 'a commit touching packages/contracts/src (the implementation) exists').toBeTruthy();
+    expect(
+      impl,
+      'a commit touching packages/contracts/src (the implementation) exists',
+    ).toBeTruthy();
     const anc = sh('git', ['merge-base', '--is-ancestor', qa!, impl!], { cwd: REPO });
     expect(anc.status, `QA commit ${qa} must precede implementation commit ${impl}`).toBe(0);
   });
 });
-

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 'use strict';
 // Independent conformance oracle (spec §2.2 "Conformance oracle", §4 "Oracle"): the contract is read with the
 // `yaml` package and validated with Ajv 2020-12. It never imports a generated file, so a generator bug cannot hide
@@ -19,8 +20,7 @@ function makeAjv({ tightened = true } = {}) {
   addFormats(ajv);
   if (tightened) {
     const baseDateTime = ajv.formats['date-time'];
-    const baseFn =
-      typeof baseDateTime === 'function' ? baseDateTime : baseDateTime.validate;
+    const baseFn = typeof baseDateTime === 'function' ? baseDateTime : baseDateTime.validate;
     ajv.addFormat('date-time', {
       type: 'string',
       validate: (s) => DATE_TIME_ABNF.test(s) && baseFn(s),
@@ -57,14 +57,23 @@ function oracleFor(file, opts) {
       if (Array.isArray(n)) return n.map(rewrite);
       if (n && typeof n === 'object') {
         return Object.fromEntries(
-          Object.entries(n).map(([k, v]) => [k, k === '$ref' && typeof v === 'string' && v.startsWith('#') ? SCHEMA_ID + v : rewrite(v)]),
+          Object.entries(n).map(([k, v]) => [
+            k,
+            k === '$ref' && typeof v === 'string' && v.startsWith('#') ? SCHEMA_ID + v : rewrite(v),
+          ]),
         );
       }
       return n;
     };
     return ajv.compile(rewrite(schema));
   };
-  return { doc, ajv, validatorAt, compileLocal, check: (pointer, instance) => validatorAt(pointer)(instance) === true };
+  return {
+    doc,
+    ajv,
+    validatorAt,
+    compileLocal,
+    check: (pointer, instance) => validatorAt(pointer)(instance) === true,
+  };
 }
 
 module.exports = { makeAjv, loadContract, oracleFor, DATE_TIME_ABNF, UUID_SYNTAX, SCHEMA_ID };

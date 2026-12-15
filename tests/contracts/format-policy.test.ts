@@ -45,7 +45,10 @@ const V = {
 
 describe('D-3 owner rulings, Part A: zod and Ajv primitives (no pipeline needed)', () => {
   it('V1-V5: zod rejects, the tightened Ajv accepts (explicit zod-versus-JSON-Schema exceptions)', () => {
-    const z_ = { 'date-time': zodOK(zodDT), uuid: zodOK(zodUuid) } as Record<string, (s: string) => boolean>;
+    const z_ = { 'date-time': zodOK(zodDT), uuid: zodOK(zodUuid) } as Record<
+      string,
+      (s: string) => boolean
+    >;
     for (const k of ['V1', 'V2', 'V3', 'V4', 'V5'] as const) {
       const [f, v] = V[k];
       expect(z_[f]!(v), `${k} zod`).toBe(false);
@@ -62,7 +65,10 @@ describe('D-3 owner rulings, Part A: zod and Ajv primitives (no pipeline needed)
   });
 
   it('V9-V12: stock Ajv accepts them (the deviation), the tightened harness rejects them, zod rejects them', () => {
-    const z_ = { 'date-time': zodOK(zodDT), uuid: zodOK(zodUuid) } as Record<string, (s: string) => boolean>;
+    const z_ = { 'date-time': zodOK(zodDT), uuid: zodOK(zodUuid) } as Record<
+      string,
+      (s: string) => boolean
+    >;
     for (const k of ['V9', 'V10', 'V11', 'V12'] as const) {
       const [f, v] = V[k];
       expect(fmt(stock, f)(v), `${k} stock Ajv (documents why tightening is needed)`).toBe(true);
@@ -73,9 +79,26 @@ describe('D-3 owner rulings, Part A: zod and Ajv primitives (no pipeline needed)
 
   it('tightening is limited to V9-V12: RFC-valid values that V1/V2 depend on stay accepted by the harness', () => {
     const dt = fmt(ajvTight, 'date-time');
-    for (const s of ['2026-12-14T10:00:00Z', '2026-12-14T10:00:00.123456Z', '2026-12-14T10:00:00+05:30', '2026-12-14T10:00:00-00:00', '2024-02-29T10:00:00Z', V.V1[1], V.V2[1], '2026-12-14T10:00:00z'])
+    for (const s of [
+      '2026-12-14T10:00:00Z',
+      '2026-12-14T10:00:00.123456Z',
+      '2026-12-14T10:00:00+05:30',
+      '2026-12-14T10:00:00-00:00',
+      '2024-02-29T10:00:00Z',
+      V.V1[1],
+      V.V2[1],
+      '2026-12-14T10:00:00z',
+    ])
       expect(dt(s), s).toBe(true);
-    for (const s of ['2026-02-29T10:00:00Z', '2026-13-01T10:00:00Z', '2026-12-14T24:00:00Z', '2026-12-14T10:00Z', '2026-12-14', '2026-12-14T10:00:00', '2026-12-14T10:00:00+24:00'])
+    for (const s of [
+      '2026-02-29T10:00:00Z',
+      '2026-13-01T10:00:00Z',
+      '2026-12-14T24:00:00Z',
+      '2026-12-14T10:00Z',
+      '2026-12-14',
+      '2026-12-14T10:00:00',
+      '2026-12-14T10:00:00+24:00',
+    ])
       expect(dt(s), s).toBe(false);
     const u = fmt(ajvTight, 'uuid');
     expect(u('6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f')).toBe(true);
@@ -94,13 +117,19 @@ describe('D-3 owner rulings, Part A: zod and Ajv primitives (no pipeline needed)
           const s = `6f1c2d3e-4b5a-${ver}c6d-${varr}e7f-0a1b2c3d4e5f`;
           strings.push(up ? s.toUpperCase() : s);
         }
-    strings.push('00000000-0000-0000-0000-000000000000', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF', 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFf');
+    strings.push(
+      '00000000-0000-0000-0000-000000000000',
+      'ffffffff-ffff-ffff-ffff-ffffffffffff',
+      'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF',
+      'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFf',
+    );
     const rfc4122Syntax = fmt(ajvTight, 'uuid');
     const isNil = (s: string) => /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(s);
     const isMaxLower = (s: string) => s === 'ffffffff-ffff-ffff-ffff-ffffffffffff';
     const isMaxAnyCase = (s: string) => /^f{8}-f{4}-f{4}-f{4}-f{12}$/i.test(s);
     // the owner-accepted exception set, stated independently of zod (RFC 9562 version 1-8, variant 10xx)
-    const inRfc9562Core = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
+    const inRfc9562Core = (s: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
     const expectedZodAccept = (s: string) => isNil(s) || isMaxLower(s) || inRfc9562Core(s);
     const wrong: string[] = [];
     const exceptions: string[] = [];
@@ -113,7 +142,10 @@ describe('D-3 owner rulings, Part A: zod and Ajv primitives (no pipeline needed)
     expect(wrong, 'zod behaves exactly as the accepted exception describes').toEqual([]);
     // exact exception set: wrong version, wrong variant, or Max with any upper-case letter
     const upperMax = exceptions.filter((s) => isMaxAnyCase(s));
-    expect(upperMax.sort()).toEqual(['FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF', 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFf']);
+    expect(upperMax.sort()).toEqual([
+      'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF',
+      'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFf',
+    ]);
     const others = exceptions.filter((s) => !isMaxAnyCase(s));
     for (const s of others) {
       const ver = s[14]!.toLowerCase();
@@ -155,8 +187,23 @@ describe('Email boundary between zod 4.6.7 email() and Ajv (ajv-formats 3.0.1) e
   const zE = zodOK(zodEmail);
   const cls = (s: string) => `${zE(s) ? 'zod+' : 'zod-'}/${ajvEmail(s) ? 'ajv+' : 'ajv-'}`;
 
-  it('BOTH ACCEPT: the ordinary internet address (dot-atom local of A-Za-z0-9_\'+- ; two or more LDH labels; alphabetic TLD of 2+ letters), any case, no length enforcement', () => {
-    for (const s of ['synthetic@example.test', 'a.b@example.test', 'a+tag@example.test', "o'brien@example.test", 'a_b@example.test', 'a-b@example.test', 'A@EXAMPLE.TEST', '1@example.test', '-a@example.test', 'a@1.example.test', 'a@ex-ample.test', 'a@ex--ample.test', 'a@b.co', 'a@x.technology'])
+  it("BOTH ACCEPT: the ordinary internet address (dot-atom local of A-Za-z0-9_'+- ; two or more LDH labels; alphabetic TLD of 2+ letters), any case, no length enforcement", () => {
+    for (const s of [
+      'synthetic@example.test',
+      'a.b@example.test',
+      'a+tag@example.test',
+      "o'brien@example.test",
+      'a_b@example.test',
+      'a-b@example.test',
+      'A@EXAMPLE.TEST',
+      '1@example.test',
+      '-a@example.test',
+      'a@1.example.test',
+      'a@ex-ample.test',
+      'a@ex--ample.test',
+      'a@b.co',
+      'a@x.technology',
+    ])
       expect(cls(s), s).toBe('zod+/ajv+');
     // Neither format check enforces the RFC 5321 length limits (64-char local, 63-char label, 254 total).
     // The contract's maxLength: 254 (AC-21) is what bounds length; the formats do not.
@@ -165,7 +212,36 @@ describe('Email boundary between zod 4.6.7 email() and Ajv (ajv-formats 3.0.1) e
   });
 
   it('BOTH REJECT: quoted local part, address literal, single label (V6-V8) and malformed shapes', () => {
-    for (const s of [V.V6[1], V.V7[1], V.V8[1], '"a"@example.test', 'a@localhost.', 'a@[IPv6:::1]', 'a..b@example.test', '.a@example.test', 'a.@example.test', 'a b@example.test', 'a@exa mple.test', 'a@example.test.', 'a@.example.test', 'a@example..test', 'a@-example.test', 'a@ex_ample.test', '@example.test', 'a@', 'a', '', 'a@@example.test', 'a@b@example.test', 'a\n@example.test', 'a@example.test\n', ' a@example.test', 'a@example.test ', 'é@example.test', 'a@exämple.test'])
+    for (const s of [
+      V.V6[1],
+      V.V7[1],
+      V.V8[1],
+      '"a"@example.test',
+      'a@localhost.',
+      'a@[IPv6:::1]',
+      'a..b@example.test',
+      '.a@example.test',
+      'a.@example.test',
+      'a b@example.test',
+      'a@exa mple.test',
+      'a@example.test.',
+      'a@.example.test',
+      'a@example..test',
+      'a@-example.test',
+      'a@ex_ample.test',
+      '@example.test',
+      'a@',
+      'a',
+      '',
+      'a@@example.test',
+      'a@b@example.test',
+      'a\n@example.test',
+      'a@example.test\n',
+      ' a@example.test',
+      'a@example.test ',
+      'é@example.test',
+      'a@exämple.test',
+    ])
       expect(cls(s), JSON.stringify(s)).toBe('zod-/ajv-');
   });
 
@@ -179,22 +255,37 @@ describe('Email boundary between zod 4.6.7 email() and Ajv (ajv-formats 3.0.1) e
   });
 
   it('DIFFER (zod rejects, Ajv accepts): the top-level label is not 2+ letters (single character, digits, hyphen, punycode)', () => {
-    for (const s of ['a@example.t', 'a@x.y', 'a@example.1a', 'a@example.a1', 'a@example.123', 'a@example.te-st', 'a@example.xn--p1ai', 'a@1.2.3.4', 'a@a.b.c'])
+    for (const s of [
+      'a@example.t',
+      'a@x.y',
+      'a@example.1a',
+      'a@example.a1',
+      'a@example.123',
+      'a@example.te-st',
+      'a@example.xn--p1ai',
+      'a@1.2.3.4',
+      'a@a.b.c',
+    ])
       expect(cls(s), s).toBe('zod-/ajv+');
   });
 
   it('DIFFER (zod accepts, Ajv rejects): a domain label ending in a hyphen', () => {
-    for (const s of ['a@example-.test', 'a@x-.com', 'a@ex-.ample.test']) expect(cls(s), s).toBe('zod+/ajv-');
+    for (const s of ['a@example-.test', 'a@x-.com', 'a@ex-.ample.test'])
+      expect(cls(s), s).toBe('zod+/ajv-');
   });
 
   it('sweep over every printable ASCII character at four positions pins the boundary as sets', () => {
-    const chars = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => c !== '@');
+    const chars = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter(
+      (c) => c !== '@',
+    );
     const bucket = (make: (c: string) => string) => {
       const m: Record<string, string> = {};
       for (const c of chars) m[cls(make(c))] = (m[cls(make(c))] ?? '') + c;
       return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort().join('')]));
     };
-    const alnum = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'].sort().join('');
+    const alnum = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz']
+      .sort()
+      .join('');
     const sorted = (s: string) => [...s].sort().join('');
     // local part, middle
     expect(bucket((c) => `a${c}b@example.test`)).toEqual({
@@ -222,11 +313,10 @@ describe('Email boundary between zod 4.6.7 email() and Ajv (ajv-formats 3.0.1) e
   });
 
   it('prints the boundary summary used in the PR (informational)', () => {
-    // eslint-disable-next-line no-console
     console.log(
       [
         'EMAIL BOUNDARY (zod 4.6.7 email() vs ajv-formats 3.0.1 email):',
-        '  agree-accept : A-Za-z0-9_\'+- dot-atoms, 2+ LDH labels, 2+ letter TLD, any case, no length enforcement',
+        "  agree-accept : A-Za-z0-9_'+- dot-atoms, 2+ LDH labels, 2+ letter TLD, any case, no length enforcement",
         '  agree-reject : quoted local, address literal, single label, empty parts, spaces, control chars, non-ASCII, "(),:;<>[\\] in local, "_" in domain',
         "  zod-stricter : !#$%&*/=?^`{|}~ in local; local ending in '; TLD that is 1 char, has a digit or a hyphen (xn--p1ai)",
         '  ajv-stricter : a domain label ending in a hyphen',
@@ -237,8 +327,15 @@ describe('Email boundary between zod 4.6.7 email() and Ajv (ajv-formats 3.0.1) e
 
   it('the three contract email fields keep their maxLength 254 (the format checks do not bound length)', () => {
     const o = oracleFor(CONTRACT);
-    for (const p of ['#/components/schemas/OtpStartRequest/properties/email', '#/components/schemas/OtpVerifyRequest/properties/email', '#/components/schemas/InvitationCreate/properties/email']) {
-      const s = p.split('/').slice(1).reduce((a: any, k) => a[k], o.doc); // eslint-disable-line @typescript-eslint/no-explicit-any
+    for (const p of [
+      '#/components/schemas/OtpStartRequest/properties/email',
+      '#/components/schemas/OtpVerifyRequest/properties/email',
+      '#/components/schemas/InvitationCreate/properties/email',
+    ]) {
+      const s = p
+        .split('/')
+        .slice(1)
+        .reduce((a: any, k) => a[k], o.doc); // eslint-disable-line @typescript-eslint/no-explicit-any
       expect(s.format).toBe('email');
       expect(s.maxLength).toBe(254);
     }
@@ -254,7 +351,12 @@ describe('D-3 owner rulings, Part B: the GENERATED zod schemas behave the same w
   const sampleOf = (name: string, prop: string, Z: Record<string, ZodLike>, value: string) => {
     const base = {
       OtpStartRequest: { email: 'synthetic+1@example.test' },
-      Session: { id: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f', created_at: '2026-12-14T10:00:00Z', expires_at: '2026-12-14T10:00:00Z', current: true },
+      Session: {
+        id: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f',
+        created_at: '2026-12-14T10:00:00Z',
+        expires_at: '2026-12-14T10:00:00Z',
+        current: true,
+      },
     }[name]!;
     return Z[name]!.safeParse({ ...base, [prop]: value }).success;
   };
@@ -278,7 +380,14 @@ describe('D-3 owner rulings, Part B: the GENERATED zod schemas behave the same w
 
   it('the generated email schema agrees with zod.email() on the boundary table', async () => {
     const Z = await loadGeneratedZod();
-    for (const s of ['a!b@example.test', "a'@example.test", 'a@example.t', 'a@example-.test', 'a@ex-ample.test', 'synthetic@localhost'])
+    for (const s of [
+      'a!b@example.test',
+      "a'@example.test",
+      'a@example.t',
+      'a@example-.test',
+      'a@ex-ample.test',
+      'synthetic@localhost',
+    ])
       expect(sampleOf('OtpStartRequest', 'email', Z, s), s).toBe(zodEmail.safeParse(s).success);
   });
 });

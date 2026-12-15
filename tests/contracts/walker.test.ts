@@ -51,7 +51,12 @@ describe('QA walker vs the committed D-4 inventory (AC-53 precondition)', () => 
   });
 
   it('AC-53: the C-1 contract contains no allOf and 119 operations (118 + getHealth)', () => {
-    const hasKey = (n: unknown, k: string): boolean => (Array.isArray(n) ? n.some((x) => hasKey(x, k)) : n && typeof n === 'object' ? Object.entries(n).some(([kk, v]) => kk === k || hasKey(v, k)) : false);
+    const hasKey = (n: unknown, k: string): boolean =>
+      Array.isArray(n)
+        ? n.some((x) => hasKey(x, k))
+        : n && typeof n === 'object'
+          ? Object.entries(n).some(([kk, v]) => kk === k || hasKey(v, k))
+          : false;
     expect(hasKey(doc, 'allOf')).toBe(false);
     expect(operations(doc)).toHaveLength(119);
   });

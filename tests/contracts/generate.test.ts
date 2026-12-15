@@ -11,15 +11,36 @@ import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONTRACT, GENERATED_FILES, PKG, REPO } from './support/repo';
-import { loadDoc, operations, operationParams, jsonBodySchemaPtr, twoxxJson, Pascal, type J } from './support/contract';
-import { expectGenuineFailure, expectSuccess, generateTo, makeTmp, pnpm, rmTmp, scratchContract, sh } from './support/run';
+import {
+  loadDoc,
+  operations,
+  operationParams,
+  jsonBodySchemaPtr,
+  twoxxJson,
+  Pascal,
+  type J,
+} from './support/contract';
+import {
+  expectGenuineFailure,
+  expectSuccess,
+  generateTo,
+  makeTmp,
+  pnpm,
+  rmTmp,
+  scratchContract,
+  sh,
+} from './support/run';
 import { buildCases, runCases } from './support/differential';
 import { roots } from './support/synth';
 import { loadGeneratedZod, pickZod } from './support/zodload';
 import { oracleFor } from './support/oracle.cjs';
 
 const tmps: string[] = [];
-const tmp = () => { const d = makeTmp(); tmps.push(d); return d; };
+const tmp = () => {
+  const d = makeTmp();
+  tmps.push(d);
+  return d;
+};
 afterAll(() => tmps.forEach(rmTmp));
 
 function tree(dir: string): Record<string, { sha: string; mode: number }> {
@@ -28,7 +49,11 @@ function tree(dir: string): Record<string, { sha: string; mode: number }> {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else out[relative(dir, p)] = { sha: createHash('sha256').update(readFileSync(p)).digest('hex'), mode: statSync(p).mode & 0o777 };
+      else
+        out[relative(dir, p)] = {
+          sha: createHash('sha256').update(readFileSync(p)).digest('hex'),
+          mode: statSync(p).mode & 0o777,
+        };
     }
   };
   walk(dir);
@@ -62,7 +87,10 @@ describe('AC-8 the environment does not leak in', () => {
     ['TZ=Asia/Kolkata', { TZ: 'Asia/Kolkata' }],
     ['LC_ALL=C', { LC_ALL: 'C' }],
     ['LC_ALL=tr_TR.UTF-8', { LC_ALL: 'tr_TR.UTF-8' }],
-    ['TZ=Pacific/Kiritimati and LANG=ja_JP.UTF-8', { TZ: 'Pacific/Kiritimati', LANG: 'ja_JP.UTF-8' }],
+    [
+      'TZ=Pacific/Kiritimati and LANG=ja_JP.UTF-8',
+      { TZ: 'Pacific/Kiritimati', LANG: 'ja_JP.UTF-8' },
+    ],
   ];
   for (const [name, env] of variants) {
     it(`AC-8: ${name} gives identical bytes`, () => {
@@ -74,7 +102,10 @@ describe('AC-8 the environment does not leak in', () => {
 
   it('AC-8: invoked from packages/contracts/ (a different working directory) gives identical bytes', () => {
     const out = join(tmp(), 'o');
-    expectSuccess(pnpm(['contracts:generate', '--out', out], { cwd: PKG }), 'generate from packages/contracts');
+    expectSuccess(
+      pnpm(['contracts:generate', '--out', out], { cwd: PKG }),
+      'generate from packages/contracts',
+    );
     expect(tree(out)).toEqual(tree(A));
   });
 
@@ -83,26 +114,41 @@ describe('AC-8 the environment does not leak in', () => {
     const copy = join(base, 'a-very-different-checkout-path');
     const cp = sh('git', ['clone', '--quiet', '--no-hardlinks', REPO, copy], { timeout: 120_000 });
     expect(cp.status, cp.out.slice(0, 300)).toBe(0);
-    const inst = pnpm(['install', '--frozen-lockfile', '--prefer-offline'], { cwd: copy, timeout: 280_000 });
+    const inst = pnpm(['install', '--frozen-lockfile', '--prefer-offline'], {
+      cwd: copy,
+      timeout: 280_000,
+    });
     expect(inst.status, inst.out.slice(0, 300)).toBe(0);
     const out = join(base, 'o');
-    expectSuccess(pnpm(['contracts:generate', '--out', out], { cwd: copy }), 'generate in a different checkout');
+    expectSuccess(
+      pnpm(['contracts:generate', '--out', out], { cwd: copy }),
+      'generate in a different checkout',
+    );
     expect(tree(out)).toEqual(tree(A));
   });
 });
 
 describe('AC-6 generated files are derived only from the contract', () => {
   it('AC-6: a description-only change alters only description-bearing files and the manifest contract hash', () => {
-    const s = scratchContract((d) => { d.paths['/health'].get.description = `${d.paths['/health'].get.description}\nSYNTHETIC extra sentence.`; });
+    const s = scratchContract((d) => {
+      d.paths['/health'].get.description =
+        `${d.paths['/health'].get.description}\nSYNTHETIC extra sentence.`;
+    });
     const out = join(tmp(), 'o');
     expectSuccess(generateTo(out, s.input), 'generate description-only mutation');
     const mutatedSha = createHash('sha256').update(readFileSync(s.input)).digest('hex');
     s.cleanup();
     const a = tree(A);
     const b = tree(out);
-    const changed = Object.keys(a).filter((k) => a[k]!.sha !== b[k]?.sha).sort();
+    const changed = Object.keys(a)
+      .filter((k) => a[k]!.sha !== b[k]?.sha)
+      .sort();
     expect(changed).toContain('MANIFEST.json');
-    for (const f of changed) expect(['MANIFEST.json', 'types.gen.ts', 'zod.gen.ts'], `${f} should not depend on a description`).toContain(f);
+    for (const f of changed)
+      expect(
+        ['MANIFEST.json', 'types.gen.ts', 'zod.gen.ts'],
+        `${f} should not depend on a description`,
+      ).toContain(f);
     expect(changed).not.toContain('operations.gen.ts');
     expect(changed).not.toContain('type-conformance.gen.ts');
     const mb = readFileSync(join(out, 'MANIFEST.json'), 'utf8');
@@ -111,11 +157,22 @@ describe('AC-6 generated files are derived only from the contract', () => {
   });
 
   it('AC-6: no generated file contains a host, a path, a user name or a time', () => {
-    const forbidden = [REPO, homedir(), userInfo().username, hostname(), '/private/', '/tmp/', '/var/folders'].filter((x) => x.length > 3);
+    const forbidden = [
+      REPO,
+      homedir(),
+      userInfo().username,
+      hostname(),
+      '/private/',
+      '/tmp/',
+      '/var/folders',
+    ].filter((x) => x.length > 3);
     for (const f of GENERATED_FILES) {
       const text = readFileSync(join(A, f), 'utf8');
-      for (const bad of forbidden) expect(text.includes(bad), `${f} must not contain ${bad}`).toBe(false);
-      expect(text, `${f} has no "generated at" style stamp`).not.toMatch(/generated (at|on)\b|\bDate\.now|\btimestamp\b.*\d{4}-\d{2}-\d{2}T/i);
+      for (const bad of forbidden)
+        expect(text.includes(bad), `${f} must not contain ${bad}`).toBe(false);
+      expect(text, `${f} has no "generated at" style stamp`).not.toMatch(
+        /generated (at|on)\b|\bDate\.now|\btimestamp\b.*\d{4}-\d{2}-\d{2}T/i,
+      );
     }
   });
 });
@@ -135,10 +192,15 @@ describe('AC-9 order of input does not matter where the contract says it does no
     const o = oracleFor(s.input);
     const R = roots(o.doc);
     const { cases } = buildCases(o.doc, R);
-    const ajvFor = (r: (typeof R)[number]) => { const v = r.synthSchema ? o.compileLocal(r.synthSchema) : o.validatorAt(r.ptr); return (x: unknown) => v(x) === true; };
+    const ajvFor = (r: (typeof R)[number]) => {
+      const v = r.synthSchema ? o.compileLocal(r.synthSchema) : o.validatorAt(r.ptr);
+      return (x: unknown) => v(x) === true;
+    };
     const { results, missing } = runCases(cases, (r) => pickZod(Z, r.zodNames), ajvFor);
     expect(missing).toEqual([]);
-    const unexplained = results.filter((x) => x.zod !== x.ajv && !(x.c.kind === 'format-value' && !x.zod && x.ajv));
+    const unexplained = results.filter(
+      (x) => x.zod !== x.ajv && !(x.c.kind === 'format-value' && !x.zod && x.ajv),
+    );
     expect(unexplained.map((x) => `${x.c.root.id} ${x.c.kind}`).slice(0, 10)).toEqual([]);
     s.cleanup();
   });
@@ -153,7 +215,10 @@ describe('AC-10 versions are pinned', () => {
     const f = join(dir, 'MANIFEST.json');
     const text = readFileSync(f, 'utf8');
     expect(text).toContain('orval');
-    writeFileSync(f, text.replace(/orval(@|"?[:,]?\s*"?)8\.53\.0/, (m) => m.replace('8.53.0', '8.53.1')));
+    writeFileSync(
+      f,
+      text.replace(/orval(@|"?[:,]?\s*"?)8\.53\.0/, (m) => m.replace('8.53.0', '8.53.1')),
+    );
     expect(readFileSync(f, 'utf8')).not.toBe(text);
     const r = pnpm(['contracts:check', '--dir', dir]);
     expectGenuineFailure(r, 'check with a changed generator pin');
@@ -164,19 +229,27 @@ describe('AC-10 versions are pinned', () => {
 describe('AC-12 every operation has types and schemas; AC-52 every component schema has a type and a zod schema', () => {
   const doc = loadDoc();
   let Z: Record<string, unknown>;
-  beforeAll(async () => { Z = await loadGeneratedZod(A); });
+  beforeAll(async () => {
+    Z = await loadGeneratedZod(A);
+  });
 
   it('AC-12: operations.gen.ts has an entry with the contract method and path for each of the 119 operation IDs', async () => {
     const ops = operations(doc);
     expect(ops).toHaveLength(119);
-    const mod = (await import(/* @vite-ignore */ pathToFileURL(join(A, 'operations.gen.ts')).href)) as Record<string, J>;
+    const mod = (await import(
+      /* @vite-ignore */ pathToFileURL(join(A, 'operations.gen.ts')).href
+    )) as Record<string, J>;
     const table = mod.operations ?? mod.default;
     expect(table, 'operations.gen.ts exports `operations` (assumption A-4)').toBeTruthy();
     const bad: string[] = [];
     for (const o of ops) {
       const e = table[o.id];
-      if (!e) { bad.push(`${o.id}: missing`); continue; }
-      if (String(e.method).toLowerCase() !== o.method) bad.push(`${o.id}: method ${e.method} != ${o.method}`);
+      if (!e) {
+        bad.push(`${o.id}: missing`);
+        continue;
+      }
+      if (String(e.method).toLowerCase() !== o.method)
+        bad.push(`${o.id}: method ${e.method} != ${o.method}`);
       if (e.path !== o.path) bad.push(`${o.id}: path ${e.path} != ${o.path}`);
     }
     expect(bad).toEqual([]);
@@ -193,7 +266,7 @@ describe('AC-12 every operation has types and schemas; AC-52 every component sch
       if (ps.some((p) => p.in === 'path')) need.push(`${P}Params`);
       if (ps.some((p) => p.in === 'query')) need.push(`${P}QueryParams`);
       if (ps.some((p) => p.in === 'header')) need.push(`${P}Header`);
-      for (const r of twoxxJson(doc, o)) need.push(`${P}Response`);
+      if (twoxxJson(doc, o).length) need.push(`${P}Response`);
       for (const n of need) if (!Z[n]) miss.push(`${o.id}: ${n}`);
     }
     expect(miss).toEqual([]);
@@ -210,7 +283,15 @@ describe('AC-12 every operation has types and schemas; AC-52 every component sch
   });
 
   it('AC-52 (mut): adding a component schema to a scratch contract without regenerating fails contracts:check', () => {
-    const s = scratchContract((d) => { d.components.schemas.ZNew = { type: 'object', additionalProperties: false, 'x-bp-object-class': 'closed', properties: {} }; d.components.schemas.PageInfo.properties.z_new = { $ref: '#/components/schemas/ZNew' }; });
+    const s = scratchContract((d) => {
+      d.components.schemas.ZNew = {
+        type: 'object',
+        additionalProperties: false,
+        'x-bp-object-class': 'closed',
+        properties: {},
+      };
+      d.components.schemas.PageInfo.properties.z_new = { $ref: '#/components/schemas/ZNew' };
+    });
     const r = pnpm(['contracts:check', '--input', s.input]);
     s.cleanup();
     expectGenuineFailure(r, 'check after adding a schema');
@@ -223,11 +304,14 @@ describe('AC-32 banner', () => {
     const contractSha = createHash('sha256').update(readFileSync(CONTRACT)).digest('hex');
     for (const f of GENERATED_FILES.filter((x) => x !== 'MANIFEST.json')) {
       const lines = readFileSync(join(A, f), 'utf8').split('\n');
-      expect(lines[0], `${f} line 1`).toBe(`// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 ${contractSha}).`);
-      expect(lines[1], `${f} line 2`).toMatch(/^\/\/ Generators: .*orval@8\.53\.0.*Regenerate with: pnpm contracts:generate/s);
+      expect(lines[0], `${f} line 1`).toBe(
+        `// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 ${contractSha}).`,
+      );
+      expect(lines[1], `${f} line 2`).toMatch(
+        /^\/\/ Generators: .*orval@8\.53\.0.*Regenerate with: pnpm contracts:generate/s,
+      );
       expect(lines[1]).toContain('openapi-typescript@7.13.0');
     }
     expect(readFileSync(join(A, 'MANIFEST.json'), 'utf8').startsWith('//')).toBe(false);
   });
 });
-

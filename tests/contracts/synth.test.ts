@@ -10,7 +10,9 @@ describe('QA corpus builder (self-test; no pipeline needed)', () => {
   const R = roots(o.doc);
 
   it('builds roots for every component schema and operation part', () => {
-    expect(R.filter((r) => r.part === 'schema')).toHaveLength(Object.keys(o.doc.components.schemas).length);
+    expect(R.filter((r) => r.part === 'schema')).toHaveLength(
+      Object.keys(o.doc.components.schemas).length,
+    );
     expect(R.length).toBeGreaterThan(400);
   });
 

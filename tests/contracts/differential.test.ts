@@ -10,7 +10,16 @@ import { oracleFor } from './support/oracle.cjs';
 import { objectClassOf, objectNodes, walkSchemas, getPtr, type J } from './support/contract';
 import { roots, synth, type Root } from './support/synth';
 import {
-  OWNER_EXCEPTIONS, buildCases, evaluateExceptions, findPlacements, getAt, problemCount, runCases, setAt, type ExceptionEntry, type CaseResult,
+  OWNER_EXCEPTIONS,
+  buildCases,
+  evaluateExceptions,
+  findPlacements,
+  getAt,
+  problemCount,
+  runCases,
+  setAt,
+  type ExceptionEntry,
+  type CaseResult,
 } from './support/differential';
 import { loadGeneratedZod, pickZod, type ZodLike } from './support/zodload';
 
@@ -33,7 +42,7 @@ describe('AC-30 the corpus and the exception rules (no pipeline needed)', () => 
 
   it('AC-30: the corpus builds for every root with no corpus defect', () => {
     expect(defects).toEqual([]);
-    // eslint-disable-next-line no-console
+
     console.log(`QA corpus: ${cases.length} cases over ${R.length} roots`);
     expect(cases.length).toBeGreaterThan(10_000);
   });
@@ -42,12 +51,48 @@ describe('AC-30 the corpus and the exception rules (no pipeline needed)', () => 
     const valid = cases.filter((c) => c.kind === 'valid');
     for (const c of valid) expect(ajvFor(c.root)(c.inst), c.root.id).toBe(true);
     const kinds = new Set(cases.filter((c) => !ajvFor(c.root)(c.inst)).map((c) => c.kind));
-    for (const k of ['drop-required', 'unknown-key', 'enum', 'const', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'maxItems', 'format', 'null', 'wrong-type', 'non-integer', 'minProperties'] as const) expect(kinds.has(k), k).toBe(true);
+    for (const k of [
+      'drop-required',
+      'unknown-key',
+      'enum',
+      'const',
+      'pattern',
+      'minLength',
+      'maxLength',
+      'minimum',
+      'maximum',
+      'maxItems',
+      'format',
+      'null',
+      'wrong-type',
+      'non-integer',
+      'minProperties',
+    ] as const)
+      expect(kinds.has(k), k).toBe(true);
   });
 
   it('AC-30 (mut): the exception evaluator, fed the owner-approved list and a fabricated difference set', () => {
-    const fake = (zod: boolean, ajv: boolean, kind: string, format: string, value: string, id = 'r'): CaseResult =>
-      ({ zod, ajv, c: { root: { id } as Root, kind: kind as 'format-value', at: 'a', path: [], inst: value, format, value, vname: 'x' } });
+    const fake = (
+      zod: boolean,
+      ajv: boolean,
+      kind: string,
+      format: string,
+      value: string,
+      id = 'r',
+    ): CaseResult => ({
+      zod,
+      ajv,
+      c: {
+        root: { id } as Root,
+        kind: kind as 'format-value',
+        at: 'a',
+        path: [],
+        inst: value,
+        format,
+        value,
+        vname: 'x',
+      },
+    });
     const diffs = [
       fake(false, true, 'format-value', 'date-time', '2016-12-31T23:59:60Z'),
       fake(false, true, 'format-value', 'date-time', '2026-12-14t10:00:00z'),
@@ -63,21 +108,38 @@ describe('AC-30 the corpus and the exception rules (no pipeline needed)', () => 
     const noReason = OWNER_EXCEPTIONS.map((e) => (e.id === 'X-V2' ? { ...e, reason: ' ' } : e));
     expect(evaluateExceptions(diffs, noReason).entryWithoutReason).toEqual(['X-V2']);
     // an entry that matches no difference: fails
-    const stale: ExceptionEntry[] = [...OWNER_EXCEPTIONS, { id: 'X-STALE', format: 'uuid', klass: 'nothing', reason: 'x', pr: 1 }];
+    const stale: ExceptionEntry[] = [
+      ...OWNER_EXCEPTIONS,
+      { id: 'X-STALE', format: 'uuid', klass: 'nothing', reason: 'x', pr: 1 },
+    ];
     expect(evaluateExceptions(diffs, stale).unusedEntries).toEqual(['X-STALE']);
     // a difference in the other direction (zod accepts, Ajv rejects) is never excused
-    expect(evaluateExceptions([fake(true, false, 'format-value', 'date-time', '2016-12-31T23:59:60Z')], OWNER_EXCEPTIONS).unexplained).toHaveLength(1);
+    expect(
+      evaluateExceptions(
+        [fake(true, false, 'format-value', 'date-time', '2016-12-31T23:59:60Z')],
+        OWNER_EXCEPTIONS,
+      ).unexplained,
+    ).toHaveLength(1);
     // a difference outside the owner's classes is not excused
-    expect(evaluateExceptions([fake(false, true, 'format', 'date-time', 'not-a-date-time')], OWNER_EXCEPTIONS).unexplained).toHaveLength(1);
+    expect(
+      evaluateExceptions(
+        [fake(false, true, 'format', 'date-time', 'not-a-date-time')],
+        OWNER_EXCEPTIONS,
+      ).unexplained,
+    ).toHaveLength(1);
   });
 });
 
 describe('AC-30 differential conformance: generated zod versus Ajv on the contract (fails until B1)', () => {
   let Z: Record<string, ZodLike>;
-  beforeAll(async () => { Z = await loadGeneratedZod(); });
+  beforeAll(async () => {
+    Z = await loadGeneratedZod();
+  });
 
   it('AC-30: every root has a generated zod schema (also AC-12, AC-52)', () => {
-    const miss = R.filter((r) => !pickZod(Z, r.zodNames)).map((r) => `${r.id} -> ${r.zodNames.join('|')}`);
+    const miss = R.filter((r) => !pickZod(Z, r.zodNames)).map(
+      (r) => `${r.id} -> ${r.zodNames.join('|')}`,
+    );
     expect(miss).toEqual([]);
   });
 
@@ -87,8 +149,10 @@ describe('AC-30 differential conformance: generated zod versus Ajv on the contra
     expect(missing).toEqual([]);
     const p = evaluateExceptions(results, OWNER_EXCEPTIONS);
     const diffCount = results.filter((x) => x.zod !== x.ajv).length;
-    // eslint-disable-next-line no-console
-    console.log(`AC-30 differential: corpus size ${results.length}, differences ${diffCount}, exceptions in use ${JSON.stringify(p.used)} (${OWNER_EXCEPTIONS.length} entries)`);
+
+    console.log(
+      `AC-30 differential: corpus size ${results.length}, differences ${diffCount}, exceptions in use ${JSON.stringify(p.used)} (${OWNER_EXCEPTIONS.length} entries)`,
+    );
     expect(p.unexplained.slice(0, 20)).toEqual([]);
     expect(p.entryWithoutReason).toEqual([]);
     expect(p.unusedEntries).toEqual([]);
@@ -125,7 +189,10 @@ describe('AC-30 differential conformance: generated zod versus Ajv on the contra
     const y = YAML.parse(readFileSync(f, 'utf8')) ?? {};
     const list: J[] = Array.isArray(y) ? y : (y.exceptions ?? y.entries ?? []);
     expect(Array.isArray(list)).toBe(true);
-    for (const e of list) expect(String(e.reason ?? '').trim().length, JSON.stringify(e).slice(0, 80)).toBeGreaterThan(0);
+    for (const e of list)
+      expect(String(e.reason ?? '').trim().length, JSON.stringify(e).slice(0, 80)).toBeGreaterThan(
+        0,
+      );
   });
 });
 
@@ -143,15 +210,19 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
 
   it('AC-53: every one of the 179 retained objects sits in a valid instance of a schema that contains it', () => {
     const unreached = nodes.filter((n) => !found.has(n.ptr)).map((n) => n.ptr);
-    // eslint-disable-next-line no-console
-    console.log(`AC-53 retained objects found by QA walker: ${nodes.length}; placed in instances: ${found.size}`);
+
+    console.log(
+      `AC-53 retained objects found by QA walker: ${nodes.length}; placed in instances: ${found.size}`,
+    );
     expect(nodes.length).toBe(179);
     expect(unreached).toEqual([]);
   });
 
   describe('against the generated zod and Ajv (fails until B1)', () => {
     let Z: Record<string, ZodLike>;
-    beforeAll(async () => { Z = await loadGeneratedZod(); });
+    beforeAll(async () => {
+      Z = await loadGeneratedZod();
+    });
 
     it('AC-53: closed objects reject an unknown key in both; extensible/provider accept it in both and zod keeps it', () => {
       const counts = { closed: 0, extensible: 0, provider: 0 };
@@ -160,9 +231,15 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
         const pl = found.get(n.ptr);
         if (!pl) continue;
         const zs = pickZod(Z, pl.root.zodNames);
-        if (!zs) { failures.push(`${n.ptr}: no zod export ${pl.root.zodNames.join('|')}`); continue; }
+        if (!zs) {
+          failures.push(`${n.ptr}: no zod export ${pl.root.zodNames.join('|')}`);
+          continue;
+        }
         // a typed map's values are typed, so its "unknown key" carries a valid value of the map's value schema
-        const unknownValue = n.kind === 'map' ? synth(doc, n.node.additionalProperties, `${n.ptr}/additionalProperties`) : 'SYNTHETIC';
+        const unknownValue =
+          n.kind === 'map'
+            ? synth(doc, n.node.additionalProperties, `${n.ptr}/additionalProperties`)
+            : 'SYNTHETIC';
         const inst = setAt(pl.valid, [...pl.path, 'synth_unknown_key'], unknownValue);
         const a = ajvFor(pl.root)(inst);
         const zr = zs.safeParse(inst);
@@ -172,11 +249,14 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
           if (a || zr.success) failures.push(`${n.ptr}: closed but ajv=${a} zod=${zr.success}`);
         } else {
           if (!a || !zr.success) failures.push(`${n.ptr}: ${cls} but ajv=${a} zod=${zr.success}`);
-          else if (getAt(zr.data, [...pl.path, 'synth_unknown_key']) === undefined) failures.push(`${n.ptr}: ${cls} key stripped from zod output`);
+          else if (getAt(zr.data, [...pl.path, 'synth_unknown_key']) === undefined)
+            failures.push(`${n.ptr}: ${cls} key stripped from zod output`);
         }
       }
-      // eslint-disable-next-line no-console
-      console.log(`AC-53 checked retained objects: ${counts.closed + counts.extensible + counts.provider} (${JSON.stringify(counts)}); inventory says 179`);
+
+      console.log(
+        `AC-53 checked retained objects: ${counts.closed + counts.extensible + counts.provider} (${JSON.stringify(counts)}); inventory says 179`,
+      );
       expect(failures).toEqual([]);
       expect(counts).toEqual({ closed: 155, extensible: 21, provider: 3 });
     });
@@ -187,25 +267,45 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
       const failures: string[] = [];
       for (const n of maps) {
         const pl = found.get(n.ptr);
-        if (!pl) { failures.push(`${n.ptr}: not placed`); continue; }
+        if (!pl) {
+          failures.push(`${n.ptr}: not placed`);
+          continue;
+        }
         const zs = pickZod(Z, pl.root.zodNames)!;
         const valueSchema = n.node.additionalProperties;
         const good = synth(doc, valueSchema, `${n.ptr}/additionalProperties`);
         const instGood = setAt(pl.valid, [...pl.path, 'synth-new-key'], good);
         const zg = zs.safeParse(instGood);
-        if (!ajvFor(pl.root)(instGood) || !zg.success) failures.push(`${n.ptr}: valid new key rejected (ajv=${ajvFor(pl.root)(instGood)}, zod=${zg.success})`);
-        else if (getAt(zg.data, [...pl.path, 'synth-new-key']) === undefined) failures.push(`${n.ptr}: valid new key stripped`);
+        if (!ajvFor(pl.root)(instGood) || !zg.success)
+          failures.push(
+            `${n.ptr}: valid new key rejected (ajv=${ajvFor(pl.root)(instGood)}, zod=${zg.success})`,
+          );
+        else if (getAt(zg.data, [...pl.path, 'synth-new-key']) === undefined)
+          failures.push(`${n.ptr}: valid new key stripped`);
         const bad = valueSchema.$ref ? 12345 : { '#wrong': true };
-        const instBad = setAt(pl.valid, [...pl.path, 'synth-new-key'], n.ptr.includes('metrics') ? 'five' : bad);
-        if (ajvFor(pl.root)(instBad) || zs.safeParse(instBad).success) failures.push(`${n.ptr}: wrong-typed value accepted`);
+        const instBad = setAt(
+          pl.valid,
+          [...pl.path, 'synth-new-key'],
+          n.ptr.includes('metrics') ? 'five' : bad,
+        );
+        if (ajvFor(pl.root)(instBad) || zs.safeParse(instBad).success)
+          failures.push(`${n.ptr}: wrong-typed value accepted`);
       }
       expect(failures).toEqual([]);
     });
 
     it('AC-53: the four named typed maps are the ones the spec lists', () => {
       const names = nodes.filter((n) => n.kind === 'map').map((n) => n.ptr);
-      for (const frag of ['AssetUploadGrant/properties/upload/properties/headers', 'ConnectedAccount/properties/capability_summary', 'BrandProfileVersion/properties/field_provenance', 'PostMetricsRow/properties/metrics'])
-        expect(names.some((p) => p.includes(frag)), frag).toBe(true);
+      for (const frag of [
+        'AssetUploadGrant/properties/upload/properties/headers',
+        'ConnectedAccount/properties/capability_summary',
+        'BrandProfileVersion/properties/field_provenance',
+        'PostMetricsRow/properties/metrics',
+      ])
+        expect(
+          names.some((p) => p.includes(frag)),
+          frag,
+        ).toBe(true);
     });
 
     it('AC-53 composition wrapper D1: the oneOf is not closed; its closed branch keeps discrimination', () => {
@@ -231,15 +331,23 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
 
     it('AC-53 flattened AuditEventDetail (D2): every documented field accepted; unknown top-level rejected; nested open objects keep unknown keys', () => {
       const D = doc.components.schemas.AuditEventDetail;
-      const hasKey = (n: J, k: string): boolean => (Array.isArray(n) ? n.some((x) => hasKey(x, k)) : n && typeof n === 'object' ? Object.entries(n).some(([kk, v]) => kk === k || hasKey(v, k)) : false);
+      const hasKey = (n: J, k: string): boolean =>
+        Array.isArray(n)
+          ? n.some((x) => hasKey(x, k))
+          : n && typeof n === 'object'
+            ? Object.entries(n).some(([kk, v]) => kk === k || hasKey(v, k))
+            : false;
       expect(hasKey(doc, 'allOf'), 'the C-1 contract contains no allOf keyword').toBe(false);
       const names = Object.keys(D.properties);
       const AE = Object.keys(doc.components.schemas.AuditEvent.properties);
       expect(AE).toHaveLength(11);
       expect(names.slice(0, 11)).toEqual(AE);
-      for (const k of ['before', 'after', 'policy_decision', 'approval_request_id']) expect(names).toContain(k);
+      for (const k of ['before', 'after', 'policy_decision', 'approval_request_id'])
+        expect(names).toContain(k);
       const full = synth(doc, D, '#/components/schemas/AuditEventDetail');
-      const onlyBase = Object.fromEntries(AE.map((k) => [k, full[k]]).filter(([k]) => (D.required ?? []).includes(k) || true));
+      const onlyBase = Object.fromEntries(
+        AE.map((k) => [k, full[k]]).filter(([k]) => (D.required ?? []).includes(k) || true),
+      );
       const zs = Z.AuditEventDetail!;
       const A = oracle.validatorAt('#/components/schemas/AuditEventDetail');
       for (const inst of [full, onlyBase]) {
@@ -271,6 +379,9 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
 
   it('AC-53: the sibling sanity check: the placement of Job.progress (type [object, "null"]) is found', () => {
     expect(found.has('#/components/schemas/Job/properties/progress')).toBe(true);
-    expect(getPtr(doc, '#/components/schemas/Job/properties/progress').type).toEqual(['object', 'null']);
+    expect(getPtr(doc, '#/components/schemas/Job/properties/progress').type).toEqual([
+      'object',
+      'null',
+    ]);
   });
 });

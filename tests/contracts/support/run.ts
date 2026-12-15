@@ -1,5 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CONTRACTS_DIR, REPO } from './repo';
@@ -43,7 +51,9 @@ export function pnpm(args: string[], opts: Parameters<typeof sh>[2] = {}): RunRe
 
 /** True when pnpm reports the script itself is absent (the pipeline is not built yet), not a real failure. */
 export function commandIsMissing(r: RunResult): boolean {
-  return /ERR_PNPM_NO_SCRIPT|ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL|Command "[^"]+" not found|Missing script|None of the selected packages has a/i.test(r.out);
+  return /ERR_PNPM_NO_SCRIPT|ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL|Command "[^"]+" not found|Missing script|Cannot find module .[^ ]*\/scripts\/|None of the selected packages has a/i.test(
+    r.out,
+  );
 }
 
 /**
@@ -52,15 +62,20 @@ export function commandIsMissing(r: RunResult): boolean {
  */
 export function expectGenuineFailure(r: RunResult, label: string): void {
   if (commandIsMissing(r)) {
-    throw new Error(`${label}: the command does not exist yet (missing script), so it cannot genuinely fail.\n${r.out.slice(0, 400)}`);
+    throw new Error(
+      `${label}: the command does not exist yet (missing script), so it cannot genuinely fail.\n${r.out.slice(0, 400)}`,
+    );
   }
   if (r.timedOut) throw new Error(`${label}: timed out`);
-  if (r.status === 0) throw new Error(`${label}: expected a non-zero exit, got 0.\n${r.out.slice(0, 600)}`);
+  if (r.status === 0)
+    throw new Error(`${label}: expected a non-zero exit, got 0.\n${r.out.slice(0, 600)}`);
 }
 
 export function expectSuccess(r: RunResult, label: string): void {
   if (r.status !== 0) {
-    throw new Error(`${label}: expected exit 0, got ${r.status}${commandIsMissing(r) ? ' (MISSING SCRIPT)' : ''}.\n${r.out.slice(0, 1200)}`);
+    throw new Error(
+      `${label}: expected exit 0, got ${r.status}${commandIsMissing(r) ? ' (MISSING SCRIPT)' : ''}.\n${r.out.slice(0, 1200)}`,
+    );
   }
 }
 
@@ -114,7 +129,12 @@ export function lintScratch(s: Scratch): RunResult {
   return pnpm(['contracts:lint', '--input', s.input]);
 }
 
-export function generateTo(out: string, input?: string, env?: Record<string, string | undefined>, cwd?: string): RunResult {
+export function generateTo(
+  out: string,
+  input?: string,
+  env?: Record<string, string | undefined>,
+  cwd?: string,
+): RunResult {
   const args = ['contracts:generate', '--out', out];
   if (input) args.push('--input', input);
   return pnpm(args, { env, cwd });
@@ -133,19 +153,29 @@ export function shA(
   opts: { cwd?: string; env?: Record<string, string | undefined>; timeout?: number } = {},
 ): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd: opts.cwd ?? REPO, env: { ...process.env, ...opts.env } as NodeJS.ProcessEnv });
+    const child = spawn(cmd, args, {
+      cwd: opts.cwd ?? REPO,
+      env: { ...process.env, ...opts.env } as NodeJS.ProcessEnv,
+    });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, opts.timeout ?? 280_000);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, opts.timeout ?? 280_000);
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
     child.on('close', (status) => {
       clearTimeout(timer);
       resolve({ status, stdout, stderr, out: `${stdout}\n${stderr}`, timedOut });
     });
-    child.on('error', (e) => { clearTimeout(timer); resolve({ status: null, stdout, stderr: String(e), out: String(e), timedOut }); });
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ status: null, stdout, stderr: String(e), out: String(e), timedOut });
+    });
   });
 }
-export const pnpmA = (args: string[], opts: Parameters<typeof shA>[2] = {}) => shA('pnpm', args, opts);
+export const pnpmA = (args: string[], opts: Parameters<typeof shA>[2] = {}) =>
+  shA('pnpm', args, opts);
 export const lintScratchA = (s: Scratch) => pnpmA(['contracts:lint', '--input', s.input]);
