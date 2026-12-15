@@ -62,6 +62,30 @@ export function node(doc: unknown, ptr: string): Obj {
 
 export const checks = (r: LintResult): string[] => r.findings.map((f) => `${f.check} ${f.where}`);
 
+/**
+ * Re-confirms every review trigger that fires on the scratch copy, as the owner's PR would, by recording the
+ * fingerprint lint prints. Fails if any other finding is present. Returns the ids re-confirmed, sorted.
+ */
+export function reconfirm(s: Scratch): string[] {
+  const findings = s.lint().findings;
+  const other = findings.filter((f) => f.check !== 'exception-review-trigger');
+  if (other.length > 0)
+    throw new Error(`findings other than review triggers: ${JSON.stringify(other)}`);
+  const ex = s.readYaml('lint-exceptions.yaml');
+  const ids: string[] = [];
+  for (const f of findings) {
+    const id = /fired for (E-\d)/.exec(f.message)?.[1];
+    const fp = /reviewed_sha256 to ([0-9a-f]{64})/.exec(f.message)?.[1];
+    const e = (ex.exceptions as Obj[]).find((x) => x.id === id);
+    if (!id || !fp || !e)
+      throw new Error(`not a review trigger that can be re-confirmed: ${f.message}`);
+    e.reviewed_sha256 = fp;
+    ids.push(id);
+  }
+  s.writeYaml('lint-exceptions.yaml', ex);
+  return ids.sort();
+}
+
 /** The reviewer's round-5 repros, each applied to a fresh scratch copy of the committed contract. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a scratch OpenAPI document, mutated freely
 export const ROUND5: Record<string, (d: Record<string, any>) => void> = {

@@ -43,8 +43,10 @@ from their committed location. Tests use that to mutate scratch copies; the work
 - **Baseline and exceptions (AC-60, AC-61, AC-67).** `lint-baseline.json` (134 entries) only shrinks. Every
   ignore-file entry is either in the baseline or an approved exception (E-1 to E-3) with a reason, approver, PR,
   and an expiry of at most 90 days or a review trigger. A review trigger is pinned by `review_scope` and
-  `reviewed_sha256`: when the operation or component in scope changes, lint fails and prints the new fingerprint to
-  re-confirm. A suppression that no longer matches a Redocly finding fails (stale).
+  `reviewed_sha256`. The fingerprint covers the scope plus every local component it references, transitively, with
+  `description`, `summary`, `example`, `examples` and `externalDocs` removed (spec §2.3.4). On a behavioural change,
+  in the scope or in a referenced component, lint fails and prints the new fingerprint to re-confirm; an
+  annotation-only change does not fire. An external or unresolvable reference fails closed. A suppression that no longer matches a Redocly finding fails (stale).
 - **D-4 structure (AC-54, AC-65).** Every object node, found by a walker that also reports any location it cannot
   traverse, has `x-bp-object-class` and a matching `additionalProperties`; plus the four validators (a) to (d).
 - **Copy drift (AC-68).** `AuditEventDetail` keeps `AuditEvent`'s properties first, in order and identical, and the

@@ -399,8 +399,35 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
   `bp-architect` proposes; `bp-reviewer` checks the reason; no agent approves its own exception.
 - **Expiry.** Each entry has `expires_on` (at most 90 days ahead) or, only for a permanent design fact, a
   `review_trigger` (for example "whenever `oauthCallback` changes"). On or after `expires_on`, CI fails until the
-  entry is renewed by the owner or the finding is fixed. A `review_trigger` entry fails CI when a PR changes anything
-  under its pointer, until the PR re-confirms it.
+  entry is renewed by the owner or the finding is fixed.
+- **Review triggers.** A `review_trigger` entry also has `review_scope` (a list of JSON pointers) and
+  `reviewed_sha256` (the fingerprint recorded when the owner last confirmed it). `contracts:lint` recomputes the
+  fingerprint and fails CI when it differs, until the PR re-confirms the entry by recording the new value. The lint
+  message prints that value. Re-confirming is an owner approval in the PR.
+  - **What the fingerprint covers.** The values at the `review_scope` pointers, plus every local component they
+    reference, transitively: each `$ref` in keyword position, and each security scheme named by a `security`
+    requirement. References inside a referenced component are followed too. Each target is included once, keyed by
+    its pointer and sorted, so a reference cycle terminates. A component no scope reaches is not covered.
+  - **Normalisation.** Every value, in the scope and in each referenced component, is normalised before hashing by
+    removing `description`, `summary`, `example`, `examples` and `externalDocs` at every depth. Two exceptions: entries
+    of a name map (`properties`, `responses`, `headers`, `content` and the rest) are kept whatever their name, so a
+    property called `description` stays; and data values (`default`, `const`, `enum`, `x-*`) are kept byte for byte.
+  - **What fires.** An annotation-only change does not fire the trigger, in the scope or in a referenced component.
+    Any behavioural change does, in the scope or in a referenced component. That covers parameters, request bodies,
+    response codes, schemas and headers, security requirements and schemes, `operationId`, validation keywords, `$ref`
+    targets, data values and vendor extensions.
+  - **References that are data.** A `$ref` inside a data value (`default`, `const`, `enum`, `x-*`) is data, not a
+    reference: it is not followed, and it stays in the hash as data, so changing it fires. A `$ref` inside an
+    annotation (`example`, `examples`) is removed with the annotation.
+  - **Fails closed.** A reference in the closure that is not a string, not local (`#/...`) or does not resolve fails
+    `contracts:lint` with "cannot fingerprint the review_scope of <id>", naming the reference. It is never treated
+    as unchanged. External references are also rejected by the unsupported-construct check (AC-69), independently.
+  - **Implementation and tests.** `scopeFingerprint` and `reviewClosure` in
+    `packages/contracts/scripts/lint-baseline.ts`. The tests are in `packages/contracts/test/review-closure.test.ts`
+    (references) and `packages/contracts/test/lint.test.ts` (round 4 S-2, data values). QA's AC-61 cases are in
+    `tests/contracts/lint.test.ts`.
+  - **Rulings.** The owner's E-2 option (a) ruling (2026-12-15) and the hold on PR #15 (2026-12-15) are recorded
+    in `DECISIONS.md`, "ARC-001-B1: review-trigger fingerprints".
 - **Register today** (`lint-exceptions.yaml`):
   - **E-1:** `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`. Reason: "success is a
     302 redirect". `review_trigger: oauthCallback changes`. Approved by the owner on PR #7.
@@ -1258,8 +1285,11 @@ entry: passes, and the baseline is 133.
 
 **AC-61 Exceptions are approved and expire.** **(mut)** An ignore-file entry with no `lint-exceptions.yaml` entry
 fails. An exception entry missing `reason`, `approved_by`, `pr`, or both `expires_on` and `review_trigger` fails. An
-`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that changes the
-`oauthCallback` operation without re-confirming E-1 fails.
+`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that makes a
+behavioural change to the `oauthCallback` operation without re-confirming E-1 fails. So does a PR that makes a
+behavioural change to a component it references, directly or transitively, such as `Error`. A PR that changes only
+`description`, `summary`, `example`, `examples` or `externalDocs`, in the operation or in a component it references,
+does not fire E-1 (§2.3.4, "Review triggers").
 
 **AC-62 One-writer enforcement.** The path-ownership job (§2.14) passes on each ARC-001 PR. **(mut)** A PR whose body
 says `Owner agent: bp-frontend-platform` and which changes `apps/api/src/platform/x.ts` fails, naming the file and its
@@ -1512,6 +1542,26 @@ No other AC or assertion is removed or weakened.
 Removed or weakened, disclosed: the 200 ms bound of AC-55(c) is asserted on the 95th percentile of 40 warmed requests,
 with a 1,000 ms ceiling, instead of on every request: up to 2 of 40 may take 200 ms or more. Per-request correctness
 and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is not relaxed.
+
+**Review-trigger fingerprints (2026-12-15; owner's E-2 option (a) ruling and hold on PR #15).**
+- **Changed (§2.3.4):** the old text said a `review_trigger` entry "fails CI when a PR changes anything under its
+  pointer". That was wrong in two directions. The new "Review triggers" bullet states what `contracts:lint` does.
+  - **Narrower (option (a), owner-approved):** an annotation-only change does not fire. The removed keys are
+    `description`, `summary`, `example`, `examples` and `externalDocs`.
+  - **Wider (the hold):** the fingerprint now covers every local component the scope references, transitively,
+    including security schemes named by a `security` requirement. Before, a behavioural change to a referenced
+    component, such as `Error` for E-1 and E-2, did not fire.
+  - **Fails closed:** a reference in the closure that is external or does not resolve fails lint.
+- **Changed (AC-61):** the E-1 case says "a behavioural change". It now covers referenced components, and states
+  that an annotation-only edit does not fire.
+- **Changed (`lint-exceptions.yaml`):** E-1 and E-2 have new `reviewed_sha256` values, recomputed on the unchanged
+  contract (sha256 `749d4cd1...341d`). They changed only because the algorithm now includes referenced components.
+  E-3's value is unchanged, because its scope references no component.
+
+Removed or weakened, disclosed: one narrowing. A change to only `description`, `summary`, `example`, `examples` or
+`externalDocs` no longer fires a review trigger. The owner approved this (E-2 option (a), 2026-12-15). No test
+assertion is removed or weakened. The trigger now covers more than before: referenced components, and fail-closed
+references. AC-6 is unchanged.
 
 ---
 

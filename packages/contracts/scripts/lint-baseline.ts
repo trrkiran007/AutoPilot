@@ -10,6 +10,7 @@ import {
   REPO_ROOT,
   canonicalJson,
   configPath,
+  esc,
   getPtr,
   isObj,
   readYaml,
@@ -58,10 +59,24 @@ export const ANNOTATION_KEYS: ReadonlySet<string> = new Set([
 /** Keywords whose values are data, kept byte for byte (as are `x-` extensions). `example` is dropped whole. */
 const OPAQUE_VALUES: ReadonlySet<string> = new Set(['default', 'const', 'enum']);
 
-/** The value with every annotation key removed at every depth, name maps and data values excepted. */
-export function withoutAnnotations(v: unknown, nameMap = false): unknown {
-  if (Array.isArray(v)) return v.map((x) => withoutAnnotations(x));
+/**
+ * The value with every annotation key removed at every depth, name maps and data values excepted. When `refs` is
+ * given, every reference the normalised value makes is pushed onto it: each `$ref` in keyword position, and each
+ * security scheme a `security` requirement names (as `#/components/securitySchemes/<name>`). References inside data
+ * values (`default`, `const`, `enum`, `x-*`) are data, not references: kept in the value, never collected. Those inside
+ * an annotation (`example`, `examples`...) are removed with it. A `$ref` key directly in a name map is an entry name.
+ */
+export function withoutAnnotations(v: unknown, nameMap = false, refs?: unknown[]): unknown {
+  if (Array.isArray(v)) return v.map((x) => withoutAnnotations(x, false, refs));
   if (!isObj(v)) return v;
+  if (refs && !nameMap) {
+    if (Object.hasOwn(v, '$ref')) refs.push(v.$ref);
+    if (Array.isArray(v.security))
+      for (const req of v.security)
+        if (isObj(req))
+          for (const name of Object.keys(req))
+            refs.push(`#/components/securitySchemes/${esc(name)}`);
+  }
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) {
     if (!nameMap && ANNOTATION_KEYS.has(k)) continue;
@@ -72,21 +87,74 @@ export function withoutAnnotations(v: unknown, nameMap = false): unknown {
       continue;
     }
     // Inside a name map each value is a definition (schema, media type, response...), so its keys are keywords.
-    out[k] = withoutAnnotations(x, !nameMap && NAME_MAPS.has(k));
+    out[k] = withoutAnnotations(x, !nameMap && NAME_MAPS.has(k), refs);
   }
   return out;
 }
 
+/** A review scope that cannot be fingerprinted: a reference that is external, malformed or does not resolve. */
+export class ReviewScopeError extends Error {}
+
 /**
- * sha256 of the canonical JSON of each scope pointer's value with annotations removed (`withoutAnnotations`;
- * absent pointers hash as null). A description, summary or example edit does not fire a review trigger; any
- * behavioural change does.
+ * The review closure of `scope`: the normalised value of each scope pointer (absent pointers as null), then of every
+ * local target those values reference, transitively (owner's hold on PR #15, 2026-12-15: "Transitive $ref
+ * dependencies included in review fingerprints"). Targets are keyed by their pointer and sorted, each listed once,
+ * so a cycle terminates and the order of discovery does not matter. A scope pointer that is also referenced is not
+ * listed again. Fails closed: a reference that is not a string, not local (`#/...`), or that does not resolve throws
+ * ReviewScopeError. The register's refDiscipline (unsupported-static) rejects non-local refs too; this check does
+ * not depend on it.
+ */
+export function reviewClosure(
+  doc: unknown,
+  scope: string[],
+): { scope: Array<[string, unknown]>; refs: Array<[string, unknown]> } {
+  const seen = new Set(scope);
+  const pending: Array<{ ref: unknown; from: string }> = [];
+  const normalise = (value: unknown, from: string): unknown => {
+    const found: unknown[] = [];
+    const out = withoutAnnotations(value, false, found);
+    for (const ref of found) pending.push({ ref, from });
+    return out;
+  };
+  const scoped = scope.map((p): [string, unknown] => [p, normalise(getPtr(doc, p) ?? null, p)]);
+  const refs: Array<[string, unknown]> = [];
+  while (pending.length > 0) {
+    const { ref, from } = pending.pop()!;
+    if (typeof ref !== 'string')
+      throw new ReviewScopeError(
+        `$ref ${JSON.stringify(ref)} is not a string (reached from ${from})`,
+      );
+    if (!ref.startsWith('#'))
+      throw new ReviewScopeError(
+        `$ref ${JSON.stringify(ref)} is not a local reference (reached from ${from}); only #/... refs can be fingerprinted`,
+      );
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    const target = getPtr(doc, ref);
+    if (target === undefined)
+      throw new ReviewScopeError(
+        `$ref ${JSON.stringify(ref)} does not resolve (reached from ${from})`,
+      );
+    refs.push([ref, normalise(target, ref)]);
+  }
+  refs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { scope: scoped, refs };
+}
+
+/**
+ * sha256 over the review closure: one line `<pointer>=<canonical JSON>` per scope pointer, in scope order, then one
+ * line `ref <pointer>=<canonical JSON>` per referenced target, sorted by pointer. Every value is normalised by
+ * `withoutAnnotations`, so a description, summary, example, examples or externalDocs edit, in the scope or in a
+ * referenced component, does not fire a review trigger; any behavioural change in either does. A scope that
+ * references nothing hashes exactly as before references were followed. Throws ReviewScopeError (fail closed).
  */
 export function scopeFingerprint(doc: unknown, scope: string[]): string {
+  const c = reviewClosure(doc, scope);
   return sha256(
-    scope
-      .map((p) => `${p}=${canonicalJson(withoutAnnotations(getPtr(doc, p) ?? null))}`)
-      .join('\n'),
+    [
+      ...c.scope.map(([p, v]) => `${p}=${canonicalJson(v)}`),
+      ...c.refs.map(([p, v]) => `ref ${p}=${canonicalJson(v)}`),
+    ].join('\n'),
   );
 }
 
@@ -251,7 +319,8 @@ export function baselineChecks(x: BaselineInputs): Finding[] {
       }
     }
     if (hasTrigger) {
-      // A review_trigger entry fails when anything under its scope changes, until the PR re-confirms it by
+      // A review_trigger entry fails on any behavioural change in its review closure (the scope pointers and every
+      // local component they reference, transitively; annotations excluded), until the PR re-confirms it by
       // recording the new fingerprint (spec §2.3.4; AC-61's oauthCallback case).
       const scope = e.review_scope;
       if (!str(e.review_trigger)) fail('review_trigger is empty');
@@ -259,17 +328,27 @@ export function baselineChecks(x: BaselineInputs): Finding[] {
         fail(
           'a review_trigger entry needs review_scope: the pointers whose change fires the trigger',
         );
-      else if (!str(e.reviewed_sha256))
-        fail(
-          `needs reviewed_sha256 (current fingerprint of its review_scope: ${scopeFingerprint(x.doc, scope)})`,
-        );
       else {
-        const now = scopeFingerprint(x.doc, scope);
-        if (now !== e.reviewed_sha256)
+        let now: string;
+        try {
+          now = scopeFingerprint(x.doc, scope);
+        } catch (err) {
+          if (!(err instanceof ReviewScopeError)) throw err;
+          // Fails closed: a scope whose references cannot be followed is never treated as unchanged.
           out.push({
             check: CHECKS.trigger,
             where,
-            message: `review trigger fired for ${id} ("${String(e.review_trigger)}"): ${scope.join(', ')} changed since it was reviewed. Re-confirm the exception (owner approval in the PR) by setting reviewed_sha256 to ${now}, or fix the finding`,
+            message: `cannot fingerprint the review_scope of ${id}: ${err.message}. Fix the reference; the review trigger cannot be evaluated until it resolves`,
+          });
+          return;
+        }
+        if (!str(e.reviewed_sha256))
+          fail(`needs reviewed_sha256 (current fingerprint of its review_scope: ${now})`);
+        else if (now !== e.reviewed_sha256)
+          out.push({
+            check: CHECKS.trigger,
+            where,
+            message: `review trigger fired for ${id} ("${String(e.review_trigger)}"): ${scope.join(', ')} or a component it references changed since it was reviewed. Re-confirm the exception (owner approval in the PR) by setting reviewed_sha256 to ${now}, or fix the finding`,
           });
       }
     }

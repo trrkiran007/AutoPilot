@@ -3,7 +3,7 @@
 // These are the implementer's own tests; bp-qa's independent tests (QA-1) live in tests/contracts/.
 import { describe, expect, it } from 'vitest';
 import { esc } from '../scripts/lib/common.ts';
-import { ROUND5, checks, node, scratch } from './helpers.ts';
+import { ROUND5, checks, node, reconfirm, scratch } from './helpers.ts';
 
 const S = '#/components/schemas';
 const D1 = `${S}/PostMetricsRow/properties/metrics/additionalProperties`;
@@ -190,6 +190,9 @@ describe('AC-67: stale suppressions', () => {
     const ex = s.readYaml('lint-exceptions.yaml');
     ex.exceptions = (ex.exceptions as Array<{ id: string }>).filter((e) => e.id !== 'E-3');
     s.writeYaml('lint-exceptions.yaml', ex);
+    // Error is referenced by oauthCallback and getHealth, so the new property is a behavioural change to both review
+    // closures (owner's hold on PR #15, 2026-12-15): E-1 and E-2 fire, and nothing else does, until re-confirmed.
+    expect(reconfirm(s)).toEqual(['E-1', 'E-2']);
     expect(s.lint().findings).toEqual([]);
   });
 
@@ -1291,16 +1294,21 @@ describe('final review area 1: a name-map entry is scanned whatever its name (x-
   });
 
   it('controls: genuine x- extensions and data values holding a $ref are still not scanned (a22)', () => {
-    const r = run((d) => {
-      d['x-defs'] = { Evil: EVIL };
-      d.paths['/events'].get['x-zz'] = { $ref: '#/x-defs/Evil' };
-      d.components.schemas.Error['x-zz'] = { $ref: '#/x-defs/Evil' };
-      d.components.schemas.Error.properties.zz = {
-        default: { $ref: '#/x-defs/Evil' },
-        examples: [{ $ref: '#/x-defs/Evil' }],
-      };
-    });
-    expect(gate(r)).toEqual([]);
+    const s = scratch();
+    const d = s.doc as Doc;
+    d['x-defs'] = { Evil: EVIL };
+    d.paths['/events'].get['x-zz'] = { $ref: '#/x-defs/Evil' };
+    d.components.schemas.Error['x-zz'] = { $ref: '#/x-defs/Evil' };
+    d.components.schemas.Error.properties.zz = {
+      default: { $ref: '#/x-defs/Evil' },
+      examples: [{ $ref: '#/x-defs/Evil' }],
+    };
+    s.save();
+    expect(gate(s.lint())).toEqual([]);
+    // The new Error property is a behavioural change to E-1's and E-2's review closures (Error is referenced by
+    // both operations); the data-value refs are not followed. Those two triggers are the only findings.
+    expect(reconfirm(s)).toEqual(['E-1', 'E-2']);
+    const r = s.lint();
     expect(r.findings).toEqual([]);
     expect(r.ok).toBe(true);
   });

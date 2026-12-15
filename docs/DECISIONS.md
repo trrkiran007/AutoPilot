@@ -277,6 +277,50 @@ Spec: `docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` §2.3.3, §2.3.4, AC-60, AC
 | C1-BL | Lint baseline | "Approve." The 134 inherited findings (110 `operation-4xx-response`, 24 `tag-description`) are frozen from `main` at the C-1 base, after C0 and before C1. After C1 merges the baseline is shrink-only, and new findings need separate exceptions. E-2 and E-3 stay outside the baseline. Skipping the 24 optional tag descriptions is accepted. | Approved (owner, 2026-12-14, PR #8) | `contracts/lint-baseline.json`; spec §2.3.3, AC-60 |
 | C1-D4X | Four non-configurable D-4 checks: (a) `properties` without `type`; (b) a composition wrapper with `additionalProperties`; (c) a wrapper with `x-bp-object-class` and class/value agreement; (d) an `allOf` with a closed branch | "Approve conditionally" deferral to B1. Required B1 safeguards: (1) explicit validators for all four conditions; (2) an independent negative mutation test for each; (3) mandatory in `contracts:lint`, not optional diagnostics; (4) "Until B1 is active, every intervening OpenAPI contract PR must include an independent manual review of these four conditions. Do not rely on the current inventory script as if it already covers them." | Approved with conditions; conditions pending (B1) | Spec AC-65, AC-66, §2.3.4 interim rule |
 
+### ARC-001-B1: review-trigger fingerprints (E-1, E-2, E-3), decided 2026-12-15
+
+The owner ruled on the B1 round-2 finding "E-2 vs AC-6" on 2026-12-15, and put PR #15 on hold the same day with
+findings on that ruling. Both are quoted verbatim below. This supplements C1-E2 above; it does not replace it. Spec:
+`docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` §2.3.4 ("Review triggers"), AC-61.
+
+Owner's ruling, verbatim:
+
+> 2. E-2 vs AC-6 — APPROVE OPTION (a)
+> Implement annotation-insensitive fingerprints for E-1, E-2 and E-3.
+> Exclude these annotation-only fields:
+>
+> * `description`
+> * `summary`
+> * `example`
+> * `examples`
+> * `externalDocs`
+>
+> Keep behaviour-affecting contract fields in the fingerprint, including:
+>
+> * Parameters
+> * Request bodies
+> * Response codes and schemas
+> * Security requirements
+> * Operation identifiers and other operational fields
+>
+> Recompute the approved fingerprints using the normalized representation.
+> Add regression tests proving:
+>
+> 1. A description-only or example-only change does not trigger E-2.
+> 2. A change to an actual request, response, security or validation field does trigger review.
+> 3. The E-1 and E-3 fingerprints continue to detect their relevant behavioural changes.
+>
+> AC-6 must pass without weakening its acceptance criterion.
+
+Owner's hold on PR #15 (2026-12-15), the finding this row delivers, verbatim:
+
+> | Transitive $ref dependencies included in review fingerprints | scopeFingerprint() still hashes only the configured JSON Pointer values. It does not resolve referenced components. | Open |
+
+| ID | Subject | Owner's ruling | Status | Where |
+|---|---|---|---|---|
+| B1-E2a | Review-trigger fingerprints ignore annotations (E-2 vs AC-6) | "APPROVE OPTION (a)", quoted in full above. | Approved (owner, 2026-12-15) | `withoutAnnotations` and `scopeFingerprint` in `packages/contracts/scripts/lint-baseline.ts`. Every value, in the scope and in each referenced component, is hashed without `description`, `summary`, `example`, `examples` and `externalDocs`. Name-map entries are kept whatever their name, and data values (`default`, `const`, `enum`, `x-*`) are kept. Regression tests: `packages/contracts/test/lint.test.ts` (E-1 behavioural change; round 4 S-2, data values) and `packages/contracts/test/review-closure.test.ts` (annotation-only edits fire nothing; request, response, header, parameter, security and validation changes fire E-1, E-2 and E-3). QA's AC-61 cases are in `tests/contracts/lint.test.ts`. The fingerprints are recomputed in `contracts/lint-exceptions.yaml`. Spec §2.3.4 and AC-61 are reconciled. |
+| B1-REF | Review fingerprints follow referenced components | The hold quoted above: "scopeFingerprint() still hashes only the configured JSON Pointer values. It does not resolve referenced components." | Delivered 2026-12-15 for the owner's re-review; the hold is lifted only by the owner | `reviewClosure` in `lint-baseline.ts`. The closure follows every `$ref` in keyword position, and every security scheme a `security` requirement names, transitively and through cycles. A `$ref` inside a data value is data: it is kept, not followed. An external or unresolvable reference fails `contracts:lint` closed. Tests: `packages/contracts/test/review-closure.test.ts`. The contract is unchanged (sha256 `749d4cd1...341d`). E-1 and E-2's `reviewed_sha256` changed only because their closures now include `Error`, `ErrorCode` and, for E-2, `responses/Error` and `headers/CorrelationId`. E-3's value is unchanged, because its scope references nothing. |
+
 ### ARC-001-B0 round 2: copied schemas, decided 2026-12-14
 
 The product owner ruled on 2026-12-14, when authorising B0 round 2 after C-1 merged (59fc319). C-1 flattened
