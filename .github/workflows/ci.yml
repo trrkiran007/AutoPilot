@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A PR-body edit runs in its own group, so it cannot cancel the full run it overlaps (and vice versa).
+  group: ci-${{ github.ref }}-${{ github.event.action == 'edited' && 'edited' || 'full' }}
   cancel-in-progress: true
 
 # Actions are pinned to full commit SHAs; the comment names the release.
