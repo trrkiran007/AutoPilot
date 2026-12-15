@@ -25,7 +25,7 @@ run() { # run <network> <script>
   local net="$1"
   shift
   docker run --rm --network "$net" --user "$(id -u):$(id -g)" \
-    -v /etc/passwd:/etc/passwd:ro -v "$WORK/repo:/work" -v "$WORK/home:/home/bp" -v "$WORK/bin:/home/bin" -w /work \
+    -v /etc/passwd:/etc/passwd:ro -v "$WORK/repo:/opt/bp-checkout" -v "$WORK/home:/home/bp" -v "$WORK/bin:/home/bin" -w /opt/bp-checkout \
     -e HOME=/home/bp -e npm_config_store_dir=/home/bp/pnpm-store -e pnpm_config_store_dir=/home/bp/pnpm-store -e COREPACK_HOME=/home/bp/corepack -e CI=true -e GIT_CONFIG_COUNT=1 \
     -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
     "$IMAGE" bash -euo pipefail -c "$@"
