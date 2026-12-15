@@ -67,8 +67,17 @@ export function lint(argv: string[]): LintResult {
   // 1. The Redocly gate, with the reviewed suppressions.
   const gate = runRedoclyLint(args.input, { withIgnoreFile: true });
   if (gate.error) findings.push({ check: 'redocly-gate', where: args.input, message: gate.error });
-  for (const p of gate.problems)
+  for (const p of gate.problems) {
     findings.push({ check: `redocly-gate:${p.rule}`, where: p.pointer, message: p.message });
+    // Appendix C: every rule that runs is an `error` in redocly.yaml. A finding at another severity means the source
+    // configuration and this gate disagree (a plain `redocly lint` would pass it), so the configuration is fixed.
+    if (p.severity !== 'error')
+      findings.push({
+        check: 'redocly-config-severity',
+        where: `redocly.yaml rules.${p.rule}`,
+        message: `runs at severity ${p.severity}; Appendix C requires every rule that runs to be error`,
+      });
+  }
   if (!gate.error && gate.status !== 0 && gate.problems.length === 0)
     findings.push({
       check: 'redocly-gate',

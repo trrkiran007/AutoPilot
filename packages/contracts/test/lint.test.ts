@@ -462,3 +462,47 @@ describe('AC-69 part 1: unsupported-static', () => {
     );
   });
 });
+
+describe('F1 (owner-authorised, 2026-12-15): operationId rules of Appendix C', () => {
+  const opid = (mut: (op: Record<string, unknown>) => void, stripRules = false) => {
+    const s = scratch();
+    mut(node(s.doc, `#/paths/${esc('/health')}/get`));
+    s.save();
+    if (stripRules) {
+      const cfg = s.readYaml('redocly.yaml');
+      for (const r of [
+        'operation-operationId',
+        'operation-operationId-unique',
+        'operation-operationId-url-safe',
+      ])
+        delete (cfg.rules as Record<string, unknown>)[r];
+      s.writeYaml('redocly.yaml', cfg);
+    }
+    return s.lint();
+  };
+
+  it('an operation without an operationId fails as an error', () => {
+    const r = opid((op) => delete op.operationId);
+    expect(checks(r)).toContain(
+      'redocly-gate:operation-operationId #/paths/~1health/get/operationId',
+    );
+    expect(r.findings.map((f) => f.check)).not.toContain('redocly-config-severity');
+  });
+
+  it('a duplicate operationId fails', () => {
+    const r = opid((op) => (op.operationId = 'getJob'));
+    expect(r.findings.map((f) => f.check)).toContain('redocly-gate:operation-operationId-unique');
+  });
+
+  it('a URL-unsafe operationId fails', () => {
+    const r = opid((op) => (op.operationId = 'get health?'));
+    expect(checks(r)).toContain(
+      'redocly-gate:operation-operationId-url-safe #/paths/~1health/get/operationId',
+    );
+  });
+
+  it('a rule running below error (config and gate disagree) fails, naming the rule', () => {
+    const r = opid((op) => delete op.operationId, true);
+    expect(checks(r)).toContain('redocly-config-severity redocly.yaml rules.operation-operationId');
+  });
+});

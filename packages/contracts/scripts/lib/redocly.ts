@@ -11,6 +11,8 @@ export interface Problem {
   rule: string;
   pointer: string;
   message: string;
+  /** Redocly's severity for the rule as configured (`error` or `warn`). */
+  severity: string;
 }
 
 export interface RedoclyRun {
@@ -69,6 +71,7 @@ export function runRedoclyLint(input: string, opts: { withIgnoreFile: boolean })
         rule: String(p.ruleId),
         pointer: typeof loc.pointer === 'string' ? loc.pointer : '#',
         message: String(p.message),
+        severity: String(p.severity),
       });
     }
     return { status: r.status, problems };
