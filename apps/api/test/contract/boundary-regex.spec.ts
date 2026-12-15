@@ -1,10 +1,20 @@
-// AC-55 (c): over HTTP, a 1 MB value in a patterned query, path or header parameter, and in a patterned body field,
-// gets a 4xx envelope within 200 ms (413 payload_too_large or 422). Fails until B3 builds the boundary.
+// AC-55 (c) over HTTP. Owner ruling 2026-12-15 fixes what each oversized input gets (spec: CONTRACT-PIPELINE-SPEC.md AC-55
+// "AC-55 expected responses" and "Timing measurement"). Fails until B3 builds the boundary.
 //
-// NOTE for the reader of the failure: Node's own HTTP parser rejects a request line or header block larger than
-// --max-http-header-size (16 KiB by default) with 431 BEFORE any Nest code runs, so a 1 MB query, path or header value
-// cannot receive the contract's envelope unless the server is started with a larger limit. This is how §3 AC-55(c) is
-// worded, so the test asserts it as worded; the PR lists it as a spec finding.
+//   1 MB query / path / header value        transport rejection by Node (431 or a reset connection), NO envelope
+//   1 MB body, over the body-parser limit   413 `payload_too_large` envelope
+//   12 KB query / path / header value       fits in the request head: 422 `validation_failed` envelope
+//   any request head over 16 KiB            431 or a reset connection, NO envelope (here: a 20000-byte value)
+//
+// Node's HTTP parser rejects a request line plus header block larger than --max-http-header-size (16 KiB by default) before
+// any Nest code runs, so an application envelope is never expected for an input Node rejects at the transport layer.
+// tests/contracts/node-limits.test.ts pins that Node behaviour independently of B3.
+//
+// Timing (each case): 5 unmeasured warm-up requests, then 40 measured requests sent one after another. EVERY measured
+// request asserts its own specified response; the handler-invocation counter (all stub spies) is read before and after the 40
+// and must not change; the nearest-rank p95 (38th smallest of 40) must be under 200 ms and the slowest under 1000 ms.
+// This file runs in the serial `timing` Vitest project (vitest.config.mts), after the ordinary specs, and must not share the
+// host with container, database or install jobs (a B2 CI dependency).
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,10 +29,20 @@ afterAll(async () => {
   await app?.close();
 });
 const MB = 'a'.repeat(1_000_000);
+const KB12 = 'a'.repeat(12_000);
+const OVER_HEAD = 'a'.repeat(20_000); // request head > 16 KiB (16384 bytes)
 
-async function timed(
-  p: Promise<request.Response>,
-): Promise<{ res?: request.Response; ms: number; err?: Error }> {
+const W = 5;
+const N = 40;
+const P95_MS = 200;
+const MAX_MS = 1000;
+
+interface Outcome {
+  res?: request.Response;
+  err?: Error;
+  ms: number;
+}
+async function timed(p: Promise<request.Response>): Promise<Outcome> {
   const t0 = performance.now();
   try {
     const res = await p;
@@ -31,119 +51,114 @@ async function timed(
     return { err: e as Error, ms: performance.now() - t0 };
   }
 }
+const nearestRank = (xs: number[], p: number) =>
+  [...xs].sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1]!;
+/** The handler-invocation counter: every stub handler records its call in a spy. */
+const handlerCalls = () => Object.values(spies).reduce((n, spy) => n + spy.mock.calls.length, 0);
 
-/**
- * Round 3 (flaky 200 ms): one wall-clock sample in a busy Vitest worker can be stalled by the machine (a 231 ms outlier was
- * seen once while other suites ran). The 200 ms bound is therefore asserted on the MEDIAN of 5 requests after one unmeasured
- * warm-up request; the bound itself is unchanged. The stronger load-independent property, that the handler never runs for
- * a rejected request, is asserted by every caller through the stub spies.
- */
-async function timedMedian(
+async function measured(
+  label: string,
   make: () => Promise<request.Response>,
-): Promise<{ res?: request.Response; ms: number; err?: Error }> {
-  await timed(make()); // warm-up
-  const runs: { res?: request.Response; ms: number; err?: Error }[] = [];
-  for (let i = 0; i < 5; i++) runs.push(await timed(make()));
-  const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[2]!;
-  return { res: runs[0]!.res, err: runs[0]!.err, ms };
+  check: (o: Outcome) => Promise<void> | void,
+): Promise<void> {
+  for (let i = 0; i < W; i++) await timed(make()); // warm-ups, not measured
+  const before = handlerCalls();
+  const runs: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const o = await timed(make());
+    await check(o); // every measured request asserts its own response
+    runs.push(o.ms);
+  }
+  expect(handlerCalls(), `${label}: the handler ran for a rejected request`).toBe(before);
+  const sorted = [...runs].sort((a, b) => a - b);
+  const p95 = nearestRank(runs, 0.95);
+  const max = sorted[sorted.length - 1]!;
+  expect(
+    p95,
+    `${label}: p95 (38th of ${N}) was ${p95.toFixed(1)} ms (sorted ${sorted.map((x) => x.toFixed(1)).join(', ')})`,
+  ).toBeLessThan(P95_MS);
+  expect(max, `${label}: slowest of ${N} was ${max.toFixed(1)} ms`).toBeLessThan(MAX_MS);
 }
 
-describe('AC-55 (c) a 1 MB value is bounded over HTTP', () => {
+const get = (target: string) =>
+  request(app.getHttpServer()).get(target) as unknown as Promise<request.Response>;
+const getWithPrefer = (value: string) =>
+  request(app.getHttpServer())
+    .get('/api/v1/jobs/job_SYNTH1')
+    .set('Prefer', value) as unknown as Promise<request.Response>;
+
+/** Transport rejection: Node answers 431 or resets the connection while the client is still sending; never an envelope. */
+const transportRejected = (o: Outcome) => {
+  if (o.res) {
+    expect(o.res.status).toBe(431);
+    expect(o.res.body?.error, 'no contract envelope').toBeUndefined();
+    expect(
+      o.res.headers['x-correlation-id'],
+      'no correlation id from a transport rejection',
+    ).toBeUndefined();
+  } else {
+    expect(o.err?.message).toMatch(/ECONNRESET|EPIPE|socket hang up/);
+  }
+};
+/** The contract envelope with the given status and code. */
+const envelope = (status: number, code: string, what: string) => async (o: Outcome) => {
+  expect(o.err?.message, 'the server answered (no socket error)').toBeUndefined();
+  expect(o.res!.status).toBe(status);
+  expect(o.res!.body.error.code).toBe(code);
+  await expectValidEnvelope(o.res!.body, what);
+};
+
+describe('AC-55 (c) a 1 MB query, path or header value is a transport rejection (431 or reset), no envelope', () => {
   const cases: [string, () => Promise<request.Response>][] = [
-    [
-      'patterned query parameter (getUsage period)',
-      () =>
-        request(app.getHttpServer()).get(
-          `/api/v1/usage?period=${MB}`,
-        ) as unknown as Promise<request.Response>,
-    ],
-    [
-      'patterned path parameter (jobId)',
-      () =>
-        request(app.getHttpServer()).get(
-          `/api/v1/jobs/${MB}`,
-        ) as unknown as Promise<request.Response>,
-    ],
-    [
-      'patterned header parameter (Prefer)',
-      () =>
-        request(app.getHttpServer())
-          .get('/api/v1/jobs/job_SYNTH1')
-          .set('Prefer', MB) as unknown as Promise<request.Response>,
-    ],
-    [
-      'patterned body field (OtpVerifyRequest.code)',
+    ['1 MB patterned query parameter (getUsage period)', () => get(`/api/v1/usage?period=${MB}`)],
+    ['1 MB patterned path parameter (jobId)', () => get(`/api/v1/jobs/${MB}`)],
+    ['1 MB patterned header parameter (Prefer)', () => getWithPrefer(MB)],
+  ];
+  for (const [name, call] of cases) {
+    it(`${name}: 431 or reset, no envelope, handler never runs; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms`, async () => {
+      await measured(name, call, transportRejected);
+    });
+  }
+});
+
+describe('AC-55 (c) a 1 MB body over the parser limit is 413 payload_too_large', () => {
+  it('1 MB patterned body field (OtpVerifyRequest.code): 413 payload_too_large envelope, handler never runs; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms', async () => {
+    await measured(
+      'body 1 MB',
       () =>
         request(app.getHttpServer()).post('/api/v1/auth/otp/verify').send({
           email: 'synthetic+1@example.test',
           code: MB,
         }) as unknown as Promise<request.Response>,
-    ],
+      envelope(413, 'payload_too_large', 'AC-55c body 1 MB'),
+    );
+    expect(spies.startOtp).not.toHaveBeenCalled();
+    expect(spies.verifyOtp).not.toHaveBeenCalled();
+  });
+});
+
+describe('AC-55 (c) a 12 KB query, path or header value fits in the head: 422 validation_failed', () => {
+  const fit: [string, () => Promise<request.Response>][] = [
+    ['12 KB patterned query parameter', () => get(`/api/v1/usage?period=${KB12}`)],
+    ['12 KB patterned path parameter', () => get(`/api/v1/jobs/${KB12}`)],
+    ['12 KB patterned header parameter', () => getWithPrefer(KB12)],
   ];
-  for (const [name, call] of cases) {
-    it(`AC-55 (c): ${name} -> 4xx envelope within 200 ms`, async () => {
-      const { res, ms, err } = await timedMedian(call);
-      expect(err?.message, 'the server answered (no socket error)').toBeUndefined();
-      expect([413, 422]).toContain(res!.status);
-      await expectValidEnvelope(res!.body, `AC-55c ${name}`);
-      expect(ms, `answered in ${ms.toFixed(0)} ms`).toBeLessThan(200);
-      expect(spies.startOtp).not.toHaveBeenCalled();
+  for (const [name, call] of fit) {
+    it(`${name}: 422 validation_failed envelope, handler never runs; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms`, async () => {
+      await measured(name, call, envelope(422, 'validation_failed', `AC-55c ${name}`));
     });
   }
 });
 
-// F4 (round 2): the two sides of the transport limit, with the header-size limit NOT raised (tests/contracts/node-limits.test.ts
-// pins Node 24.18.0: 16 KiB request head, 431 beyond it). Values that fit in the head get the contract envelope; heads that
-// do not are rejected by Node itself, which is not a contract response.
-describe('AC-55 (c) application-level validation vs transport rejection', () => {
-  const KB12 = 'a'.repeat(12_000);
-  const fit: [string, () => Promise<request.Response>][] = [
-    [
-      '12 KB patterned query parameter',
-      () =>
-        request(app.getHttpServer()).get(
-          `/api/v1/usage?period=${KB12}`,
-        ) as unknown as Promise<request.Response>,
-    ],
-    [
-      '12 KB patterned path parameter',
-      () =>
-        request(app.getHttpServer()).get(
-          `/api/v1/jobs/${KB12}`,
-        ) as unknown as Promise<request.Response>,
-    ],
-    [
-      '12 KB patterned header parameter',
-      () =>
-        request(app.getHttpServer())
-          .get('/api/v1/jobs/job_SYNTH1')
-          .set('Prefer', KB12) as unknown as Promise<request.Response>,
-    ],
+describe('AC-55 (c) any request head over 16 KiB is a transport rejection (431 or reset), no envelope', () => {
+  const over: [string, () => Promise<request.Response>][] = [
+    ['20000-byte query value (head over 16 KiB)', () => get(`/api/v1/usage?period=${OVER_HEAD}`)],
+    ['20000-byte path segment (head over 16 KiB)', () => get(`/api/v1/jobs/${OVER_HEAD}`)],
+    ['20000-byte Prefer header value (head over 16 KiB)', () => getWithPrefer(OVER_HEAD)],
   ];
-  for (const [name, call] of fit) {
-    it(`${name} (fits in the head): 422 validation_failed envelope within 200 ms`, async () => {
-      const { res, ms, err } = await timedMedian(call);
-      expect(err?.message).toBeUndefined();
-      expect(res!.status).toBe(422);
-      expect(res!.body.error.code).toBe('validation_failed');
-      await expectValidEnvelope(res!.body, `AC-55c ${name}`);
-      expect(ms).toBeLessThan(200);
+  for (const [name, call] of over) {
+    it(`${name}: 431 or reset, no envelope, handler never runs; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms`, async () => {
+      await measured(name, call, transportRejected);
     });
   }
-  it('1 MB patterned query parameter (does not fit in the head): transport rejection, 431 or a reset connection, no envelope, never the handler', async () => {
-    const { res, ms, err } = await timedMedian(
-      () =>
-        request(app.getHttpServer()).get(
-          `/api/v1/usage?period=${MB}`,
-        ) as unknown as Promise<request.Response>,
-    );
-    if (res) {
-      expect(res.status).toBe(431);
-      expect(res.body?.error).toBeUndefined();
-    } else {
-      expect(err?.message).toMatch(/ECONNRESET|EPIPE|socket hang up/);
-    }
-    expect(ms).toBeLessThan(200);
-    expect(spies.getUsage).not.toHaveBeenCalled();
-  });
 });
