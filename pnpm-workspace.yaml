@@ -1,8 +1,20 @@
 packages:
   - apps/*
   - packages/*
+  - tests/contracts
 
 # pnpm 11 blocks dependency install scripts unless listed. @swc/core ships its binary as a
 # platform package, so its postinstall is not needed.
+# esbuild (under orval 8.53.0, @brandpilot/contracts) likewise: its binary comes from the
+# @esbuild/<platform> package, and every B0 round-2 generation ran with the script not executed
+# (docs/03-build-pack/evidence/arc-001-b0-round2/README.md §5.4).
 allowBuilds:
   '@swc/core': false
+  esbuild: false
+
+# openapi-typescript 7.13.0 declares a peer of typescript ^5.x; the repo is on 6.0.3. Allowed
+# explicitly, with compatibility proven by ARC-001's D-12 evidence
+# (docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.12, packages/contracts/README.md).
+peerDependencyRules:
+  allowedVersions:
+    openapi-typescript>typescript: 6.0.3

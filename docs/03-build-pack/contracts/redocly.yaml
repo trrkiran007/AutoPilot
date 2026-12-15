@@ -42,6 +42,9 @@ rules:
   operation-4xx-problem-details-rfc7807: off
   operation-4xx-response: error
   operation-description: off
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-operationId-url-safe: error
   operation-parameters-unique: error
   operation-singular-tag: off
   operation-summary: error
