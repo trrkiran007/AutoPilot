@@ -688,13 +688,42 @@ describe('AC-60 the lint baseline only shrinks; AC-61 exceptions are approved an
       );
       expectLintFails(await lintScratchA(s), 'E-1 expiry too far', /90|expires_on/i);
     });
-    it('AC-61 (mut): a change to the oauthCallback operation without re-confirming E-1 fails (assumption A-3)', async () => {
+    // Round 4 (owner ruling, option (a) for E-1, E-2, E-3): a fingerprint ignores exactly `description`, `summary`, `example`,
+    // `examples` and `externalDocs`, and keeps every behaviour-affecting field. So the E-1 mutation is now BEHAVIOURAL (before:
+    // a `summary` edit), and a companion test proves the ignored fields do NOT fire E-1.
+    it('AC-61 (mut): a behavioural change to the oauthCallback operation (an added query parameter) without re-confirming E-1 fails (assumption A-3)', async () => {
       const s = mk((d) => {
-        d.paths['/social/oauth/callback'].get.summary =
-          'Platform redirect target (changed by a SYNTHETIC mutation)';
+        d.paths['/social/oauth/callback'].get.parameters = [
+          ...(d.paths['/social/oauth/callback'].get.parameters ?? []),
+          {
+            name: 'z_probe',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', maxLength: 8 },
+          },
+        ];
       });
-      expectLintFails(await lintScratchA(s), 'oauthCallback changed', /E-1/);
+      expectLintFails(await lintScratchA(s), 'oauthCallback parameter added', /E-1/);
     });
+    it('AC-61 (mut): a behavioural change to the oauthCallback operation (an added response code) without re-confirming E-1 fails', async () => {
+      const s = mk((d) => {
+        d.paths['/social/oauth/callback'].get.responses['429'] = {
+          $ref: '#/components/responses/Error',
+        };
+      });
+      expectLintFails(await lintScratchA(s), 'oauthCallback response added', /E-1/);
+    });
+    for (const [field, value] of [
+      ['summary', 'Platform redirect target (edited by a SYNTHETIC mutation)'],
+      ['description', 'Edited by a SYNTHETIC mutation: documentation only.'],
+    ] as const) {
+      it(`AC-61 (ruling): a \`${field}\`-only edit to the oauthCallback operation does NOT fire E-1 (lint still passes)`, async () => {
+        const s = mk((d) => {
+          d.paths['/social/oauth/callback'].get[field] = value;
+        });
+        expectSuccess(await lintScratchA(s), `oauthCallback ${field}-only edit`);
+      });
+    }
   });
 
   describe.concurrent(
