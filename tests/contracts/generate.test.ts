@@ -1,7 +1,7 @@
 // R2 determinism and R5 generated-output ACs that need only `contracts:generate` and `contracts:check` with --out/--dir
 // on scratch directories: AC-6, AC-7, AC-8, AC-9, AC-10, AC-12, AC-32, AC-52. (Drift and hand-edit mutations that need a
 // scratch clone are in drift.test.ts.)
-// ASSUMPTIONS: A-4 operations.gen.ts exports `operations`, a table keyed by operationId with { method, path, ... }
+// NOTE (round 3): A-4 is resolved: operations.gen.ts exports `contractOperations`, a table keyed by operationId with { method, path, ... }
 //   (spec §2.4: "operationId -> { method, path, parameters, requestBody media type, response statuses }"), and
 //   `contracts:generate --out` writes the five files of §2.4 directly into <out>.
 import { createHash } from 'node:crypto';
@@ -9,6 +9,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync 
 import { homedir, hostname, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONTRACT, GENERATED_FILES, PKG, REPO } from './support/repo';
 import {
@@ -34,6 +35,21 @@ import { buildCases, runCases } from './support/differential';
 import { roots } from './support/synth';
 import { loadGeneratedZod, pickZod } from './support/zodload';
 import { oracleFor } from './support/oracle.cjs';
+
+function schemaKeysOfTypesGen(file: string): string[] {
+  const src = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const keys: string[] = [];
+  src.forEachChild((n) => {
+    if (!ts.isInterfaceDeclaration(n) || n.name.text !== 'components') return;
+    for (const m of n.members) {
+      if (!ts.isPropertySignature(m) || m.name.getText() !== 'schemas' || !m.type) continue;
+      if (!ts.isTypeLiteralNode(m.type)) continue;
+      for (const sm of m.type.members)
+        if (sm.name) keys.push(sm.name.getText().replace(/^['"]|['"]$/g, ''));
+    }
+  });
+  return keys;
+}
 
 const tmps: string[] = [];
 const tmp = () => {
@@ -239,8 +255,9 @@ describe('AC-12 every operation has types and schemas; AC-52 every component sch
     const mod = (await import(
       /* @vite-ignore */ pathToFileURL(join(A, 'operations.gen.ts')).href
     )) as Record<string, J>;
-    const table = mod.operations ?? mod.default;
-    expect(table, 'operations.gen.ts exports `operations` (assumption A-4)').toBeTruthy();
+    // Round 3: the actual public export is `contractOperations` (packages/contracts/src/index.ts re-exports it).
+    const table = mod.contractOperations;
+    expect(table, 'operations.gen.ts exports `contractOperations`').toBeTruthy();
     const bad: string[] = [];
     for (const o of ops) {
       const e = table[o.id];
@@ -277,8 +294,19 @@ describe('AC-12 every operation has types and schemas; AC-52 every component sch
     expect(names.length).toBeGreaterThan(100);
     const miss = names.filter((n) => !Z[n]);
     expect(miss).toEqual([]);
-    const types = readFileSync(join(A, 'types.gen.ts'), 'utf8');
-    const typeMiss = names.filter((n) => !new RegExp(`\\n\\s{8}${n}:`).test(types));
+    // Round 3: no assumed indentation. The keys of `components['schemas']` are read from types.gen.ts with the TypeScript
+    // parser (Prettier writes 4 spaces; the test does not care), and must be exactly the contract's 102 component schemas.
+    expect(names).toHaveLength(102);
+    const typed = schemaKeysOfTypesGen(join(A, 'types.gen.ts'));
+    expect(
+      typed.length,
+      'types.gen.ts `components.schemas` was found and has members',
+    ).toBeGreaterThan(0);
+    const typeMiss = names.filter((n) => !typed.includes(n));
+    expect(
+      typed.filter((n) => !names.includes(n)),
+      'no extra schema types',
+    ).toEqual([]);
     expect(typeMiss).toEqual([]);
   });
 

@@ -24,6 +24,7 @@ import {
 } from './support/scratchrepo';
 import { scratchContract } from './support/run';
 import type { J } from './support/contract';
+import { effectiveEmailMax, raiseEmailMax } from './support/emailmax';
 
 let S: ScratchRepo;
 beforeAll(() => {
@@ -50,8 +51,12 @@ describe('baseline: the committed tree is consistent', () => {
 });
 
 describe('AC-33 a hand-edited generated file fails', () => {
-  it('AC-33 (mut): zod.gen.ts `.max(254)` -> `.max(255)`: check exits 1 naming zod.gen.ts; drift exits 1', () => {
-    editFile(gf('zod.gen.ts'), (t) => t.replace('.max(254)', '.max(255)'));
+  it('AC-33 (mut): the effective email maximum 254 -> 255 in zod.gen.ts: check exits 1 naming zod.gen.ts; drift exits 1', async () => {
+    expect(await effectiveEmailMax(S.gen), 'control: effective maximum before the edit').toBe(254);
+    editFile(gf('zod.gen.ts'), raiseEmailMax);
+    expect(await effectiveEmailMax(S.gen), 'the edit really changed the effective maximum').toBe(
+      255,
+    );
     const c = check();
     expectGenuineFailure(c, 'check after hand edit');
     expect(c.out).toContain('zod.gen.ts');
@@ -62,9 +67,11 @@ describe('AC-33 a hand-edited generated file fails', () => {
 });
 
 describe('AC-34 hand edit plus forged manifest still fails', () => {
-  it('AC-34 (mut): the manifest hash is updated too: check passes, drift exits 1', () => {
-    const { before, after } = editFile(gf('zod.gen.ts'), (t) =>
-      t.replace('.max(254)', '.max(255)'),
+  it('AC-34 (mut): the manifest hash is updated too: check passes, drift exits 1', async () => {
+    expect(await effectiveEmailMax(S.gen), 'control: effective maximum before the edit').toBe(254);
+    const { before, after } = editFile(gf('zod.gen.ts'), raiseEmailMax);
+    expect(await effectiveEmailMax(S.gen), 'the edit really changed the effective maximum').toBe(
+      255,
     );
     editFile(gf('MANIFEST.json'), (m) => {
       const old = sha256(before);
