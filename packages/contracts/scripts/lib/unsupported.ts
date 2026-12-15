@@ -220,6 +220,111 @@ export function locationClass(doc: unknown, ptr: string): string {
 
 const ANNOTATION_ONLY = new Set(['$ref', 'description', 'summary']);
 
+/** `other:*` classes whose bare `$ref` schemas are checked at the target: component responses and request bodies. */
+const REF_TOLERANT_OTHER = new Set([
+  'other:components/responses',
+  'other:components/requestBodies',
+]);
+
+/** Component kinds the pipeline supports. Any other (`pathItems`, `callbacks`, `examples`, `links`...) fails. */
+const SUPPORTED_COMPONENTS = new Set([
+  'schemas',
+  'parameters',
+  'requestBodies',
+  'responses',
+  'headers',
+  'securitySchemes',
+]);
+
+/** Keys whose values are data, never OpenAPI objects: a `$ref` key inside them is not a reference. */
+const DATA_KEYS = new Set(['example', 'examples', 'default', 'const', 'enum']);
+
+/**
+ * Structures the pipeline does not support, and `$ref`s that point anywhere but the component kind their position
+ * requires (bp-reviewer round 5, items 1 and 2). Fails closed:
+ * - top-level `webhooks`, an operation's `callbacks`, a path item by `$ref`, and component kinds outside
+ *   SUPPORTED_COMPONENTS are rejected outright;
+ * - a parameter `$ref` must be `#/components/parameters/<name>`, a request body `#/components/requestBodies/<name>`,
+ *   a response `#/components/responses/<name>`, a header object `#/components/headers/<name>`, and every other
+ *   `$ref` (a schema) `#/components/schemas/<name>`. So a request-header parameter cannot take its schema from
+ *   `#/components/headers/…/schema` (a response-header location, L-1), and a body cannot live under `#/x-…`.
+ */
+export function refDiscipline(doc: unknown): Finding[] {
+  const out: Finding[] = [];
+  const fail = (where: string, message: string): void => {
+    out.push({ check: STATIC_CHECK, where, message });
+  };
+  if (!isObj(doc)) return out;
+  if (doc.webhooks !== undefined)
+    fail(
+      '#/webhooks',
+      'webhooks are not supported by the contract pipeline; nothing validates them',
+    );
+  const comp = isObj(doc.components) ? doc.components : {};
+  for (const k of Object.keys(comp))
+    if (!SUPPORTED_COMPONENTS.has(k))
+      fail(`#/components/${esc(k)}`, `components.${k} is not supported by the contract pipeline`);
+  // Positions where a `$ref` names an OpenAPI object other than a schema.
+  const want = new Map<string, string>();
+  const params = (base: string, list: unknown): void => {
+    if (Array.isArray(list))
+      list.forEach((_, i) => want.set(`${base}/parameters/${i}`, 'parameters'));
+  };
+  const response = (base: string, r: unknown): void => {
+    want.set(base, 'responses');
+    if (isObj(r) && isObj(r.headers))
+      for (const h of Object.keys(r.headers)) want.set(`${base}/headers/${esc(h)}`, 'headers');
+  };
+  for (const [path, item] of Object.entries(isObj(doc.paths) ? doc.paths : {})) {
+    const pp = `#/paths/${esc(path)}`;
+    if (!isObj(item)) continue;
+    if (item.$ref !== undefined)
+      fail(`${pp}/$ref`, 'a path item by $ref is not supported by the contract pipeline');
+    params(pp, item.parameters);
+    for (const m of METHODS) {
+      const op = item[m];
+      if (!isObj(op)) continue;
+      const opp = `${pp}/${m}`;
+      if (op.callbacks !== undefined)
+        fail(
+          `${opp}/callbacks`,
+          'callbacks are not supported by the contract pipeline; nothing validates them',
+        );
+      params(opp, op.parameters);
+      want.set(`${opp}/requestBody`, 'requestBodies');
+      if (isObj(op.responses))
+        for (const [code, r] of Object.entries(op.responses))
+          response(`${opp}/responses/${esc(code)}`, r);
+    }
+  }
+  for (const n of Object.keys(isObj(comp.parameters) ? comp.parameters : {}))
+    want.set(`#/components/parameters/${esc(n)}`, 'parameters');
+  for (const n of Object.keys(isObj(comp.requestBodies) ? comp.requestBodies : {}))
+    want.set(`#/components/requestBodies/${esc(n)}`, 'requestBodies');
+  for (const [n, r] of Object.entries(isObj(comp.responses) ? comp.responses : {}))
+    response(`#/components/responses/${esc(n)}`, r);
+  for (const n of Object.keys(isObj(comp.headers) ? comp.headers : {}))
+    want.set(`#/components/headers/${esc(n)}`, 'headers');
+  const scan = (v: unknown, ptr: string): void => {
+    if (Array.isArray(v)) return v.forEach((x, i) => scan(x, `${ptr}/${i}`));
+    if (!isObj(v)) return;
+    if (v.$ref !== undefined) {
+      const kind = want.get(ptr) ?? 'schemas';
+      const ok =
+        typeof v.$ref === 'string' && new RegExp(`^#/components/${kind}/[^/]+$`).test(v.$ref);
+      if (!ok)
+        fail(
+          `${ptr}/$ref`,
+          `$ref ${JSON.stringify(v.$ref)} here must name a #/components/${kind}/<name>; the pipeline validates nothing else in this position`,
+        );
+    }
+    for (const [k, x] of Object.entries(v))
+      if (k !== '$ref' && !DATA_KEYS.has(k) && !k.startsWith('x-')) scan(x, `${ptr}/${esc(k)}`);
+  };
+  scan(doc, '#');
+  return out;
+}
+
 /** A request/response media type or parameter location, classified whatever its schema is (inline, `$ref`, none). */
 interface Location {
   ptr: string;
@@ -375,6 +480,7 @@ export function unsupportedStatic(
             : `schema in a location the zod pipeline does not validate (${cls}); add a reviewed not_validated_locations entry or move it`,
       );
   };
+  out.push(...refDiscipline(doc));
   // First the locations themselves, whatever their schema is (inline, `$ref` or absent): bp-reviewer B-1.
   const handled = fixedLocations(doc);
   for (const l of handled) location(l.cls, l.ptr);
@@ -384,8 +490,11 @@ export function unsupportedStatic(
     if (under(ptr)) return; // the location as a whole was classified above
     const cls = locationClass(doc, ptr);
     if (!ZOD_CLASSES.has(cls)) {
-      // A JSON media type or a component response by `$ref` is validated where the target schema is defined.
-      if (!Object.keys(s).every((k) => ANNOTATION_ONLY.has(k))) location(cls, ptr);
+      // A bare `$ref` is validated where its target is defined only in places the pipeline knows: a JSON media type
+      // of a path or component response / request body. Anywhere else (`other:*`: callbacks, webhooks, path items
+      // by reference, extension locations) it fails closed (bp-reviewer round 5, item 1).
+      const bare = Object.keys(s).every((k) => ANNOTATION_ONLY.has(k));
+      if (!bare || (cls.startsWith('other:') && !REF_TOLERANT_OTHER.has(cls))) location(cls, ptr);
       return;
     }
     // A bare reference (plus annotations) in a validated class is checked where its target is defined.

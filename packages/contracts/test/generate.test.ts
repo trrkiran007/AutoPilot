@@ -16,7 +16,7 @@ import {
 } from '../scripts/lib/common.ts';
 import { readRegister, unsupportedOrval, type Register } from '../scripts/lib/unsupported.ts';
 import { check } from '../scripts/check.ts';
-import { node, scratch } from './helpers.ts';
+import { ROUND5, node, scratch } from './helpers.ts';
 
 const tmp = (p: string): string => mkdtempSync(join(tmpdir(), `bp-contracts-${p}-`));
 const PKG = join(REPO_ROOT, 'packages/contracts');
@@ -324,4 +324,21 @@ describe('round 4 nits', () => {
     expect(cited.length).toBeGreaterThan(0);
     for (const f of cited) expect(existsSync(join(PKG, f)), f).toBe(true);
   });
+});
+
+describe('round 5 through contracts:generate: nothing is written', () => {
+  it.each(['callback', 'webhook', 'pathItem', 'extensionBody', 'headerBorrow'])(
+    'the reviewer repro "%s" stops generation at the gate',
+    (k) => {
+      const s = scratch();
+      ROUND5[k]!(s.doc as Parameters<(typeof ROUND5)[string]>[0]);
+      s.save();
+      const out = join(tmp(`gen-r5-${k}`), 'out');
+      const r = cli('generate.ts', ['--input', s.input, '--out', out, '--base', 'HEAD']);
+      expect(r.code, r.out).toBe(1);
+      expect(r.out).toContain('FAIL [unsupported-static]');
+      expect(r.out).not.toContain('wrote 5 files');
+      expect(existsSync(out)).toBe(false);
+    },
+  );
 });

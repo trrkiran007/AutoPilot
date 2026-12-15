@@ -3,7 +3,7 @@
 // These are the implementer's own tests; bp-qa's independent tests (QA-1) live in tests/contracts/.
 import { describe, expect, it } from 'vitest';
 import { esc } from '../scripts/lib/common.ts';
-import { checks, node, scratch } from './helpers.ts';
+import { ROUND5, checks, node, scratch } from './helpers.ts';
 
 const S = '#/components/schemas';
 const D1 = `${S}/PostMetricsRow/properties/metrics/additionalProperties`;
@@ -1048,5 +1048,131 @@ describe('round 4 S-3: redocly.yaml is checked against Appendix C statically, on
     const { readFileSync } = await import('node:fs');
     expect(appendixC(readFileSync(SPEC_PATH, 'utf8')).size).toBe(67);
     expect(appendixCChecks(scratch().dir + '/redocly.yaml')).toEqual([]);
+  });
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a scratch OpenAPI document, mutated freely
+type Doc = Record<string, any>;
+
+describe('round 5: the L-1/L-2 ruling fails closed everywhere', () => {
+  const run = (k: string) => {
+    const s = scratch();
+    ROUND5[k]!(s.doc as Doc);
+    s.save();
+    return s.lint();
+  };
+  const gate = (r: ReturnType<ReturnType<typeof scratch>['lint']>): string[] =>
+    r.findings.filter((f) => f.check === 'unsupported-static').map((f) => f.where);
+
+  it('item 1: an operation callback is rejected, and its $ref text/plain body fails as a location', () => {
+    const r = run('callback');
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual(
+      expect.arrayContaining([
+        '#/paths/~1health/get/callbacks',
+        '#/paths/~1health/get/callbacks/zcb/{$request.query.url}/post/requestBody/content/text~1plain/schema',
+      ]),
+    );
+  });
+
+  it('item 1: top-level webhooks are rejected', () => {
+    const r = run('webhook');
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toContain('#/webhooks');
+  });
+
+  it('item 1: components/pathItems and a path item by $ref are rejected', () => {
+    const r = run('pathItem');
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual(
+      expect.arrayContaining(['#/components/pathItems', '#/paths/~1zpi/$ref']),
+    );
+  });
+
+  it('item 1 / NIT 1: a request body by $ref outside #/components/requestBodies is rejected', () => {
+    const r = run('extensionBody');
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toContain('#/paths/~1auth~1otp~1start/post/requestBody/$ref');
+    expect(r.findings.find((f) => f.where.endsWith('requestBody/$ref'))?.message).toContain(
+      '#/components/requestBodies/<name>',
+    );
+  });
+
+  it('item 2: a request-header parameter cannot take its schema from #/components/headers (L-1 does not cover it)', () => {
+    const r = run('headerBorrow');
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toContain('#/paths/~1health/get/parameters/0/schema/$ref');
+    expect(r.findings.find((f) => f.where.endsWith('parameters/0/schema/$ref'))?.message).toContain(
+      '#/components/schemas/<name>',
+    );
+  });
+
+  it('item 2 control: the same header parameter with its schema from #/components/schemas is checked there and passes', () => {
+    const s = scratch();
+    (s.doc as Doc).paths['/health'].get.parameters = [
+      { name: 'X-H', in: 'header', schema: { $ref: '#/components/schemas/Role' } },
+    ];
+    s.save();
+    expect(gate(s.lint())).toEqual([]);
+  });
+
+  it('a $ref to a deeper pointer inside components/schemas is rejected too', () => {
+    const s = scratch();
+    (s.doc as Doc).paths['/health'].get.parameters = [
+      {
+        name: 'z',
+        in: 'query',
+        schema: { $ref: '#/components/schemas/PageInfo/properties/next_cursor' },
+      },
+    ];
+    s.save();
+    expect(gate(s.lint())).toContain('#/paths/~1health/get/parameters/0/schema/$ref');
+  });
+});
+
+describe('round 5 NIT 2: the Appendix C check fails closed', () => {
+  const setup = async (specEdit: (t: string) => string, dropRule?: string) => {
+    const { readFileSync, writeFileSync } = await import('node:fs');
+    const { appendixCChecks, SPEC_PATH } = await import('../scripts/lib/appendix-c.ts');
+    const s = scratch();
+    const spec = `${s.dir}/SPEC.md`;
+    writeFileSync(spec, specEdit(readFileSync(SPEC_PATH, 'utf8')));
+    if (dropRule) {
+      const cfg = s.readYaml('redocly.yaml');
+      delete (cfg.rules as Record<string, unknown>)[dropRule];
+      s.writeYaml('redocly.yaml', cfg);
+    }
+    return appendixCChecks(`${s.dir}/redocly.yaml`, spec);
+  };
+  const ROW = '| `tag-description` | warn | **error** |';
+
+  it('an unreadable row whose rule is also deleted from redocly.yaml fails (the reviewer case)', async () => {
+    const f = await setup(
+      (t) => t.replace(ROW, '| tag-description | warn | error |'),
+      'tag-description',
+    );
+    expect(f.map((x) => x.message)).toEqual([
+      expect.stringMatching(/^the table has 67 rows but 66 could be read/),
+    ]);
+  });
+
+  it('a duplicated row fails too (66 distinct rules in 67 rows)', async () => {
+    const f = await setup((t) => t.replace(ROW, '| `tags-alphabetical` | off | **off** |'));
+    expect(f.map((x) => x.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^the table has 67 rows but 66 could be read/),
+      ]),
+    );
+  });
+
+  it('every Appendix C rule must appear in redocly.yaml: a deleted rule fails as missing', async () => {
+    const f = await setup((t) => t, 'tag-description');
+    expect(f.map((x) => `${x.where}: ${x.message}`)).toEqual([
+      'redocly.yaml rules.tag-description: is missing; Appendix C requires error',
+    ]);
+  });
+
+  it('the committed spec and redocly.yaml pass', async () => {
+    expect(await setup((t) => t)).toEqual([]);
   });
 });

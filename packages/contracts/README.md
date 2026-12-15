@@ -8,23 +8,23 @@ Never edit `src/generated/` by hand. Change the contract, then run `pnpm contrac
 
 ## Exports
 
-| Import | What |
-|---|---|
-| `@brandpilot/contracts` | everything below; zod schemas as `schemas` |
-| `@brandpilot/contracts/types` | `paths`, `components`, `operations` (openapi-typescript) |
-| `@brandpilot/contracts/zod` | one zod schema per component schema and per operation part (orval) |
-| `@brandpilot/contracts/client` | `createApiClient(options)`: an `openapi-fetch` client typed by `paths` |
+| Import                             | What                                                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| `@brandpilot/contracts`            | everything below; zod schemas as `schemas`                                    |
+| `@brandpilot/contracts/types`      | `paths`, `components`, `operations` (openapi-typescript)                      |
+| `@brandpilot/contracts/zod`        | one zod schema per component schema and per operation part (orval)            |
+| `@brandpilot/contracts/client`     | `createApiClient(options)`: an `openapi-fetch` client typed by `paths`        |
 | `@brandpilot/contracts/operations` | `contractOperations`: operationId → method, path, parameters, body, responses |
 
 ## Commands (run from the repo root)
 
-| Command | What it does | Exit |
-|---|---|---|
-| `pnpm contracts:lint` | Redocly gate (strict `redocly.yaml` plus the ignore file), baseline and exception checks, D-4 structural validators, copy drift, unsupported-construct static check | 0 clean, 1 findings |
-| `pnpm contracts:generate` | lint gate, then orval's unsupported-construct report, then openapi-typescript, orval, the operations table, the type-conformance file, Prettier, banner and `MANIFEST.json`; written to a staging directory and swapped in only on success | 0, 1 gate failed (nothing written), 2 generator failed |
-| `pnpm contracts:check` | `MANIFEST.json` against the contract hash, the pinned generator versions, the config inputs and each file's hash and banner; no generator runs | 0, 1 |
-| `pnpm contracts:drift` | generates twice into temp directories; both runs must be byte-identical to each other and to `src/generated/` | 0, 1 |
-| `pnpm --filter @brandpilot/contracts test` | this package's tests, including the negative test of every validator and the D-12 proofs | |
+| Command                                    | What it does                                                                                                                                                                                                                               | Exit                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `pnpm contracts:lint`                      | Redocly gate (strict `redocly.yaml` plus the ignore file), baseline and exception checks, D-4 structural validators, copy drift, unsupported-construct static check                                                                        | 0 clean, 1 findings                                    |
+| `pnpm contracts:generate`                  | lint gate, then orval's unsupported-construct report, then openapi-typescript, orval, the operations table, the type-conformance file, Prettier, banner and `MANIFEST.json`; written to a staging directory and swapped in only on success | 0, 1 gate failed (nothing written), 2 generator failed |
+| `pnpm contracts:check`                     | `MANIFEST.json` against the contract hash, the pinned generator versions, the config inputs and each file's hash and banner; no generator runs                                                                                             | 0, 1                                                   |
+| `pnpm contracts:drift`                     | generates twice into temp directories; both runs must be byte-identical to each other and to `src/generated/`                                                                                                                              | 0, 1                                                   |
+| `pnpm --filter @brandpilot/contracts test` | this package's tests, including the negative test of every validator and the D-12 proofs                                                                                                                                                   |                                                        |
 
 Every command takes `--input <openapi.yaml>`. `generate` takes `--out <dir>`, `check` and `drift` take `--dir <dir>`.
 The configuration files (`redocly.yaml`, `redocly.generate.yaml`, `.redocly.lint-ignore.yaml`, `lint-baseline.json`,
@@ -69,7 +69,14 @@ Locations are classified from their containers, whatever the schema is: a non-JS
 parameter without a `schema`, and a parameter outside path/query/header are found whether the schema is inline, a
 `$ref` or absent. A JSON media type whose schema is a `$ref` is validated where the referenced schema is defined.
 `contracts:lint` also checks `redocly.yaml` against Appendix C of the spec statically, so a rule set to `off` or
-`warn` fails even when the contract gives it nothing to report.
+`warn` fails even when the contract gives it nothing to report. The check also fails if a row of the table cannot
+be read, and every Appendix C rule must appear in `redocly.yaml`.
+
+The gate fails closed on structures the pipeline does not validate: top-level `webhooks`, operation `callbacks`, a
+path item by `$ref`, and component kinds other than `schemas`, `parameters`, `requestBodies`, `responses`, `headers`
+and `securitySchemes`. Every `$ref` must name the component kind its position requires (`#/components/parameters/`,
+`requestBodies/`, `responses/`, `headers/`, and `schemas/<name>` for any schema). So a request-header parameter cannot
+take its schema from `#/components/headers/…`, which is a response-header (L-1) location.
 
 ## Locked configuration (D-3)
 

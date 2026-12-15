@@ -61,3 +61,72 @@ export function node(doc: unknown, ptr: string): Obj {
 }
 
 export const checks = (r: LintResult): string[] => r.findings.map((f) => `${f.check} ${f.where}`);
+
+/** The reviewer's round-5 repros, each applied to a fresh scratch copy of the committed contract. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a scratch OpenAPI document, mutated freely
+export const ROUND5: Record<string, (d: Record<string, any>) => void> = {
+  callback: (d) => {
+    d.paths['/health'].get.callbacks = {
+      zcb: {
+        '{$request.query.url}': {
+          post: {
+            operationId: 'zCallback',
+            summary: 'SYNTHETIC',
+            requestBody: {
+              content: { 'text/plain': { schema: { $ref: '#/components/schemas/Error' } } },
+            },
+            responses: { '200': { description: 'SYNTHETIC' } },
+          },
+        },
+      },
+    };
+  },
+  webhook: (d) => {
+    d.webhooks = {
+      evt: {
+        post: {
+          operationId: 'zWebhook',
+          summary: 'SYNTHETIC',
+          requestBody: {
+            content: { 'text/plain': { schema: { $ref: '#/components/schemas/Error' } } },
+          },
+          responses: { '200': { description: 'SYNTHETIC' } },
+        },
+      },
+    };
+  },
+  pathItem: (d) => {
+    d.components.pathItems = {
+      PI: {
+        post: {
+          operationId: 'zPathItem',
+          summary: 'SYNTHETIC',
+          tags: ['Health'],
+          requestBody: {
+            content: { 'text/plain': { schema: { $ref: '#/components/schemas/Error' } } },
+          },
+          responses: {
+            '200': { description: 'SYNTHETIC' },
+            default: { $ref: '#/components/responses/Error' },
+          },
+        },
+      },
+    };
+    d.paths['/zpi'] = { $ref: '#/components/pathItems/PI' };
+  },
+  extensionBody: (d) => {
+    d['x-bodies'] = {
+      B: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+    };
+    d.paths['/auth/otp/start'].post.requestBody = { $ref: '#/x-bodies/B' };
+  },
+  headerBorrow: (d) => {
+    d.components.headers.HH = {
+      description: 'SYNTHETIC',
+      schema: { type: 'string', format: 'ipv4', maxLength: 15 },
+    };
+    d.paths['/health'].get.parameters = [
+      { name: 'X-H', in: 'header', schema: { $ref: '#/components/headers/HH/schema' } },
+    ];
+  },
+};
