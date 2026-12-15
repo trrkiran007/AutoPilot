@@ -6,7 +6,7 @@ a time and records every story's state.
 **States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
 (see `SPRINT-PLAYBOOK.md` §2).
 
-## Current state (verified 2026-12-15, `main` = `f9defd2`)
+## Current state (verified 2026-12-15, `main` = `8c68b31`)
 
 Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. ARC-001 (the contract
 pipeline) is in B1/QA-1 hardening: PR #15 (B1, supersedes the closed #13), PR #12 (QA-1, draft) and PR #14 (spec
@@ -43,11 +43,11 @@ scaffolding.
 | OPS-001a monorepo scaffold, tooling, CI skeleton | bp-devops | **Done** | PR #5, merged 2026-12-14 (`4b6a9a7`) |
 | BP-SCHEMA-B15 migrations from schema.sql, plus RLS self-check (DB suite in CI) | bp-architect, bp-qa | **Done** | PR #3, merged 2026-12-14 (`7503e4e`); the CI `database suite` job runs it |
 | ARC-001 phase A spec, C0, C1, B0 round 2, C2, D-3 pack | bp-architect | **Done** | PRs #6, #7, #8, #9, #10, #11 merged 2026-12-14 to 2026-12-15; D-3 closed by the owner 2026-12-15 |
-| ARC-001 spec corrections (F2–F4, V1–V5 wording) | bp-architect | HumanReview | PR #14 open at `9ff5651` |
-| ARC-001-QA-1 independent contract tests | bp-qa | AgentReview | PR #12 draft at `4f05512` (round 4: AC-61 option (a)), CI green; HTTP tests moved to PR #16 |
-| ARC-001-B1 contract pipeline | bp-architect | Building | PR #15 at `4cfb7da` (round 5; supersedes #13, closed 2026-12-15). L-1/L-2 approved by the owner. Re-run 2026-12-15: gates green, CI green; `qa:test` 15 failed (13 B2, 1 delivery lead, 1 spec mismatch: AC-6). Open: E-2 option (a) not in `DECISIONS.md`; fingerprint does not follow `$ref` |
-| ARC-001-B2 CI and toolchain gates | bp-devops | Blocked | Plan ready (`plans/ARC-001-B2-READINESS.md`); waits for #15 to merge and for Q8, Q10–Q12 |
-| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; test-first PR #16 (draft, red as expected) |
+| ARC-001 spec corrections (F2–F4, V1–V5 wording, AC-6 amendment, timing ruling) | bp-architect | **Done** | PR #14, merged 2026-12-15 (`5cb67da`) |
+| ARC-001-QA-1 independent contract tests | bp-qa | **Done** | Landed through PR #15's squash merge (`tests/contracts` on `main` is byte-identical to QA's `dcb14d3`); PR #12 closed 2026-12-15. HTTP tests are in PR #16 |
+| ARC-001-B1 contract pipeline | bp-architect | **Done** | PR #15, squash-merged 2026-12-15 (`c4ab7c7`). E-2 option (a) and transitive `$ref` fingerprints recorded (`DECISIONS.md` B1-E2a, B1-REF); L-1/L-2 test obligations tracked in `BACKLOG.md`. Re-run on `8c68b31`: every gate exits 0; `qa:test` 13 failed, 226 passed (239), all 13 owed by B2 |
+| ARC-001-B2 CI and toolchain gates | bp-devops | **Ready** | B1 merged; ownership rows and contract commands added to `CLAUDE.md` (PR #18, `8c68b31`). Plan: `plans/ARC-001-B2-READINESS.md`. Owner inputs still open: Q8, Q11, Q12 |
+| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; waits for B2. Test-first PR #16 (draft) at `6d291de`, CI green because its red tests are kept out of the required run |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
 | Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |

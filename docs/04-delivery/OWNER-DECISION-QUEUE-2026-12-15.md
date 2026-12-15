@@ -53,6 +53,8 @@ confusion. That is the owner's call, not this PR's.
    challenge is excluded only until its own story, which must then validate it.
 2. B3's tests assert that the server sets these headers correctly. Being unvalidated must not mean untested.
 
+> **Update 2026-12-15:** Q2 and Q4–Q7 were settled by PR #14 (merged `5cb67da`). Q10 by PR #18 (`8c68b31`). Q9 done. Open: Q8, Q11, Q12, Q13.
+
 ## Q2. `conformance-exceptions.yaml` starting state versus V1–V5
 
 **References.**
@@ -66,7 +68,7 @@ confusion. That is the owner's call, not this PR's.
 
 **Recommendation.** Approve PR #14's wording, which is consistent with your D-3 ruling. Nothing else is needed.
 
-## Q3. AC-6 versus the E-2 review trigger: **option (a) applied on #15 (`db5c037`); ruling not yet in `DECISIONS.md`**
+## Q3. AC-6 versus the E-2 review trigger: **DECIDED, option (a); recorded as `DECISIONS.md` B1-E2a, merged in #15 (`c4ab7c7`)**
 
 > Commit `db5c037` says "E-2 option (a)". The `DECISIONS.md` diff on #15 adds only B1-L1 and B1-L2. If the owner
 > chose (a), record it there. Still unrecorded at `4cfb7da` (2026-12-15): the ruling is quoted only in the PR body and

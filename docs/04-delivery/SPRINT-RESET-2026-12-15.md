@@ -13,6 +13,19 @@ The operating rules are in `AI-TEAM-OPERATING-MODEL.md`, and the decisions neede
 > and B1-L2 on that branch) and E-2 option (a), and merges QA round 3. The re-run at `7160fe2` is §1.1. The tables
 > below it are the state as first found.
 
+### 1.0 Update after the merges of 2026-12-15 (`main` = `8c68b31`)
+
+Merged: **#14** (`5cb67da`, spec corrections, the owner's AC-6 amendment and timing ruling), **#15** (squash, `c4ab7c7`,
+B1 at final head `7c8d451`, with QA's suite; PR #12 closed) and **#18** (`8c68b31`, spec §2.14 ownership rows and the
+four contract commands in `CLAUDE.md`). All four items still open at `4cfb7da` (§1.1a) were closed before merge:
+E-2 option (a) is `DECISIONS.md` B1-E2a; fingerprints follow `$ref`s transitively and include an operation's implicit
+inputs (B1-REF); the L-1/L-2 conformance obligations have backlog IDs in `BACKLOG.md`; AC-6 was amended by the owner.
+
+Delivery lead's re-run on `8c68b31`: install, lint, typecheck, `pnpm test`, build, and `contracts:lint`, `check`,
+`generate`, `drift` all exit 0, tree clean. `qa:test`: **13 failed, 226 passed (239)**, every failure owed by B2
+(AC-37 ×2, AC-38, AC-51, AC-58 static, control and 5 mutations, AC-62, `.nvmrc` exact version). CI on #16 and #17
+passes. **B2 is the next story.**
+
 ### 1.1 Independent re-run of PR #15 at `7160fe24d9c740f4a86d98f5940e292f1546ac8e`
 
 The same clean worktree and toolchain, by the delivery lead, 2026-12-15:
@@ -129,13 +142,13 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 | ID | Work | Owner | Mode | Branch / PR | State | Depends on |
 |---|---|---|---|---|---|---|
 | T0 | Operating model, status and README reconciliation | delivery lead | writer (docs only) | `bp/DEL-001-ai-team-operating-model` | HumanReview (this PR) | — |
-| T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | HumanReview | owner Q2, Q5–Q7 |
-| T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 `34f8b15`; HTTP tests in #16 `2e0c3bc` | AgentReview (pushed; #12 CI green) | Q9 (sequence) |
-| T3 | B1 rounds 3–5 | bp-architect (other session) | writer | #15 `4cfb7da` | Building: AC-59, AC-61 fixed; AC-6 spec mismatch and T4 items in §1.1a open | Q1 decided; Q3 to record; Q4 |
+| T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | **Done**, merged `5cb67da` | — |
+| T2 | QA-1 rounds 3–5 | bp-qa (other session) | writer | via #15; #12 closed | **Done** (in `c4ab7c7`) | — |
+| T3 | B1 | bp-architect (other session) | writer | #15 | **Done**, squash-merged `c4ab7c7` | — |
 | T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-checked at `4cfb7da`: see §1.1a | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
-| T6 | B2 implementation | bp-devops | writer | new, from `main` after #15 | Blocked | #15 merged; Q8, Q10–Q12 |
-| T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new | Blocked | B1 merged; B3-tests PR |
+| T6 | B2 implementation | bp-devops | writer | new, from `main` `8c68b31` | **Ready** to dispatch | Q8, Q11, Q12 (can be settled in the PR) |
+| T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new; tests in #16 | Blocked | B2 merged |
 | T8 | First product journey | see §4 | writers ≤ 3–4 | new | Not started | B1, B2, B3 merged |
 
 **Merge order proposed (Q9):** #14 → #12 (pipeline tests only) → #15 (merges #12's round 3, no rebase) → B2 →
