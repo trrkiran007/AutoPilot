@@ -2,7 +2,7 @@
 // ARC-001 spec §2.13 (D-13): verify the exact pinned toolchain. Run from anywhere; it resolves the repo root itself.
 //
 //   Node        .nvmrc (exact patch)                       vs process.version; engines.node still allows only 24.x
-//   pnpm        packageManager                              vs `pnpm --version`
+//   pnpm        packageManager                              vs engines.pnpm and the running pnpm
 //   TypeScript  exact in every workspace package.json       each equal; lockfile resolves exactly one; node_modules and
 //                                                           `tsc --version` equal
 //   Generators  exact in packages/contracts/package.json    lockfile specifier + resolution; installed package.json;
@@ -12,7 +12,6 @@
 // each starting with the tool's name. Exit 1 on any mismatch, 0 otherwise. No dependencies: Node built-ins only.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -125,33 +124,19 @@ function checkPnpm(rootPkg) {
   const pinned = m[1];
   if (!exact('pnpm', 'packageManager', pinned)) return;
   // pnpm 11 switches itself to the version `packageManager` names, so `pnpm --version` cannot see a changed pin. The
-  // independent record is engines.pnpm, which must name the same exact version. (`pnpm --version` is still compared,
-  // from outside the project, as a second check where it can be believed.)
+  // independent record is engines.pnpm, which must name the same exact version. (pnpm itself also refuses to run
+  // with a different version: ERR_PNPM_UNSUPPORTED_ENGINE.)
   const eng = rootPkg.engines?.pnpm;
   if (eng !== pinned)
     bad(
       'pnpm',
       `packageManager pins ${pinned} but package.json engines.pnpm is "${eng}" (the two must name the same exact version)`,
     );
-  let actual;
-  try {
-    actual = execFileSync('pnpm', ['--version'], {
-      cwd: tmpdir(),
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
-  } catch (e) {
-    return bad(
-      'pnpm',
-      `could not run \`pnpm --version\` (packageManager pins ${pinned}): ${
-        String(e.stderr || e.message)
-          .trim()
-          .split('\n')[0]
-      }`,
-    );
-  }
-  if (actual !== pinned)
-    bad('pnpm', `packageManager pins ${pinned} but \`pnpm --version\` is ${actual}`);
+  // The running pnpm, when this script was started through pnpm (`pnpm exec`, a package script, CI). `pnpm --version`
+  // is not used: a corepack shim outside the project resolves to the newest pnpm, and inside it to the pinned one.
+  const ua = /^pnpm\/(\S+)/.exec(process.env.npm_config_user_agent ?? '')?.[1];
+  if (ua !== undefined && ua !== pinned)
+    bad('pnpm', `packageManager pins ${pinned} but the running pnpm is ${ua}`);
 }
 
 // --- TypeScript ----------------------------------------------------------------------------------------------------
