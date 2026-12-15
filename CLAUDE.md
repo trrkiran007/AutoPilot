@@ -58,7 +58,8 @@ One writer per area at a time. An agent writes only inside its own areas.
 |---|---|
 | `docs/03-build-pack/adr/`, `docs/03-build-pack/contracts/`, `packages/contracts/` | `bp-architect` |
 | `packages/db/` (migrations) | `bp-architect` writes; `bp-backend` proposes |
-| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Decided 2026-12-14) and `db/tests/` | `bp-architect` writes migrations; `bp-qa` owns `db/tests/` |
+| `db/migrations/` (interim, until scaffolding moves it to `packages/db/`; B15-D-10, Decided 2026-12-14) | `bp-architect` |
+| `db/tests/` | `bp-qa` |
 | `apps/api/src/modules/{tenancy,auth,brands,campaigns,content,approvals,policy,audit,metering,members}` | `bp-backend` |
 | `apps/api/src/modules/{gateway,generation,quality}`, `evals/` | `bp-ai-engineer` |
 | `apps/api/src/modules/{connectors,publishing,webhooks,publish-kit}`, `apps/worker/` | `bp-integrations` |
@@ -74,6 +75,14 @@ One writer per area at a time. An agent writes only inside its own areas.
 | `apps/worker/package.json` | `bp-integrations` |
 | Root configuration: `package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, `.gitignore`, `.prettierrc.json`, `.prettierignore`, `eslint.config.mjs`, `tsconfig.base.json`, `scripts/`, `.github/ownership.yaml` | `bp-devops` |
 | `pnpm-lock.yaml` | whoever changes a `package.json` they own, in the same PR; otherwise `bp-devops` |
+| `apps/api/src/{main.ts,app.module.ts,app.setup.ts,health.controller.ts,health.controller.spec.ts}`, `apps/api/{tsconfig.json,tsconfig.build.json}` (the API shell) | `bp-backend` |
+| `apps/web/{index.html,vite.config.ts,tsconfig.json}`, `apps/web/src/{App.tsx,App.spec.tsx,main.tsx,index.css,vite-env.d.ts}` (the web shell) | `bp-frontend-platform` |
+| `apps/*/vitest.config.mts` (which tests run is QA's decision, not the implementer's) | `bp-qa` |
+| `docs/03-build-pack/{CONTRACT-PIPELINE-SPEC.md,SCHEMA-B15-SPEC.md,RECONCILIATION-B12.md,RECORD-B13-B15.md,README.md}` | `bp-architect` |
+| `docs/03-build-pack/evidence/` (new files only; past evidence is never edited) | `bp-architect` |
+| `docs/03-build-pack/wireframes/` | `bp-ux` |
+| `docs/03-build-pack/{PRD.md,BACKLOG.md,DEFINITION-OF-DONE.md}`, `docs/04-delivery/` (except `STATUS.md`, above), `docs/01-discovery/` (background only, read-only) | `delivery-lead` (the main session) |
+| `CLAUDE.md`, `README.md`, `docs/DECISIONS.md`, `docs/00-inputs/`, `docs/02-report/`, `.claude/agents/` (each agent's model and tools, D-017; no agent edits its own definition) | `owner` (the human product owner and tech lead). Agents and the delivery lead only propose changes, in a PR the owner merges |
 | Cross-area writes | only with a `Handoff:` line in the PR body naming the path, the owning agent and the reason; checked in CI (path-ownership job) |
 
 ## 4. Rules for every agent
