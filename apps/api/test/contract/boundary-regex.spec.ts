@@ -13,7 +13,7 @@
 // Timing (each case): 5 unmeasured warm-up requests, then 40 measured requests sent one after another. EVERY measured
 // request asserts its own specified response; the handler-invocation counter (all stub spies) is read before and after the 40
 // and must not change; the nearest-rank p95 (38th smallest of 40) must be under 200 ms and the slowest under 1000 ms.
-// This file runs in the serial `timing` Vitest project (vitest.config.mts), after the ordinary specs, and must not share the
+// This file runs in the serial `timing` Vitest project (vitest.contract.config.mts until B3 moves it into vitest.config.mts), after the ordinary specs, and must not share the
 // host with container, database or install jobs (a B2 CI dependency).
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';

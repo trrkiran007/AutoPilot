@@ -3,8 +3,9 @@ import { defineConfig } from 'vitest/config';
 
 // ARC-001-B3 contract-boundary tests (test/contract/). Run with `pnpm --filter @brandpilot/api test:contract`.
 // They are test-first and RED until B3's implementation exists, so the default `test` script (and therefore root
-// `pnpm test`, which CI requires) excludes them (see vitest.config.mts). This config is NOT required by CI yet. B3's PR
-// removes the exclusion in vitest.config.mts, wires `test:contract` into `test`, and deletes this file (tracked: ARC-001-B3).
+// `pnpm test`, which CI requires) excludes them (see vitest.config.mts). This config is NOT required by CI yet. INSTRUCTION FOR B3 (tracked:
+// ARC-001-B3): remove the `test/contract/**` exclusion from vitest.config.mts, move the serial `timing` project (groupOrder 2,
+// fileParallelism false) back into vitest.config.mts, and delete this file and the `test:contract` script.
 //
 // NestJS needs decorator metadata, which esbuild does not emit; SWC does (ADR-0001).
 //

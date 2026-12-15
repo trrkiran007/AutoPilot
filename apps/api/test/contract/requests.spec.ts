@@ -25,8 +25,8 @@ const fieldErrors = (b: J): J[] => b?.error?.details?.field_errors ?? [];
 /** Common assertions for a 422 validation_failed envelope (AC-19). */
 async function expect422(res: request.Response, label: string, location: string, path?: string) {
   expect(res.status, `${label}: status\n${res.text.slice(0, 200)}`).toBe(422);
-  const e = res.body.error;
-  expect(e.code).toBe('validation_failed');
+  const e = res.body?.error;
+  expect(e?.code).toBe('validation_failed');
   expect(e.category).toBe('validation');
   expect(e.retryable).toBe(false);
   expect(typeof e.message === 'string' && e.message.length > 0).toBe(true);
@@ -64,10 +64,12 @@ describe('AC-19 missing required field; AC-20 unknown property; AC-21 wrong type
   });
 
   it('AC-20 (neg): an unknown property is rejected (mass-assignment guard), not stripped', async () => {
-    const res = await http().post(OTP).send({ email: 'synthetic+1@example.test', is_admin: true });
+    const res = await http()
+      .post(OTP)
+      .send({ email: 'synthetic+1@example.test', is_admin: 'SYNTHETIC-ADMIN' });
     await expect422(res, 'AC-20', 'body', '/is_admin');
     expect(spies.startOtp).not.toHaveBeenCalled();
-    remember('AC-20', res, 'is_admin');
+    remember('AC-20', res, 'SYNTHETIC-ADMIN');
   });
 
   for (const [name, email] of [
@@ -131,6 +133,7 @@ describe('AC-23 boolean decoding is not JavaScript truthiness (through stubs bou
     it(`AC-23 (neg): active=${JSON.stringify(v)} is rejected`, async () => {
       const res = await http().get(`${PAUSES}?active=${v}`);
       await expect422(res, `AC-23 active=${v}`, 'query');
+      expect(spies.listPauses).not.toHaveBeenCalled();
     });
   }
   it('AC-23: deleteAsset confirm=true is accepted and confirm=false is rejected', async () => {
@@ -152,11 +155,13 @@ describe('AC-24 path and header parameters', () => {
   it('AC-24 (neg): /jobs/notajob -> 422 location path', async () => {
     const res = await http().get('/api/v1/jobs/notajob');
     await expect422(res, 'AC-24 path', 'path');
+    expect(spies.getJob).not.toHaveBeenCalled();
     remember('AC-24 path', res, 'notajob');
   });
   it('AC-24 (neg): Prefer: wait=11 -> 422 location header; Prefer: wait=10 is accepted', async () => {
     const bad = await http().get('/api/v1/jobs/job_SYNTH1').set('Prefer', 'wait=11');
     await expect422(bad, 'AC-24 header', 'header');
+    expect(spies.getJob).not.toHaveBeenCalled();
     const good = await http().get('/api/v1/jobs/job_SYNTH1').set('Prefer', 'wait=10');
     expect(good.status, good.text).toBe(200);
   });
@@ -173,7 +178,7 @@ describe('AC-25 media type', () => {
       .set('Content-Type', 'text/plain')
       .send('synthetic+1@example.test');
     expect(res.status, res.text).toBe(415);
-    expect(res.body.error.code).toBe('unsupported_media_type');
+    expect(res.body?.error?.code).toBe('unsupported_media_type');
     await expectValidEnvelope(res.body, 'AC-25 415');
     expect(spies.startOtp).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { captureLogs, expectValidEnvelope, loadBoundary, type J } from './support/harness';
+import { captureLogs, expectValidEnvelope, type J } from './support/harness';
 import { bootStubs, spies, state } from './support/stubs';
 
 let app: INestApplication;
@@ -22,30 +22,18 @@ const GENERIC = (id: string) =>
 const JOB = '/api/v1/jobs/job_SYNTH1';
 
 async function counter(operationId: string): Promise<number> {
-  // ASSUMPTION A-13: readable through prom-client's default registry, or an export of the contract module.
-  const { all } = await loadBoundary();
-  for (const [k, v] of Object.entries<J>(all)) {
-    if (/violation/i.test(k) && typeof v === 'function') {
-      const r = await v(operationId);
-      if (typeof r === 'number') return r;
-    }
-    if (/violation/i.test(k) && v && typeof v.get === 'function') {
-      const m = await v.get();
-      const hit = (m.values ?? []).filter(
-        (x: J) => !x.labels || x.labels.operation_id === operationId,
-      );
-      return hit.reduce((a: number, x: J) => a + x.value, 0);
-    }
-  }
+  // ASSUMPTION A-13 (pinned): the counter is the prom-client metric named exactly `contract_response_violations_total` (spec
+  // §2.5.5) in prom-client's DEFAULT registry. No export of the boundary is scanned or called, so the test cannot bump the
+  // counter it is measuring.
   const prom = await import(/* @vite-ignore */ 'prom-client' as string).catch(() => undefined);
-  if (prom) {
-    const m = (prom as J).register.getSingleMetric('contract_response_violations_total');
-    if (m)
-      return ((await m.get()).values as J[])
-        .filter((x) => x.labels?.operation_id === operationId)
-        .reduce((a, x) => a + x.value, 0);
-  }
-  throw new Error('contract_response_violations_total is not readable (assumption A-13)');
+  const m = prom && (prom as J).register.getSingleMetric('contract_response_violations_total');
+  if (!m)
+    throw new Error(
+      'contract_response_violations_total is not in prom-client default registry (assumption A-13)',
+    );
+  return ((await m.get()).values as J[])
+    .filter((x) => x.labels?.operation_id === operationId)
+    .reduce((a, x) => a + x.value, 0);
 }
 
 const cases: [string, 'extra-field' | 'bad-enum', string[]][] = [
@@ -190,11 +178,12 @@ describe('AC-56 safe error responses', () => {
     }
   });
 
-  it('AC-56 (413): an oversized body gets a payload_too_large (or 422) envelope and never reaches the handler', async () => {
+  it('AC-56 (413): an oversized body gets a 413 payload_too_large envelope and never reaches the handler', async () => {
     const res = await http()
       .post('/api/v1/auth/otp/start')
       .send({ email: `${'a'.repeat(2_000_000)}@example.test` });
-    expect([413, 422]).toContain(res.status);
+    expect(res.status, res.text).toBe(413);
+    expect(res.body?.error?.code).toBe('payload_too_large');
     await expectValidEnvelope(res.body, 'AC-56 413');
     expect(spies.startOtp).not.toHaveBeenCalled();
   });

@@ -8,8 +8,8 @@
 //   A-14  the interceptor hands the PARSED values to the handler through Nest's own @Body(), @Query(), @Param() and
 //         @Headers() parameters (§2.5.2 step 4: "Pass the parsed (output) values to the handler").
 //   A-12b `configureApp(app)` from `src/app.setup` installs whatever is global (prefix, filter, interceptor).
-//   A-13  the counter `contract_response_violations_total` is readable through prom-client's default registry or an
-//         export of the contract module named like `*violation*`.
+//   A-13  the counter `contract_response_violations_total` is a prom-client metric of exactly that name in prom-client's
+//         DEFAULT registry (spec §2.5.5); no export of the contract module is scanned.
 import 'reflect-metadata';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
