@@ -1,0 +1,47 @@
+name: Ownership
+
+# One writer per area (ARC-001 spec 2.14). A separate workflow so that a PR-body edit (the Owner agent and Handoff lines
+# live there) re-runs only this check and can never replace the results of the full CI run.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ownership-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ownership:
+    name: ownership
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the check diffs against the merge base
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: One writer per area (CLAUDE.md §3 via .github/ownership.yaml)
+        env:
+          # The PR body is attacker-controlled text. It reaches the script only through the environment.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Run the BASE commit's copy of the checker when it has one, so a PR cannot weaken the check that judges it.
+          script=scripts/check-ownership.mjs
+          if git cat-file -e "$BASE_SHA:scripts/check-ownership.mjs" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/check-ownership.mjs" > scripts/base-check-ownership.mjs
+            script=scripts/base-check-ownership.mjs
+          fi
+          node "$script" --base "$BASE_SHA" --head "$HEAD_SHA" --body-env PR_BODY
+      - name: The map is complete (every tracked path matches a key)
+        run: node scripts/check-ownership.mjs --complete

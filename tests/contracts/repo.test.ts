@@ -216,8 +216,17 @@ describe('AC-59 (behaviour) the TypeScript 5 proof runs and reports byte-identic
 // AC-62: ownership.yaml must agree with CLAUDE.md §3. ASSUMPTION A-10: ownership.yaml is either a mapping glob -> owner
 // or a list of { glob | path | pattern, owner | agent } entries (§2.14 does not fix the schema).
 // ---------------------------------------------------------------------------------------------------------------
+// AC-62 (extended, owner ruling): EVERY §3 row is read, whatever its owner (`bp-*`, `owner` or `delivery-lead`). A row counts
+// when its first cell holds at least one backticked path (text before it, as in "Root configuration: `package.json`", is
+// fine); a row with no backticked path in its first cell ("Cross-area writes") is skipped. Backticked text inside a
+// parenthetical remark in the first cell is a comment, not a path (for example "(except `STATUS.md`, above)"). The owner
+// is the FIRST backticked token of the owner cell that is an owner name, so "whoever changes a `package.json` they own ...
+// otherwise `bp-devops`" is `bp-devops`. A path row with no owner name gets the owner NO_OWNER and is reported.
+export const NO_OWNER = '<no owner name in the owner cell>';
+const OWNER_NAME = /^(bp-[a-z-]+|owner|delivery-lead)$/;
 export function parseClaudeSection3(md: string): { glob: string; owner: string }[] {
-  const sec = md.slice(md.indexOf('## 3.'), md.indexOf('## 4.'));
+  const start = md.indexOf('## 3.');
+  const sec = md.slice(start, md.indexOf('## 4.', start));
   const rows: { glob: string; owner: string }[] = [];
   const expand = (s: string): string[] => {
     const m = /^(.*)\{([^{}]+)\}(.*)$/.exec(s);
@@ -225,15 +234,19 @@ export function parseClaudeSection3(md: string): { glob: string; owner: string }
   };
   for (const line of sec.split('\n')) {
     const cells = line.split('|').map((c) => c.trim());
-    if (cells.length < 4 || !/^`/.test(cells[1] ?? '') || !/`bp-[a-z-]+`/.test(cells[2] ?? ''))
-      continue;
-    const globs = [...(cells[1] ?? '').matchAll(/`([^`]+)`/g)]
+    if (cells.length < 4) continue;
+    const pathCell = (cells[1] ?? '').replace(/\([^()]*\)/g, ' ');
+    const globs = [...pathCell.matchAll(/`([^`]+)`/g)]
       .map((m) => m[1]!)
       .filter((g) => /[/.]/.test(g));
-    const owners = [...(cells[2] ?? '').matchAll(/`(bp-[a-z-]+)`/g)].map((m) => m[1]!);
+    if (globs.length === 0) continue; // not a path row (header, separator, "Cross-area writes")
+    const owner =
+      [...(cells[2] ?? '').matchAll(/`([^`]+)`/g)]
+        .map((m) => m[1]!)
+        .find((t) => OWNER_NAME.test(t)) ?? NO_OWNER;
     for (const g of globs)
       for (const e of expand(g))
-        rows.push({ glob: e.replace(/\/\*\*?$/, '').replace(/\/$/, ''), owner: owners[0]! });
+        rows.push({ glob: e.replace(/\/\*\*?$/, '').replace(/\/$/, ''), owner });
   }
   return rows;
 }
@@ -256,11 +269,18 @@ export function ownershipDisagreements(md: string, y: unknown): string[] {
   const own = readOwnership(y);
   const out: string[] = [];
   for (const r of claude) {
+    const prior = claude.find((c) => c.glob === r.glob);
+    if (prior && prior.owner !== r.owner)
+      out.push(`${r.glob}: CLAUDE.md §3 names two owners (${prior.owner}, ${r.owner})`);
     const m = own.find((o) => o.glob === r.glob);
     if (!m) out.push(`${r.glob}: in CLAUDE.md §3 (${r.owner}) but not in ownership.yaml`);
     else if (m.owner !== r.owner)
       out.push(`${r.glob}: CLAUDE.md says ${r.owner}, ownership.yaml says ${m.owner}`);
   }
+  // the other direction: a key in ownership.yaml that no §3 row gives
+  for (const o of own)
+    if (!claude.some((c) => c.glob === o.glob))
+      out.push(`${o.glob}: in ownership.yaml (${o.owner}) but no CLAUDE.md §3 row`);
   return out;
 }
 
@@ -290,6 +310,105 @@ describe('AC-62 one-writer enforcement: ownership.yaml agrees with CLAUDE.md §3
     expect(ownershipDisagreements(md, without)).toEqual([
       expect.stringContaining('tests: in CLAUDE.md'),
     ]);
+  });
+  // ---- extended AC-62 (owner ruling): every row, both directions, and the negatives. Synthetic §3, independent of the repo.
+  const FIX = [
+    '## 3. Repository layout and ownership',
+    '| Path | Owner agent |',
+    '|---|---|',
+    '| `src/a/` (comment with `ignored.ts`) | `bp-backend` |',
+    '| `src/{b,c}/`, `d.json` | `bp-qa` writes; `bp-backend` proposes |',
+    '| Root configuration: `package.json`, `.nvmrc` | `bp-devops` |',
+    '| `pnpm-lock.yaml` | whoever changes a `package.json` they own, in the same PR; otherwise `bp-devops` |',
+    '| `docs/STATUS.md` | `delivery-lead` (the main session) |',
+    '| `CLAUDE.md`, `.claude/agents/` | `owner` (the human) |',
+    '| `x/**/*.spec.{ts,tsx}` (tests beside code) | `bp-qa` |',
+    '| Cross-area writes | only with a `Handoff:` line |',
+    '## 4. Rules',
+  ].join('\n');
+  const FIX_YAML = {
+    'src/a': 'bp-backend',
+    'src/b': 'bp-qa',
+    'src/c': 'bp-qa',
+    'd.json': 'bp-qa',
+    'package.json': 'bp-devops',
+    '.nvmrc': 'bp-devops',
+    'pnpm-lock.yaml': 'bp-devops',
+    'docs/STATUS.md': 'delivery-lead',
+    'CLAUDE.md': 'owner',
+    '.claude/agents': 'owner',
+    'x/**/*.spec.ts': 'bp-qa',
+    'x/**/*.spec.tsx': 'bp-qa',
+  };
+  it('AC-62 (parser): every row is read, whatever its owner; owner is the first owner-name token; comments and non-path rows are skipped', () => {
+    const rows = parseClaudeSection3(FIX);
+    expect(Object.fromEntries(rows.map((r) => [r.glob, r.owner]))).toEqual(FIX_YAML);
+    expect(rows).toContainEqual({ glob: 'pnpm-lock.yaml', owner: 'bp-devops' }); // not `package.json`
+    expect(rows).toContainEqual({ glob: 'docs/STATUS.md', owner: 'delivery-lead' });
+    expect(rows).toContainEqual({ glob: 'CLAUDE.md', owner: 'owner' });
+    expect(rows.map((r) => r.glob)).not.toContain('ignored.ts');
+    expect(rows.map((r) => r.glob).join()).not.toMatch(/Cross-area|Handoff/);
+    expect(ownershipDisagreements(FIX, FIX_YAML)).toEqual([]);
+  });
+  it('AC-62 (real §3): rows owned by owner and delivery-lead, if present in CLAUDE.md, are read (not only bp-*)', () => {
+    const rows = parseClaudeSection3(md);
+    expect(rows.length, 'rows parsed from the real §3').toBeGreaterThan(10);
+    expect(rows.filter((r) => r.owner === NO_OWNER).map((r) => r.glob)).toEqual([]);
+    const sec = md.slice(md.indexOf('## 3.'), md.indexOf('## 4.'));
+    // once the owner's `owner` / `delivery-lead` rows are in §3, the parser must return them
+    if (/\|\s*`(owner|delivery-lead)`/.test(sec))
+      expect(rows.some((r) => r.owner === 'owner' || r.owner === 'delivery-lead')).toBe(true);
+  });
+  it('AC-62 (neg): a §3 row missing from the yaml is reported', () => {
+    const y: Record<string, string> = { ...FIX_YAML };
+    delete y['d.json'];
+    expect(ownershipDisagreements(FIX, y)).toEqual([
+      'd.json: in CLAUDE.md §3 (bp-qa) but not in ownership.yaml',
+    ]);
+  });
+  it('AC-62 (neg): a different owner is reported', () => {
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'src/a': 'bp-qa' })).toEqual([
+      'src/a: CLAUDE.md says bp-backend, ownership.yaml says bp-qa',
+    ]);
+  });
+  it('AC-62 (neg): a yaml key with no §3 row is reported', () => {
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'extra/dir': 'bp-qa' })).toEqual([
+      'extra/dir: in ownership.yaml (bp-qa) but no CLAUDE.md §3 row',
+    ]);
+  });
+  it('AC-62 (neg): rows owned by `owner` and `delivery-lead` are enforced, in both directions', () => {
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'CLAUDE.md': 'bp-devops' })).toEqual([
+      'CLAUDE.md: CLAUDE.md says owner, ownership.yaml says bp-devops',
+    ]);
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'docs/STATUS.md': 'owner' })).toEqual([
+      'docs/STATUS.md: CLAUDE.md says delivery-lead, ownership.yaml says owner',
+    ]);
+    const { 'CLAUDE.md': _c, ...noClaude } = FIX_YAML; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(ownershipDisagreements(FIX, noClaude)).toEqual([
+      'CLAUDE.md: in CLAUDE.md §3 (owner) but not in ownership.yaml',
+    ]);
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'docs/extra.md': 'delivery-lead' })).toEqual([
+      'docs/extra.md: in ownership.yaml (delivery-lead) but no CLAUDE.md §3 row',
+    ]);
+  });
+  it('AC-62 (neg): the pnpm-lock.yaml row is bp-devops, so `bp-qa` there is reported', () => {
+    expect(ownershipDisagreements(FIX, { ...FIX_YAML, 'pnpm-lock.yaml': 'bp-qa' })).toEqual([
+      'pnpm-lock.yaml: CLAUDE.md says bp-devops, ownership.yaml says bp-qa',
+    ]);
+  });
+  it('AC-62: the yaml co-owner form {owner, also} compares its primary owner', () => {
+    expect(
+      ownershipDisagreements(FIX, {
+        ...FIX_YAML,
+        'src/a': { owner: 'bp-backend', also: ['bp-qa'] },
+      }),
+    ).toEqual([]);
+    expect(
+      ownershipDisagreements(FIX, {
+        ...FIX_YAML,
+        'src/a': { owner: 'bp-qa', also: ['bp-backend'] },
+      }),
+    ).toEqual(['src/a: CLAUDE.md says bp-backend, ownership.yaml says bp-qa']);
   });
 });
 
