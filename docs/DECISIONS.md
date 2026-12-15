@@ -349,6 +349,21 @@ The owner ruled on QA's timing proposal: "APPROVED WITH THE FOLLOWING CLARIFICAT
 Also decided 2026-12-15, **AC-6 amendment**: "Keep the SHA-256 contract hash in every generated file's provenance
 banner. Do not remove it or move it exclusively to MANIFEST.json." Amended AC-6 text: spec §3.1.
 
+### ARC-001: path ownership for every tracked file (D-10, CLAUDE.md §3), decided 2026-12-16
+
+The owner ruled by merging PR #23 at `981dfea` (merge commit `ee36bc2`). Its description said that merging it was
+the ruling. Before that, the owner held #23 at `a7a2eb4` and asked for three corrections, relayed by the kickoff
+session; all three were made before the merge. Exact row text: `CLAUDE.md` §3.
+
+| ID | Subject | Decision | Status | Where |
+|---|---|---|---|---|
+| O-ALL | Completeness | Every tracked path has exactly one owner (spec §2.14.1). B2's `check-ownership.mjs --complete` enforces it, with no `**` catch-all | Decided (owner, 2026-12-16) | `CLAUDE.md` §3; PR #19 |
+| O-QA | Tests | `bp-qa` owns `db/tests/` alone (split from the migrations row), `apps/*/vitest*.mts`, and every test kept beside the code (`apps/*/src/**/*.spec.{ts,tsx}`). The test rule beats every area row, including platform and module folders | Decided (owner, 2026-12-16) | `CLAUDE.md` §3; precedence in B2's checker |
+| O-SHELL | App shells | The API shell goes to `bp-backend`; the web shell to `bp-frontend-platform`. Spec files are excluded from both | Decided (owner, 2026-12-16) | `CLAUDE.md` §3 |
+| O-DOCS | Documents | Build-pack specs, records and `evidence/` (new files only) go to `bp-architect`. Wireframes go to `bp-ux`. PRD, backlog, definition of done and `docs/04-delivery/` go to `delivery-lead`. `docs/00-inputs/`, `docs/01-discovery/` and `docs/02-report/` go to `delivery-lead` **read-only**. No checker enforces read-only; it is a `CLAUDE.md` rule | Decided (owner, 2026-12-16) | `CLAUDE.md` §3 |
+| O-OWNER | Owner's files | `CLAUDE.md`, `README.md`, this file and `.claude/agents/` belong to the owner. Agents and the delivery lead only propose changes, in a PR the owner approves and the tech lead merges (D-020) | Decided (owner, 2026-12-16) | `CLAUDE.md` §3 |
+| O-AC62 | Drift check | AC-62 reads every §3 row, including `owner` and `delivery-lead`, and compares in both directions: a missing row, a wrong owner, or an extra `ownership.yaml` key all fail. Authored by `bp-qa` | Decided (owner, 2026-12-16) | `tests/contracts/repo.test.ts`, commit `babe419` on PR #19 |
+
 ## Open questions
 
 | ID | Question | Owner | Status |
