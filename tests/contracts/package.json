@@ -1,0 +1,21 @@
+{
+  "name": "@brandpilot/contract-tests",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "ARC-001 QA-1: independent contract-pipeline tests (bp-qa). Not a workspace member; see README.md.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck:tests": "vitest typecheck --run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "recheck": "4.5.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}
