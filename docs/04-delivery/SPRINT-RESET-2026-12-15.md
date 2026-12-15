@@ -13,6 +13,18 @@ The operating rules are in `AI-TEAM-OPERATING-MODEL.md`, and the decisions neede
 > and B1-L2 on that branch) and E-2 option (a), and merges QA round 3. The re-run at `7160fe2` is §1.1. The tables
 > below it are the state as first found.
 
+### 1.0b Update, later on 2026-12-15 (`main` = `50e7896`)
+
+PR #16 (B3's test-first HTTP tests) merged with a merge commit (`50e7896`, parents `8c68b31` and `033b7e8`); `main`
+CI succeeded. The other session leads B1 to B4: B2 is draft PR #19 (`bp/ARC-001-B2-ci-toolchain`, `f34592f`) and B3
+implementation was dispatched to `bp-backend` (no branch pushed at the time of checking). This session dispatches no
+writer to either. B4 (the web API client) follows, then the first product journey. Writers in flight: B2, B3, and this
+docs PR, within the cap of 3–4.
+
+Watch: B2 moves the QA suite into the root `pnpm test` and B3 must fold the HTTP tests in too, so both may touch
+`package.json` or test configuration. Merge B2 first and have B3 merge `main` before review. B2 has a commit whose
+message is just `x` (`ae276e7`); the squash or PR description should say what it did.
+
 ### 1.0 Update after the merges of 2026-12-15 (`main` = `8c68b31`)
 
 Merged: **#14** (`5cb67da`, spec corrections, the owner's AC-6 amendment and timing ruling), **#15** (squash, `c4ab7c7`,
@@ -147,8 +159,8 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 | T3 | B1 | bp-architect (other session) | writer | #15 | **Done**, squash-merged `c4ab7c7` | — |
 | T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-checked at `4cfb7da`: see §1.1a | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
-| T6 | B2 implementation | bp-devops | writer | new, from `main` `8c68b31` | **Ready** to dispatch | Q8, Q11, Q12 (can be settled in the PR) |
-| T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new; tests in #16 | Blocked | B2 merged |
+| T6 | B2 implementation | bp-devops (other session) | writer | PR #19 (draft) | Building | Q8, Q11, Q12 |
+| T7 | B3 API runtime contract boundary | bp-backend (other session); tests merged in #16 | writer | not pushed yet | Building, in parallel with B2 (disjoint paths; B3 told to stay out of CI and root configuration) | B2 before B3 merges if both touch root `package.json` |
 | T8 | First product journey | see §4 | writers ≤ 3–4 | new | Not started | B1, B2, B3 merged |
 
 **Merge order proposed (Q9):** #14 → #12 (pipeline tests only) → #15 (merges #12's round 3, no rebase) → B2 →

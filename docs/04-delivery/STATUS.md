@@ -6,7 +6,7 @@ a time and records every story's state.
 **States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
 (see `SPRINT-PLAYBOOK.md` §2).
 
-## Current state (verified 2026-12-15, `main` = `8c68b31`)
+## Current state (verified 2026-12-15, `main` = `50e7896`)
 
 Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. ARC-001 (the contract
 pipeline) is in B1/QA-1 hardening: PR #15 (B1, supersedes the closed #13), PR #12 (QA-1, draft) and PR #14 (spec
@@ -46,8 +46,8 @@ scaffolding.
 | ARC-001 spec corrections (F2–F4, V1–V5 wording, AC-6 amendment, timing ruling) | bp-architect | **Done** | PR #14, merged 2026-12-15 (`5cb67da`) |
 | ARC-001-QA-1 independent contract tests | bp-qa | **Done** | Landed through PR #15's squash merge (`tests/contracts` on `main` is byte-identical to QA's `dcb14d3`); PR #12 closed 2026-12-15. HTTP tests are in PR #16 |
 | ARC-001-B1 contract pipeline | bp-architect | **Done** | PR #15, squash-merged 2026-12-15 (`c4ab7c7`). E-2 option (a) and transitive `$ref` fingerprints recorded (`DECISIONS.md` B1-E2a, B1-REF); L-1/L-2 test obligations tracked in `BACKLOG.md`. Re-run on `8c68b31`: every gate exits 0; `qa:test` 13 failed, 226 passed (239), all 13 owed by B2 |
-| ARC-001-B2 CI and toolchain gates | bp-devops | **Ready** | B1 merged; ownership rows and contract commands added to `CLAUDE.md` (PR #18, `8c68b31`). Plan: `plans/ARC-001-B2-READINESS.md`. Owner inputs still open: Q8, Q11, Q12 |
-| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; waits for B2. Test-first PR #16 (draft) at `6d291de`, CI green because its red tests are kept out of the required run |
+| ARC-001-B2 CI and toolchain gates | bp-devops (other session) | Building | Draft PR #19 at `f34592f`; new `toolchain`, `contracts`, `ownership` and `secret scan` checks pass, the test, database and fresh-checkout jobs were still running at last check. Owner inputs Q8, Q11, Q12 settle in this PR |
+| ARC-001-B3 API runtime contract boundary | bp-backend (other session) | Building | Test-first PR #16 merged with a merge commit (`50e7896`), so QA's history is on `main` (AC-63). Implementation dispatched 2026-12-15; no branch pushed yet. Must pass the 61 contract tests unedited, fold them into `pnpm test`, and expose only the health endpoint |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
 | Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |
