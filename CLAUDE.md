@@ -2,8 +2,10 @@
 
 BrandPilot AI is multi-tenant SaaS for AI-assisted, human-governed social media operations,
 aimed at Indian SMEs. Claude Code agents build it under human review. Read
-`docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` for how the team works and
-`docs/04-delivery/SPRINT-PLAYBOOK.md` for the day-to-day flow.
+`docs/04-delivery/CLAUDE-CODE-DELIVERY-PLAN.md` for how the team works,
+`docs/04-delivery/SPRINT-PLAYBOOK.md` for the day-to-day flow, and
+`docs/04-delivery/AI-TEAM-OPERATING-MODEL.md` for work packages, orchestration modes, WIP limits and metrics
+(proposed; adopted on merge; it changes no decision).
 
 ## 1. Sources of truth, in order of precedence
 
@@ -100,6 +102,12 @@ One writer per area at a time. An agent writes only inside its own areas.
    shared state primitives.
 10. **If you're unsure, stop and ask.** Return the question to the delivery lead. Don't guess a
     product, design or legal decision.
+10a. **Check for other writers before you write.** Before dispatching or writing to a story branch, the delivery
+   lead checks the other live Claude Code sessions, every worktree (`git worktree list`) and unpushed local commits
+   on that branch. If another session holds it, don't write: coordinate through the owner. The 3–4 writer cap in 6b
+   counts writers across all sessions.
+10b. **Rulings live in `docs/DECISIONS.md`.** An owner ruling quoted only in a PR body must be recorded there
+   in a reviewed PR before other work relies on it.
 11. **Update the story's state** in your final report: done, blocked (with the question), or needs
     review.
 12. **Interim contract review (owner ruling on PR #8, 2026-12-14).** Until ARC-001 B1's

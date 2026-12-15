@@ -6,7 +6,14 @@ a time and records every story's state.
 **States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
 (see `SPRINT-PLAYBOOK.md` §2).
 
-## Current state: Sprint 0 authorised (on merge of the gates PR)
+## Current state (verified 2026-12-15, `main` = `f9defd2`)
+
+Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. ARC-001 (the contract
+pipeline) is in B1/QA-1 hardening: PR #15 (B1, supersedes the closed #13), PR #12 (QA-1, draft) and PR #14 (spec
+corrections) are **open, not merged**. Detail, CI and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions
+waiting for the owner: `OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (proposed).
+
+### Sprint 0 authorisation (history)
 
 The owner gave the business Go on 2026-12-14: Governed v1 (B-01 → D-018), delivery option D (B-04 → D-019) and the
 human tech lead at 0.5 FTE, 20 hours a week (D-01 → D-020). Human review at 0.5 FTE is about 3–5 PRs a day and sets
@@ -29,14 +36,20 @@ scaffolding.
 |---|---|---|---|---|---|
 | BP-SCHEMA-B15 | bp-architect | risk:high | `bp-security` and line-by-line human review | **Done: merged 2026-12-14 (PR #3, `7503e4e`); suite 119/119 re-run on `main`.** At review: `bp-security` (D-5, D-6 and D-7 met at `4c53b1a`) and `bp-reviewer` approve; suite 119/119. Accepted residuals: B15-F7 (superuser and database owner can remove the audit; migrator can add spurious records), N2 nonce exposure (B15-R9, worker-story requirement), F5 `WITH HOLD` cursors, F-4 dual logins forbidden. Open follow-ups: B15-F4L, B15-F5, B15-F6a to F6e, B15-F8, B15-F9 (self-check schemas), B15-F10 (item 13 tripwire), P-010 (`openapi.yaml`). Merges before any worker story | Closes every schema and API contract Gap from PR #2 (BP-B13-15), listed in `docs/DECISIONS.md` "Gaps raised by D-016": **G-B15-1** by-ID `SECURITY DEFINER` claim functions (`claim_publish_job`, `claim_job`, reconciler claim; Proposed design in `docs/DECISIONS.md`) and the `workflow_runs` decision; **G-B15-2** `escalation_events.reason_code` gains `tenant_mismatch`; **G-B15-3** `publish.video` capability key or drop `video`; **G-B15-4** `quarantined` state in `publish_jobs.state` and `PublishJobState` (operator-only exits); **G-B15-5** `scheduled_for` check in `lease_due_publish_jobs`; **G-B15-6** `search_path` ending in `pg_temp` on every `SECURITY DEFINER` function, enforced by the RLS self-check; **G-B15-7** lookup role `UPDATE` narrowed to the claim columns and `TEMP` revoked from app and worker; **G-B15-8** `openapi.yaml` pause description says 5 s, not 60; **G-B15-9** lease columns (`lease_owner`, `lease_until`, `next_attempt_at`, `scheduled_for`) on `jobs` for `claim_job`; **G-B15-10** `reconciliation_events` insert-only with restricted writers of `missing_on_platform`, and `publish_attempts.started_at` immutable; **G-B15-11** `publish_attempts.call_deadline_at` column; **G-B15-12** transition trigger blocking exits from `failed_terminal`/`quarantined` except the operator path and late `Published`, and `409` documented on `:resolve-unknown`; **G-B15-13** `openapi.yaml` `:cancel` accepts `unknown_needs_review` (operators and tenant admins) and `:retry`/`:resolve-unknown` describe the v1 human-gated retry; **G-B15-14** trigger that audits and alerts on any change to a `tenant_mismatch` job. New columns are needed (G-B15-9, G-B15-11). G-B15-10 does **not** activate automatic re-send: it is the precondition for the clean-reconcile re-send (connector-interface §5.8), and activating that is a separate owner decision and contract change. Automatic re-send stays off in v1. **Phase A** spec `docs/03-build-pack/SCHEMA-B15-SPEC.md`; **phase B** migrations in `db/migrations/` (0001 baseline, 0002 up/validate/down), `schema.sql` updated, decisions B15-D-1 to D-12 Decided 2026-12-14 (D-5 and D-7 conditions verified at `4c53b1a`), `openapi.yaml` changes in a separate contract PR (P-010). QA tests in `db/tests/`, merged into `bp/SCHEMA-B15`. Deferred items are tracked as follow-ups B15-F5, B15-F6a to F6e, B15-F2w and B15-F4L in `docs/DECISIONS.md`. |
 
-## Sprint 0: set-up (planned)
+## Sprint 0: set-up (verified 2026-12-15)
 
-| Story | Agent | State | Depends on |
+| Story | Agent | State | Evidence / depends on |
 |---|---|---|---|
-| Monorepo scaffold, tooling, CI skeleton | bp-devops | Ready | — (gate closed: D-018 to D-020) |
-| Contract and codegen pipeline from openapi.yaml | bp-architect | Ready (after its dependency) | Scaffold |
-| Migrations from schema.sql, plus the RLS self-check in CI | bp-architect | Ready (after its dependency) | Scaffold |
-| Isolation suite skeleton (tests first) | bp-qa | Ready (after its dependency) | Migrations |
+| OPS-001a monorepo scaffold, tooling, CI skeleton | bp-devops | **Done** | PR #5, merged 2026-12-14 (`4b6a9a7`) |
+| BP-SCHEMA-B15 migrations from schema.sql, plus RLS self-check (DB suite in CI) | bp-architect, bp-qa | **Done** | PR #3, merged 2026-12-14 (`7503e4e`); the CI `database suite` job runs it |
+| ARC-001 phase A spec, C0, C1, B0 round 2, C2, D-3 pack | bp-architect | **Done** | PRs #6, #7, #8, #9, #10, #11 merged 2026-12-14 to 2026-12-15; D-3 closed by the owner 2026-12-15 |
+| ARC-001 spec corrections (F2–F4, V1–V5 wording) | bp-architect | HumanReview | PR #14 open at `9ff5651` |
+| ARC-001-QA-1 independent contract tests | bp-qa | Building | PR #12 draft at `1c96c6d`; round 3 unpushed in another session (HTTP tests moving to `bp/ARC-001-B3-tests`) |
+| ARC-001-B1 contract pipeline | bp-architect | Building / Blocked on owner | PR #15 open at `49928f4` (supersedes #13, closed 2026-12-15). `contracts:lint` red by design until the owner rules on L-1/L-2 (Q1); AC-6/E-2 (Q3) |
+| ARC-001-B2 CI and toolchain gates | bp-devops | Blocked | Plan ready (`plans/ARC-001-B2-READINESS.md`); waits for #15 to merge and for Q8, Q10–Q12 |
+| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; HTTP tests PR from QA round 3 |
+| Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
+| Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |
 
 ## G-CAL measurements (filled in at the end of week 2)
@@ -47,3 +60,8 @@ scaffolding.
 | Rework rate | — |
 | Escaped defects | — |
 | Cost per merged story | — |
+| Stories merged and accepted | — |
+| Median time from PR ready to human review / to merge | — |
+| PRs needing more than one revision round, and rework causes | — |
+| Parallel-agent or parallel-session collisions | 1 observed 2026-12-15 (two lead sessions targeting the B1/QA branches; caught before any write) |
+| Claude usage and rate-limit observations | — |

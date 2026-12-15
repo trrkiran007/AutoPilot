@@ -1,6 +1,14 @@
 # Sprint playbook: running the BrandPilot team in Claude Code
 
-This is how a sprint actually runs. It goes with `CLAUDE-CODE-DELIVERY-PLAN.md`.
+This is how a sprint actually runs. It goes with `CLAUDE-CODE-DELIVERY-PLAN.md` and
+`AI-TEAM-OPERATING-MODEL.md`. The operating model is proposed, and adopted when its PR merges. It adds:
+- the work-package contract;
+- the Definition of Ready;
+- orchestration modes (subagents by default; Agent Teams opt-in and experimental);
+- the review-queue throttle;
+- metrics.
+
+Where the two differ, this playbook and `CLAUDE.md` govern until the owner says otherwise.
 
 ## Roles in a session
 
@@ -17,6 +25,10 @@ This is how a sprint actually runs. It goes with `CLAUDE-CODE-DELIVERY-PLAN.md`.
 Ask in the main session, for example:
 
 > Plan sprint 2 from BACKLOG.md (epic E2). Follow docs/04-delivery/SPRINT-PLAYBOOK.md.
+
+The delivery lead first establishes reality: `main` SHA, open PRs with their heads and CI, worktrees (including
+other sessions'), unpushed commits on target branches, and other live Claude Code sessions on this repo. It does not
+plan from stale notes (operating model §3.1, §10).
 
 The delivery lead then does four things:
 
@@ -47,7 +59,8 @@ stateDiagram-v2
 ```
 
 **Dispatch.** The delivery lead starts each implementer with the Agent tool. The
-`subagent_type` is `bp-<seat>` and `isolation` is `worktree`. The prompt names:
+`subagent_type` is `bp-<seat>` and `isolation` is `worktree`. The prompt is a full work package
+(`AI-TEAM-OPERATING-MODEL.md` §5.1) and names at least:
 
 - the story ID and its acceptance scenario IDs
 - the files the agent owns for this story
@@ -93,6 +106,7 @@ Test summary · screenshots (desktop + 375px) for UI · eval delta for AI change
 | Midday | Review the UI PRs: skim the code, check the screenshots, try the staging link |
 | End of day | Ask the delivery lead for a status: what merged, what's blocked, what decisions are waiting |
 | Rule | **No more than 10 PRs a day.** If the queue grows, the delivery lead dispatches fewer agents. It doesn't ask you to review faster. |
+| Throttle | At 0.5 FTE (D-020), expect about 3–5 PRs a day. When **more than 5 PRs await review**, or the queue is over about a day of review, the lead dispatches no new implementation: agents fix findings, add tests or do read-only work (operating model §8; calibrate at G-CAL). |
 
 ## 5. Gate G-CAL (end of week 2): calibrate before committing dates
 
@@ -116,6 +130,10 @@ The new forecast goes in `STATUS.md` and `docs/DECISIONS.md` and replaces the hy
   Claude Code **Workflow**. A Workflow can start many agents, so it only runs when you ask for one
   in so many words (for example "use a workflow for sprint 3").
 
+Claude Code **Agent Teams** are opt-in and experimental. They are used only for cross-layer work that needs live
+coordination, only in a session where the owner enabled them, and never to exceed the writer cap
+(operating model §4).
+
 ## 7. When something goes wrong
 
 | Situation | What the delivery lead does |
@@ -125,3 +143,5 @@ The new forecast goes in `STATUS.md` and `docs/DECISIONS.md` and replaces the hy
 | Two agents need the same file | Serialise the stories. Never let both write it. |
 | An isolation, pause or duplicate-publish test fails anywhere | **Stop and tell you.** These follow the report's stop conditions. |
 | An agent proposes changing a test to make code pass | Refuse unless `bp-qa` agrees and the PR explains why |
+| Another live session or worktree already holds the story's branch | Don't dispatch a writer. Coordinate through the owner, or do read-only review only |
+| A gate is red because an owner decision is pending | Leave it red and name the decision. Never green it with a fixture, skip or unapproved exception |

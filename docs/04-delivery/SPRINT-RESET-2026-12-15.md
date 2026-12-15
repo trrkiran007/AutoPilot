@@ -1,0 +1,115 @@
+# Sprint reset, 2026-12-15: ARC-001 hardening, then the first product journey
+
+**Status:** Proposed plan. **Dates are provisional until G-CAL.** It reconciles the ramp package's
+`SPRINT-RESET-2026-12-15.md` (kept verbatim in `ai-team-ramp-input/`) with the repository as checked on 2026-12-15.
+The operating rules are in `AI-TEAM-OPERATING-MODEL.md`, and the decisions needed are in
+`OWNER-DECISION-QUEUE-2026-12-15.md`.
+
+## 1. Verified state (2026-12-15)
+
+`main` = `origin/main` = `f9defd2a408964bc33f1223ee23bd828b73acbd7` (PR #11 merge).
+
+| PR | Branch | Head | State | CI at head |
+|---|---|---|---|---|
+| #15 | `bp/ARC-001-B1-r2` | `49928f4` | Open, ready, **supersedes #13** | `verify` **fail** (root `pnpm test`: 8 failed B3 HTTP tests in `apps/api`); `database suite` pass; `secret scan` pass |
+| #14 | `bp/ARC-001-spec-corrections` | `9ff5651` | Open, ready, docs only (F2–F4 and V1–V5 wording) | `verify` pass; `secret scan` pass; `database suite` pending at check time |
+| #13 | `bp/ARC-001-B1` | `d936d7d` | **Closed 2026-12-15 by the owner, superseded by #15.** Branch kept | Was green |
+| #12 | `bp/ARC-001-qa` | `1c96c6d` on GitHub | Open draft | `verify` **fail** (the same B3 HTTP tests); others pass |
+
+Merged history:
+- #1 `b8c8b26`
+- #2 `e1030a6`
+- #3 BP-SCHEMA-B15 `7503e4e`
+- #4 gates `484859f`
+- #5 OPS-001a scaffold `4b6a9a7`
+- #6 ARC-001 phase A `e567f92`
+- #7 C0 `e94194b`
+- #8 C1 `59fc319`
+- #9 B0 round 2 `5621d4a`
+- #10 C2 `33be618`
+- #11 D-3 pack `f9defd2`
+
+### Independent re-run of PR #15 at `49928f4`
+
+A clean detached worktree, Node v24.18.0, pnpm 11.20.0, by the delivery lead on 2026-12-15:
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm install --frozen-lockfile` | 0 | — |
+| `pnpm lint` | 0 | — |
+| `pnpm typecheck` | 0 | — |
+| `pnpm build` | 0 | — |
+| `pnpm test` | **1** | api: 8 failed, 4 passed, 49 skipped (61); web 1/1; worker 1/1 |
+| `pnpm audit --prod --audit-level high` | 0 | — |
+| `pnpm --filter @brandpilot/contracts test` | 0 | 8 files, 103/103, no type errors |
+| `contracts:check` | 0 | OK |
+| `contracts:lint` | **1** | "FAILED (13 findings)": L-1 and L-2 pending (Q1) |
+| `pnpm --filter @brandpilot/contract-tests run qa:test` | **1** | 32 failed, 166 passed, 18 skipped (216), no type errors |
+
+These match the PR #15 body's figures exactly.
+
+### Discrepancies with the ramp package and the 15-Dec handoff
+
+| # | Package or handoff says | Actually | Evidence |
+|---|---|---|---|
+| 1 | PR #13 is the open B1 PR at `7d15ab8` | #13 was closed by the owner as superseded. B1 continues in **#15** at `49928f4`, rebuilt on QA's head for AC-63 | #13 closing comment, 2026-12-15T05:57Z; #15 body |
+| 2 | PR #12 head `a8a8fe1` | GitHub head is `1c96c6d` (QA round 2). Another session holds **unpushed** commits `c11cfb3`, `96f4cda` and `34f8b15` (QA round 3) | `git log 1c96c6d..34f8b15`; the other session's worktree `…/985362246484/scratchpad/wt-qa1` |
+| 3 | Stream A must fix AC-43, AC-42, AC-64(5), AC-14/15/17, AC-52 and the Redocly rules | Done or diagnosed in #15: AC-42 (`80662e1`), AC-43 (`80662e1`, `49928f4`), AC-10, AC-14/17 typing, F1 (`1b85a01`). AC-64(5) and AC-52 were diagnosed as QA-harness issues and routed to QA | #15 body, "Root cause and fix" |
+| 4 | QA must make `recheck` and `openapi-typescript` self-contained | Done in QA round 2 (`aa662a2`: workspace member, exact pins, one lockfile; clean-clone proof) | #12 body, "Round 2" |
+| 5 | QA must split the B1 tests from the B3 HTTP tests | In progress, unpushed: `34f8b15` moves the HTTP tests to `bp/ARC-001-B3-tests` | the other session's worktree |
+| 6 | PR #14 not mentioned | PR #14 carries the spec corrections for F2–F4 and the V1–V5 wording | #14 body |
+| 7 | Ramp input folder `docs/04-delivery/ai-team-ramp-input/` | Arrived as the untracked `docs/04-delivery/brandpilot-ai-team-ramp/`. This PR records it verbatim at the named path | `git status` on `main` |
+| 8 | Owner rulings F1–F4 | Quoted only in PR bodies, not in `docs/DECISIONS.md` | `grep` of `DECISIONS.md` at `f9defd2` |
+| 9 | `STATUS.md` Sprint 0 table | Stale: shows the scaffold and pipeline as "Ready" after they merged or progressed | This PR corrects it |
+
+**Consequence:** a second live Claude Code session ("AutoPilot discovery and requirements") is actively running
+Streams A and B on these branches. B1-r2 also has uncommitted edits in that session's worktree, to
+`lint-exceptions.yaml`, `DECISIONS.md`, `packages/contracts/README.md` and `scripts/lib/unsupported.ts`. This session
+therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING-MODEL.md` §3.1).
+
+## 2. Task and dependency board
+
+| ID | Work | Owner | Mode | Branch / PR | State | Depends on |
+|---|---|---|---|---|---|---|
+| T0 | Operating model, status and README reconciliation | delivery lead | writer (docs only) | `bp/DEL-001-ai-team-operating-model` | HumanReview (this PR) | — |
+| T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | HumanReview | owner Q2, Q5–Q7 |
+| T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 (+ `bp/ARC-001-B3-tests`) | Building (unpushed) | Q9 |
+| T3 | B1 round 2/3 repairs | bp-architect (other session) | writer | #15 | Building (uncommitted edits) | Q1, Q3, Q4; T2 merged into #15 |
+| T4 | Independent review of #15 and its repair diff | bp-reviewer + bp-security | **read-only** | #15 | Ready, once T3 is pushed | T3 pushed |
+| T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
+| T6 | B2 implementation | bp-devops | writer | new, from `main` after #15 | Blocked | #15 merged; Q8, Q10–Q12 |
+| T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new | Blocked | B1 merged; B3-tests PR |
+| T8 | First product journey | see §4 | writers ≤ 3–4 | new | Not started | B1, B2, B3 merged |
+
+**Merge order proposed (Q9):** #14 → #12 (pipeline tests only) → #15 (merges #12's round 3, no rebase) → B2 →
+B3-tests → B3.
+
+**Writer count today:** 0 from this session. The other session has up to 2 (architect, QA). That is within D-019.
+
+## 3. Gates
+
+| Gate | Exit evidence |
+|---|---|
+| B1 | `contracts:lint`, `generate`, `check` and `drift` exit 0 on the committed contract, after the Q1 ruling. `qa:test` has only the documented B2- or B3-dependent failures, each named. `bp-reviewer` and `bp-security` clear. Human line-by-line review |
+| QA-1 | Clean-clone install and run, with results at a stated SHA. Provenance kept (blind commits `4e9ef70`, `b01a7be` first). The move of the HTTP tests disclosed as a move, with no weakened assertion |
+| B2 | Each gate shown red by a planted violation in a throwaway checkout. `main` green. Branch protection applied by a human |
+| B3 | Real NestJS boundary; the HTTP suite passes against it, not against a stand-in. D-6 conditions (AC-26, AC-56, AC-57) reviewed. Security review |
+
+## 4. Next increments (provisional until G-CAL)
+
+| Increment | Goal | Writers (≤ 3–4) | Entry condition |
+|---|---|---|---|
+| I-1 | Close B1 and QA-1 | other session (architect, QA); reviewers read-only | Owner rulings Q1, Q3, Q4, Q9 |
+| I-2 | B2 CI/toolchain, then B3 runtime boundary | bp-devops (B2), then bp-backend (B3), bp-qa | I-1 merged; Q8, Q10–Q12 |
+| I-3 | First customer journey: sign in → one workspace → brand profile → campaign brief → AI draft (Instagram/Facebook) → edit → submit for human approval | bp-backend, bp-ai-engineer, bp-frontend-platform or -content (by slice), bp-qa; bp-ux specifies first | B1–B3 merged; API contract slices agreed; no overlapping paths |
+
+I-3 is "done" only when a SYNTHETIC user can complete the journey end to end through the governed model gateway,
+with audit and usage records, all five screen states, and tenant isolation, quota, pause and approval enforced. No
+Meta publishing in I-3. The publish-kit path and connector publishing stay behind their later gates. Autonomy,
+inbox, video and WhatsApp stay out of Governed v1.
+
+## 5. Capacity
+
+- Human review is 0.5 FTE (D-020). Throttle at more than 5 PRs awaiting review (operating model §8). Today, 3 PRs
+  are open and awaiting the owner (#12 draft, #14, #15), plus this PR, which makes 4.
+- More agents do not raise review throughput. G-CAL records the metrics in operating model §9.
