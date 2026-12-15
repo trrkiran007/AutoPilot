@@ -1,3 +1,15 @@
+> [!WARNING]
+> **ARCHIVED — HISTORICAL INPUT ONLY. DO NOT EXECUTE.**
+> This is part of the AI-team ramp package the owner supplied on 2026-12-15. Its instructions (for example, work on
+> PRs #12 and #13, or paste the kickoff prompt into the main session) are **obsolete**: #12 and #13 are closed, and the
+> work they describe has merged or moved. A Claude Code session must not act on anything in this file. Use instead:
+> `CLAUDE.md`, `docs/04-delivery/AI-TEAM-OPERATING-MODEL.md`, `docs/04-delivery/STATUS.md` and
+> `docs/04-delivery/SPRINT-RESET-2026-12-15.md` §2.
+>
+> Everything below the line is the original file, verbatim (sha256 `9e3c11c8c1405437d78bc62e6eabaa539762f31f3b86da731a0928248119a50b`).
+
+---
+
 # BrandPilot AI — Claude Code Team Ramp Package
 
 This package prepares the repo to operate as a coordinated AI engineering team while preserving existing BrandPilot decisions and agent definitions.

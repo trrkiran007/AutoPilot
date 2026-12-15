@@ -1,11 +1,27 @@
 # Owner decision queue: ARC-001 B1 / QA-1 (2026-12-15)
 
-**Status:** For the product owner. **Nothing here is decided.** Each recommendation is the delivery lead's, and only
-the owner's explicit ruling, recorded in `docs/DECISIONS.md`, changes anything. No contract, spec, exception or
-register entry has been edited because of this file.
+**Status:** For the product owner. This file records the delivery lead's recommendations; only the owner's explicit
+ruling, recorded in `docs/DECISIONS.md`, changes anything. No contract, spec, exception or register entry has been
+edited because of this file. The questions were first raised on 2026-12-15 with nothing decided; the table below is
+their **current** status. The sections after it are the original analysis, kept as history.
 
-Evidence was read at these SHAs. `main` is `f9defd2`. PR #15 (`bp/ARC-001-B1-r2`) is at `49928f4`. PR #14
-(`bp/ARC-001-spec-corrections`) is at `9ff5651`. PR #12 (`bp/ARC-001-qa`) is at `1c96c6d` on GitHub, and has
+### Current status (2026-12-16, `main` = `ee36bc2`)
+
+| Q | Status | Where it was settled |
+|---|---|---|
+| Q1 | **Decided** (L-1, L-2 approved with scope limits) | `DECISIONS.md` B1-L1, B1-L2; merged in #15 (`c4ab7c7`) |
+| Q2 | **Settled** | #14 merged (`5cb67da`) |
+| Q3 | **Decided** (option (a)) | `DECISIONS.md` B1-E2a; merged in #15 (`c4ab7c7`) |
+| Q4–Q7 | **Settled** | #14 merged (`5cb67da`) |
+| Q8 | Open: decided by merging #19 (root `pnpm test` runs the QA suite) | #19 |
+| Q9 | **Done** | HTTP tests split to #16, merged (`50e7896`) |
+| Q10 | **Settled** | #18 (`8c68b31`), extended by #23 (`ee36bc2`) |
+| Q11 | Open: decided by merging #19 (`.nvmrc` = `24.18.0`) | #19 |
+| Q12 | Open: decided by merging #19 (fresh checkout nightly plus trigger paths) | #19 |
+| Q13 | Open: branch protection, applied by a human after B2 merges | after #19 |
+
+Evidence for the original analysis was read at these SHAs. `main` was `f9defd2`. PR #15 (`bp/ARC-001-B1-r2`) was at `49928f4`. PR #14
+(`bp/ARC-001-spec-corrections`) was at `9ff5651`. PR #12 (`bp/ARC-001-qa`) was at `1c96c6d` on GitHub, and had
 unpushed local commits up to `34f8b15` in another live session.
 
 **Naming collision, for the record:** "L-1" and "L-2" also name BP-SCHEMA-B15 items in `docs/DECISIONS.md` (B15-D-8,
@@ -70,7 +86,8 @@ confusion. That is the owner's call, not this PR's.
 
 ## Q3. AC-6 versus the E-2 review trigger: **DECIDED, option (a); recorded as `DECISIONS.md` B1-E2a, merged in #15 (`c4ab7c7`)**
 
-> Commit `db5c037` says "E-2 option (a)". The `DECISIONS.md` diff on #15 adds only B1-L1 and B1-L2. If the owner
+> **Earlier state, kept as history (2026-12-15, at #15 heads `db5c037` to `4cfb7da`, before the ruling was recorded as
+> B1-E2a):** Commit `db5c037` says "E-2 option (a)". The `DECISIONS.md` diff on #15 adds only B1-L1 and B1-L2. If the owner
 > chose (a), record it there. Still unrecorded at `4cfb7da` (2026-12-15): the ruling is quoted only in the PR body and
 > a `lint-exceptions.yaml` comment. QA's AC-6 test still fails at `7160fe2` and `4cfb7da`, now on "only description-bearing files and the
 > manifest contract hash change", so (a) alone does not close AC-6. This is a review item for `bp-reviewer`.

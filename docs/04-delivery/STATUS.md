@@ -8,10 +8,13 @@ a time and records every story's state.
 
 ## Current state (verified 2026-12-16, `main` = `ee36bc2`)
 
-Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. ARC-001 (the contract
-pipeline) is in B1/QA-1 hardening: PR #15 (B1, supersedes the closed #13), PR #12 (QA-1, draft) and PR #14 (spec
-corrections) are **open, not merged**. Detail, CI and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions
-waiting for the owner: `OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (proposed).
+Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. In ARC-001 (the contract
+pipeline), B1 and QA-1 are **done**: B1 merged through PR #15 (`c4ab7c7`), carrying QA-1's tests (PR #12 was closed);
+the spec corrections merged through PR #14 (`5cb67da`); B3's test-first HTTP tests merged through PR #16 (`50e7896`).
+The `CLAUDE.md` §3 ownership rows merged through PR #23 (`ee36bc2`); PR #24 records that ruling in `DECISIONS.md`.
+**Active:** B2 (CI and toolchain gates) in draft PR #19, and B3 (API runtime contract boundary) in draft PR #20; B3
+merges after B2. Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
+`OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (adopted when this PR merges).
 
 ### Sprint 0 authorisation (history)
 
