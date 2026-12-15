@@ -13,6 +13,15 @@ The operating rules are in `AI-TEAM-OPERATING-MODEL.md`, and the decisions neede
 > and B1-L2 on that branch) and E-2 option (a), and merges QA round 3. The re-run at `7160fe2` is §1.1. The tables
 > below it are the state as first found.
 
+### 1.0c Update, 2026-12-16 (`main` = `ee36bc2`)
+
+The owner ruled on the ownership rows by merging PR #23 (merge commit `ee36bc2`, head `981dfea`), after holding it once
+for three corrections: test files to bp-qa, history docs back to delivery-lead read-only, and AC-62 extended to every
+row in both directions. The kickoff session's reference table had caused the first two; recorded here as a lesson:
+a recommendation table sent between sessions must be checked against the owner's earlier rulings before it is sent.
+#23's PR body summary table still shows the superseded owner assignment for `00-inputs` and `02-report`; the merged
+`CLAUDE.md` is authoritative. Next: B2 (#19) merges `main`, gets one full green run and a second review; then B3 (#20).
+
 ### 1.0b Update, later on 2026-12-15 (`main` = `50e7896`)
 
 PR #16 (B3's test-first HTTP tests) merged with a merge commit (`50e7896`, parents `8c68b31` and `033b7e8`); `main`

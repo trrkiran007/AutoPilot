@@ -6,7 +6,7 @@ a time and records every story's state.
 **States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
 (see `SPRINT-PLAYBOOK.md` §2).
 
-## Current state (verified 2026-12-15, `main` = `50e7896`)
+## Current state (verified 2026-12-16, `main` = `ee36bc2`)
 
 Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. ARC-001 (the contract
 pipeline) is in B1/QA-1 hardening: PR #15 (B1, supersedes the closed #13), PR #12 (QA-1, draft) and PR #14 (spec
@@ -46,8 +46,9 @@ scaffolding.
 | ARC-001 spec corrections (F2–F4, V1–V5 wording, AC-6 amendment, timing ruling) | bp-architect | **Done** | PR #14, merged 2026-12-15 (`5cb67da`) |
 | ARC-001-QA-1 independent contract tests | bp-qa | **Done** | Landed through PR #15's squash merge (`tests/contracts` on `main` is byte-identical to QA's `dcb14d3`); PR #12 closed 2026-12-15. HTTP tests are in PR #16 |
 | ARC-001-B1 contract pipeline | bp-architect | **Done** | PR #15, squash-merged 2026-12-15 (`c4ab7c7`). E-2 option (a) and transitive `$ref` fingerprints recorded (`DECISIONS.md` B1-E2a, B1-REF); L-1/L-2 test obligations tracked in `BACKLOG.md`. Re-run on `8c68b31`: every gate exits 0; `qa:test` 13 failed, 226 passed (239), all 13 owed by B2 |
-| ARC-001-B2 CI and toolchain gates | bp-devops (other session) | Building | Draft PR #19 at `f34592f`; new `toolchain`, `contracts`, `ownership` and `secret scan` checks pass, the test, database and fresh-checkout jobs were still running at last check. Owner inputs Q8, Q11, Q12 settle in this PR |
-| ARC-001-B3 API runtime contract boundary | bp-backend (other session) | Building | Test-first PR #16 merged with a merge commit (`50e7896`), so QA's history is on `main` (AC-63). Implementation dispatched 2026-12-15; no branch pushed yet. Must pass the 61 contract tests unedited, fold them into `pnpm test`, and expose only the health endpoint |
+| CLAUDE.md §3 ownership rows (all tracked paths) | delivery lead, owner ruling | **Done** | PR #23, merged 2026-12-15 with a merge commit (`ee36bc2`). Test files and test configs to bp-qa; history docs to delivery-lead, read-only (not enforced by a checker); agent definitions, `CLAUDE.md`, `README.md`, `DECISIONS.md` to the owner |
+| ARC-001-B2 CI and toolchain gates | bp-devops (other session) | Building | Draft PR #19 at `15da10c`. Mirrors the #23 ownership rows; checker now ranks file keys above directory keys and lets `**` match zero folders. bp-qa extended AC-62 (`babe419`: every §3 row, both directions, negative tests; no assertion removed). Needs `main` merged in and one full green run on its final head |
+| ARC-001-B3 API runtime contract boundary | bp-backend (other session) | Building | Draft PR #20 at `c4be089`, CI green; bp-security findings answered. Merges `main` after B2, then final code review. Open review question: internal faults counted on the contract-violation counter |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
 | Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |
