@@ -26,7 +26,7 @@ run() { # run <network> <script>
   shift
   docker run --rm --network "$net" --user "$(id -u):$(id -g)" \
     -v "$WORK/repo:/work" -v "$WORK/home:/home/bp" -v "$WORK/bin:/home/bin" -w /work \
-    -e HOME=/home/bp -e COREPACK_HOME=/home/bp/corepack -e CI=true -e GIT_CONFIG_COUNT=1 \
+    -e HOME=/home/bp -e npm_config_store_dir=/home/bp/pnpm-store -e COREPACK_HOME=/home/bp/corepack -e CI=true -e GIT_CONFIG_COUNT=1 \
     -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
     "$IMAGE" bash -euo pipefail -c "$@"
 }
@@ -52,7 +52,7 @@ run none '
 '
 echo "== phase 3: generate with PATH reduced to node, pnpm and coreutils, no network =="
 run none '
-  env -i HOME=/home/bp COREPACK_HOME=/home/bp/corepack PATH=/home/bin:/usr/local/bin:/usr/bin:/bin pnpm contracts:generate
+  env -i HOME=/home/bp npm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/bin:/usr/local/bin:/usr/bin:/bin pnpm contracts:generate
   test -z "$(git status --porcelain)" || { git status --porcelain; echo "generate changed the tree"; exit 1; }
 '
 echo "fresh-checkout: all phases passed"
