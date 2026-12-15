@@ -83,27 +83,45 @@ function raw(requestHead: string): Promise<Probe> {
     setTimeout(() => sock.destroy(), 5000).unref();
   });
 }
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-const handledCount = async () => Number((await raw(req('/__count'))).body);
 /**
- * Round 3 (flaky 200 ms): a single wall-clock sample taken inside a busy Vitest worker, while other files run pnpm installs
- * and clones, can be stalled by the machine (one 231 ms outlier was seen); the server itself answers in about 1 ms (20+
- * measured runs per shape, see the PR). So the 200 ms claim is asserted on the MEDIAN of 9 requests after one warm-up
- * request, and the stronger, load-independent property is asserted separately and exactly: none of the rejected requests
- * ever reached the application handler (the server's own counter does not move).
+ * AC-55 (c) timing (owner ruling 2026-12-15, replaces "median of 9 after one warm-up"): W = 5 unmeasured warm-up requests,
+ * then N = 40 measured requests, sent one after another to the same server. EVERY measured request asserts its own specified
+ * outcome (`check`). The handler-invocation counter, read before and after the 40, must not move. The nearest-rank 95th
+ * percentile (the 38th smallest of 40) must be under 200 ms and the slowest request under 1000 ms. No other relaxation.
+ * This file runs in the serial `timing` Vitest project (vitest.config.ts), after the ordinary tests; it must not share the
+ * host with container, database or install jobs (see README.md).
  */
-async function rejectedFast(requestHead: string, label: string): Promise<Probe> {
-  await raw(requestHead); // warm-up, not measured
+const W = 5;
+const N = 40;
+const P95_MS = 200;
+const MAX_MS = 1000;
+const nearestRank = (xs: number[], p: number) =>
+  [...xs].sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1]!;
+const handledCount = async () => Number((await raw(req('/__count'))).body);
+async function rejectedFast(
+  requestHead: string,
+  label: string,
+  check: (r: Probe) => void,
+): Promise<Probe[]> {
+  for (let i = 0; i < W; i++) await raw(requestHead); // warm-ups, not measured
   const before = await handledCount();
   const runs: Probe[] = [];
-  for (let i = 0; i < 9; i++) runs.push(await raw(requestHead));
+  for (let i = 0; i < N; i++) {
+    const r = await raw(requestHead);
+    check(r); // every measured request asserts its own outcome
+    runs.push(r);
+  }
   expect(await handledCount(), `${label}: the handler ran for a rejected request`).toBe(before);
-  const med = median(runs.map((r) => r.ms));
+  const ms = runs.map((r) => r.ms);
+  const sorted = [...ms].sort((a, b) => a - b);
+  const p95 = nearestRank(ms, 0.95);
+  const max = sorted[sorted.length - 1]!;
   expect(
-    med,
-    `${label}: median of 9 was ${med.toFixed(1)} ms (runs ${runs.map((r) => r.ms.toFixed(1)).join(', ')})`,
-  ).toBeLessThan(200);
-  return runs[0]!;
+    p95,
+    `${label}: p95 (38th of ${N}) was ${p95.toFixed(1)} ms (sorted ${sorted.map((x) => x.toFixed(1)).join(', ')})`,
+  ).toBeLessThan(P95_MS);
+  expect(max, `${label}: slowest of ${N} was ${max.toFixed(1)} ms`).toBeLessThan(MAX_MS);
+  return runs;
 }
 
 const req = (target: string, extraHeaders = '') =>
@@ -158,24 +176,27 @@ describe('F4: the pinned Node and its default header limit', () => {
     ['header value', '/', `X-Probe: ${MB}\r\n`],
     ['header value on the contract Prefer header', '/api/v1/jobs/job_SYNTH1', `Prefer: ${MB}\r\n`],
   ];
+  const transportRejected = (r: Probe) => {
+    // Node writes 431 and destroys the socket while the client is still sending: the client either reads the 431 or sees
+    // ECONNRESET/EPIPE first. Both are transport-level; the test pins that nothing else is possible.
+    expect(
+      r.status === 431 || (r.status === null && ['ECONNRESET', 'EPIPE'].includes(r.err ?? '')),
+    ).toBe(true);
+    expect(r.body).not.toContain('REACHED-APPLICATION');
+    expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
+    expect(r.headers.toLowerCase()).not.toContain('application/json');
+  };
   for (const [name, target, hdr] of cases) {
-    it(`${name}: a head of 1 MB (sent in full, as a client would) is rejected by Node, never reaches the application, no envelope, never reaches the handler, median of 9 under 200 ms`, async () => {
-      const r = await rejectedFast(req(target, hdr), `${name} full`);
-      // Node writes 431 and destroys the socket while the client is still sending: the client either reads the 431 or sees
-      // ECONNRESET/EPIPE first. Both are transport-level; the test pins that nothing else is possible.
-      expect(
-        r.status === 431 || (r.status === null && ['ECONNRESET', 'EPIPE'].includes(r.err ?? '')),
-      ).toBe(true);
-      expect(r.body).not.toContain('REACHED-APPLICATION');
-      expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
-      expect(r.headers.toLowerCase()).not.toContain('application/json');
+    it(`${name}: a head of 1 MB (sent in full, as a client would) is rejected by Node (431 or reset), no envelope, never reaches the handler; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms`, async () => {
+      await rejectedFast(req(target, hdr), `${name} full`, transportRejected);
     });
-    it(`${name}: deterministic form, only the first 20000 bytes of the 1 MB head are sent: 431 Request Header Fields Too Large, Connection: close, empty body`, async () => {
-      const r = await rejectedFast(req(target, hdr).slice(0, 20000), `${name} 20000`);
-      expect(r.statusLine).toBe('HTTP/1.1 431 Request Header Fields Too Large');
-      expect(r.headers.toLowerCase()).toContain('connection: close');
-      expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
-      expect(r.body).toBe('');
+    it(`${name}: deterministic form, only the first 20000 bytes of the 1 MB head are sent: 431 Request Header Fields Too Large, Connection: close, empty body; 40 sequential requests each asserted, p95 under 200 ms, max under 1000 ms`, async () => {
+      await rejectedFast(req(target, hdr).slice(0, 20000), `${name} 20000`, (r) => {
+        expect(r.statusLine).toBe('HTTP/1.1 431 Request Header Fields Too Large');
+        expect(r.headers.toLowerCase()).toContain('connection: close');
+        expect(r.headers.toLowerCase()).not.toContain('x-correlation-id');
+        expect(r.body).toBe('');
+      });
     });
   }
 });

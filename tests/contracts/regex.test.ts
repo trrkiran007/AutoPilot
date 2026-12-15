@@ -131,13 +131,13 @@ describe('AC-55 (b) the generated zod schemas are bounded on adversarial strings
       for (const len of [max, max * 10, 1_000_000]) {
         const probe = `${'a'.repeat(Math.max(0, len - 1))}!`;
         const inst = setAt(pl.valid, pl.path, probe);
-        zs!.safeParse(inst); // warm-up
+        zs!.safeParse(inst); // one warm-up per exact probe input (owner ruling 2026-12-15), then ONE measured execution below
         const t0 = performance.now();
         const r = zs!.safeParse(inst);
         const ms = performance.now() - t0;
         n++;
         if (r.success) accepted.push(`${s.ptr} len ${len}`);
-        if (ms > 5) slow.push(`${s.ptr} len ${len}: ${ms.toFixed(1)} ms`);
+        if (ms >= 5) slow.push(`${s.ptr} len ${len}: ${ms.toFixed(1)} ms`);
       }
     }
 
