@@ -84,7 +84,7 @@ describe('AC-42: a zod.gen.ts from another contract fails typecheck in type-conf
 });
 
 describe('AC-43: git status on the generated directory', () => {
-  it('an untracked, a modified and an ignored generated file each fail; a clean directory passes', () => {
+  it('an untracked or an ignored generated file fails; a clean directory, or an uncommitted edit to a tracked file (AC-40, left to the byte comparison), passes', () => {
     const repo = tmp('ac43');
     const gen = join(repo, 'gen');
     cpSync(DEFAULT_GENERATED_DIR, gen, { recursive: true });
@@ -102,12 +102,10 @@ describe('AC-43: git status on the generated directory', () => {
     );
     expect(gitStatus(gen)).toEqual([]);
     git('rm', '--cached', '-q', 'gen/type-conformance.gen.ts');
-    expect(gitStatus(gen)?.join('\n')).toMatch(
-      /type-conformance\.gen\.ts: (untracked|not committed)/,
-    );
+    expect(gitStatus(gen)?.join('\n')).toMatch(/type-conformance\.gen\.ts: untracked/);
     git('add', 'gen/type-conformance.gen.ts');
     writeFileSync(join(gen, 'zod.gen.ts'), `${readFileSync(join(gen, 'zod.gen.ts'), 'utf8')}\n`);
-    expect(gitStatus(gen)?.join('\n')).toContain('zod.gen.ts: not committed');
+    expect(gitStatus(gen)).toEqual([]);
     git('checkout', '-q', '--', 'gen/zod.gen.ts');
     writeFileSync(join(repo, '.gitignore'), 'gen/extra.gen.ts\n');
     writeFileSync(join(gen, 'extra.gen.ts'), 'export {};\n');

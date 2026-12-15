@@ -2,8 +2,10 @@
 // contracts:generate twice, into two temporary directories, and byte-compares them with each other (so a
 // generator that embeds anything run-specific fails) and with the committed generated directory (so a hand edit,
 // a forged manifest, a missing or extra file, or stale output fails). When the directory is in a git work tree,
-// `git status --porcelain` on it must also be empty (AC-43): a generated file that git does not track, ignores, or
-// holds uncommitted changes to fails. Exit 0 identical and clean; 1 otherwise.
+// `git status --porcelain` on it must show no untracked or ignored file (AC-43): a generated file that git does
+// not track fails. Uncommitted edits to tracked files are left to the byte comparison, which already fails on any
+// that differ from regeneration (so a contract change plus contracts:generate passes before commit, AC-40).
+// Exit 0 identical and tracked; 1 otherwise.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,8 +33,8 @@ export function compareDirs(a: string, b: string, labelA: string, labelB: string
 }
 
 /**
- * AC-43: `git status --porcelain` on the generated directory, untracked and ignored files included. Returns null
- * when the directory is not in a git work tree (a scratch copy), so there is nothing to compare with.
+ * AC-43: generated files git does not track (`git status --porcelain` codes `??` untracked, `!!` ignored). Returns
+ * null when the directory is not in a git work tree (a scratch copy), so there is nothing to compare with.
  */
 export function gitStatus(dir: string): string[] | null {
   if (!existsSync(dir)) return null;
@@ -48,16 +50,10 @@ export function gitStatus(dir: string): string[] | null {
   if (r.status !== 0) return [`git status failed: ${r.stderr.trim()}`];
   return r.stdout
     .split('\n')
-    .filter(Boolean)
+    .filter((l) => l.startsWith('?? ') || l.startsWith('!! '))
     .map((l) => {
-      const code = l.slice(0, 2);
-      const what =
-        code === '??'
-          ? 'untracked'
-          : code === '!!'
-            ? 'ignored by git'
-            : `not committed (git status ${code.trim()})`;
-      return `${l.slice(3)}: ${what}; commit the generated directory as contracts:generate writes it`;
+      const what = l.startsWith('??') ? 'untracked' : 'ignored by git';
+      return `${l.slice(3)}: ${what} (not committed); commit the generated directory as contracts:generate writes it`;
     });
 }
 
@@ -95,7 +91,7 @@ export async function drift(argv: string[]): Promise<{ code: number; log: string
     log.push(
       diffs.length
         ? `contracts:drift: FAILED (${diffs.length})`
-        : 'contracts:drift: OK (two runs identical, identical to the committed directory, and git-clean)',
+        : 'contracts:drift: OK (two runs identical, identical to the committed directory, and tracked by git)',
     );
     return { code: diffs.length ? 1 : 0, log };
   } finally {
