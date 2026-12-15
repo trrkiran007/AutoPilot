@@ -124,11 +124,17 @@ function checkPnpm(rootPkg) {
     );
   const pinned = m[1];
   if (!exact('pnpm', 'packageManager', pinned)) return;
+  // pnpm 11 switches itself to the version `packageManager` names, so `pnpm --version` cannot see a changed pin. The
+  // independent record is engines.pnpm, which must name the same exact version. (`pnpm --version` is still compared,
+  // from outside the project, as a second check where it can be believed.)
+  const eng = rootPkg.engines?.pnpm;
+  if (eng !== pinned)
+    bad(
+      'pnpm',
+      `packageManager pins ${pinned} but package.json engines.pnpm is "${eng}" (the two must name the same exact version)`,
+    );
   let actual;
   try {
-    // Run outside the repository: pnpm 11 switches itself to the version `packageManager` names when it starts inside
-    // the project, which would hide a wrong or changed pin. From a neutral directory it reports the pnpm that is
-    // actually installed on this host (in CI, the one pnpm/action-setup installed from `packageManager`).
     actual = execFileSync('pnpm', ['--version'], {
       cwd: tmpdir(),
       encoding: 'utf8',
