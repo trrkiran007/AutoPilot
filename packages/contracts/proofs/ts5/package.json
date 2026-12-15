@@ -1,0 +1,9 @@
+{
+  "name": "bp-contracts-d12-ts5",
+  "private": true,
+  "version": "0.0.0",
+  "description": "D-12 proof 1: an isolated TypeScript 5.9.3 install, outside the workspace (spec §2.12). Not a workspace package.",
+  "dependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,63 @@
+# Reviewed differences between the generated zod schemas and JSON Schema 2020-12 (spec §2.7 item 3, AC-30).
+#
+# bp-qa's differential test (QA-1, tests/contracts/) compares zod with Ajv for every schema reachable from an
+# operation. A difference not listed here fails; an entry without a reason fails; an entry that no longer matches any
+# difference fails. Each entry names the schema scope, the instance class, the reason, the approval and the PR.
+#
+# The spec said this file "starts empty". It does not: D-3's closure (owner, 2026-12-15) accepted V1-V5 as explicit
+# exceptions, verbatim: "Accept as explicit Zod-versus-JSON-Schema exceptions. Keep current Zod behavior." The
+# evidence for each is docs/03-build-pack/evidence/arc-001-d3-decision-pack/README.md §1.2 (table) and §1.2.1 (uuid).
+# Scope is by format: the difference is in the format check, so it applies at every schema with that format.
+exceptions:
+  - id: V1
+    scope: { format: date-time }
+    instance_class: leap-second time, seconds field 60 (synthetic example "2016-12-31T23:59:60Z")
+    direction: zod rejects, Ajv accepts
+    reason: zod is stricter than RFC 3339 §5.6; responses are unaffected (the server never emits :60).
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: D-3 closure, V1-V5
+    pr: '#11 (decision record); ARC-001-B1 (this file)'
+  - id: V2
+    scope: { format: date-time }
+    instance_class: lower-case "t" separator or "z" offset (synthetic example "2026-12-14t10:00:00z")
+    direction: zod rejects, Ajv accepts
+    reason: zod is stricter than the RFC 3339 §5.6 NOTE; browsers and Node emit upper case.
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: D-3 closure, V1-V5
+    pr: '#11 (decision record); ARC-001-B1 (this file)'
+  - id: V3
+    scope: { format: uuid }
+    instance_class: version nibble 0 that is not the Nil UUID (synthetic example "00000000-0000-0000-0000-000000000001")
+    direction: zod rejects, Ajv accepts
+    reason: zod applies RFC 9562 field semantics; Ajv applies the RFC 4122 §3 syntax only. Ids come from gen_random_uuid().
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: D-3 closure, V1-V5
+    pr: '#11 (decision record); ARC-001-B1 (this file)'
+  - id: V4
+    scope: { format: uuid }
+    instance_class: version nibble 9 to f, other than Nil or lower-case Max (synthetic example "6f1c2d3e-4b5a-9c6d-8e7f-0a1b2c3d4e5f")
+    direction: zod rejects, Ajv accepts
+    reason: as V3 (RFC 9562 §4.2 reserved versions).
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: D-3 closure, V1-V5
+    pr: '#11 (decision record); ARC-001-B1 (this file)'
+  - id: V5
+    scope: { format: uuid }
+    instance_class: variant nibble 0 to 7 or c to f (synthetic example "6f1c2d3e-4b5a-4c6d-0e7f-0a1b2c3d4e5f")
+    direction: zod rejects, Ajv accepts
+    reason: as V3 (RFC 9562 §4.1 reserved variants).
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: D-3 closure, V1-V5
+    pr: '#11 (decision record); ARC-001-B1 (this file)'
+
+# Not exceptions (recorded so they are not added here by mistake):
+# - V6-V8 (email: single-label domain, quoted local part, address literal): zod and Ajv both reject, so AC-30 sees no
+#   difference. Owner: "Reject these three listed email forms as product policy. QA must establish the wider
+#   validation boundary." That boundary is bp-qa's follow-up.
+# - V9-V12 (date-time with a space, "+0530", "+05"; uuid with "urn:uuid:"): only Ajv accepts. Owner: "Tighten Ajv in
+#   the QA differential harness. No Zod or generator change." The tightening is in QA's harness, not here.

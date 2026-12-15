@@ -12,7 +12,11 @@
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
-    "db:test": "db/tests/run.sh all"
+    "db:test": "db/tests/run.sh all",
+    "contracts:lint": "node packages/contracts/scripts/lint.ts",
+    "contracts:generate": "node packages/contracts/scripts/generate.ts",
+    "contracts:check": "node packages/contracts/scripts/check.ts",
+    "contracts:drift": "node packages/contracts/scripts/drift.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

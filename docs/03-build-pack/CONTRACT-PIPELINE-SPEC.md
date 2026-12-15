@@ -46,7 +46,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-68 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-69 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -399,8 +399,46 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
   `bp-architect` proposes; `bp-reviewer` checks the reason; no agent approves its own exception.
 - **Expiry.** Each entry has `expires_on` (at most 90 days ahead) or, only for a permanent design fact, a
   `review_trigger` (for example "whenever `oauthCallback` changes"). On or after `expires_on`, CI fails until the
-  entry is renewed by the owner or the finding is fixed. A `review_trigger` entry fails CI when a PR changes anything
-  under its pointer, until the PR re-confirms it.
+  entry is renewed by the owner or the finding is fixed.
+- **Review triggers.** A `review_trigger` entry also has `review_scope` (a list of JSON pointers) and
+  `reviewed_sha256` (the fingerprint recorded when the owner last confirmed it). `contracts:lint` recomputes the
+  fingerprint and fails CI when it differs, until the PR re-confirms the entry by recording the new value. The lint
+  message prints that value. Re-confirming is an owner approval in the PR.
+  - **What the fingerprint covers.** It has three parts, and each target is included once, keyed by its pointer and
+    sorted, so a reference cycle terminates. A component no scope reaches is not covered.
+    - The values at the `review_scope` pointers.
+    - The implicit inputs of a scope pointer that is an operation (`#/paths/<p>/<method>`). These are values outside
+      the pointer that still decide the operation's behaviour: the path item's `parameters` and `servers`, root
+      `servers`, and root `security` when the operation has no `security` of its own. A scope pointer that is a
+      whole path item (`#/paths/<p>`) gets root `servers`, and root `security` if any of its operations has none of
+      its own; its own `parameters` and `servers` are already in its value. An absent implicit input is hashed as
+      null, so adding one fires. A component scope pointer has no implicit inputs.
+    - Every local component all of these reference, transitively: each `$ref` in keyword position, and each security
+      scheme named by a `security` requirement, root `security` included. References inside a referenced component
+      are followed too.
+  - **Normalisation.** Every value, in the scope, in each implicit input and in each referenced component, is normalised before hashing by
+    removing `description`, `summary`, `example`, `examples` and `externalDocs` at every depth. Two exceptions: entries
+    of a name map (`properties`, `responses`, `headers`, `content` and the rest) are kept whatever their name, so a
+    property called `description` stays; and data values (`default`, `const`, `enum`, `x-*`) are kept byte for byte.
+  - **What fires.** An annotation-only change does not fire the trigger, in the scope, in an implicit input or in a
+    referenced component. Any behavioural change in any of them does. That covers parameters (operation- and
+    path-level), request bodies, response codes, schemas and headers, security requirements (own or inherited) and
+    schemes, servers (root and path-level), `operationId`, validation keywords, `$ref` targets, data values and vendor
+    extensions.
+  - **References that are data.** A `$ref` inside a data value (`default`, `const`, `enum`, `x-*`) is data, not a
+    reference: it is not followed, and it stays in the hash as data, so changing it fires. A `$ref` inside an
+    annotation (`example`, `examples`) is removed with the annotation.
+  - **Fails closed.** A reference in the closure that is not a string, not local (`#/...`) or does not resolve fails
+    `contracts:lint` with "cannot fingerprint the review_scope of <id>", naming the reference. It is never treated
+    as unchanged. External references are also rejected by the unsupported-construct check (AC-69), independently.
+    A percent-encoded fragment (such as `#/components/schemas/A%20B`) is not decoded, so it fails closed rather
+    than resolving.
+  - **Implementation and tests.** `scopeFingerprint` and `reviewClosure` in
+    `packages/contracts/scripts/lint-baseline.ts`. The tests are in `packages/contracts/test/review-closure.test.ts`
+    (references) and `packages/contracts/test/lint.test.ts` (round 4 S-2, data values). QA's AC-61 cases are in
+    `tests/contracts/lint.test.ts`.
+  - **Rulings.** The owner's E-2 option (a) ruling (2026-12-15) and the hold on PR #15 (2026-12-15) are recorded
+    in `DECISIONS.md`, "ARC-001-B1: review-trigger fingerprints".
 - **Register today** (`lint-exceptions.yaml`):
   - **E-1:** `operation-2xx-response` at `#/paths/~1social~1oauth~1callback/get/responses`. Reason: "success is a
     302 redirect". `review_trigger: oauthCallback changes`. Approved by the owner on PR #7.
@@ -1057,7 +1095,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-68)
+### 3.9 Added after the owner's reviews (AC-51 to AC-69)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1258,8 +1296,12 @@ entry: passes, and the baseline is 133.
 
 **AC-61 Exceptions are approved and expire.** **(mut)** An ignore-file entry with no `lint-exceptions.yaml` entry
 fails. An exception entry missing `reason`, `approved_by`, `pr`, or both `expires_on` and `review_trigger` fails. An
-`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that changes the
-`oauthCallback` operation without re-confirming E-1 fails.
+`expires_on` in the past fails. An `expires_on` more than 90 days after `approved_on` fails. A PR that makes a
+behavioural change to the `oauthCallback` operation without re-confirming E-1 fails. So does a PR that makes a
+behavioural change to a component it references, directly or transitively, such as `Error`, or to one of its implicit
+inputs (§2.3.4), such as a path-level parameter or root `servers`. A PR that changes only
+`description`, `summary`, `example`, `examples` or `externalDocs`, in the operation or in a component it references,
+does not fire E-1 (§2.3.4, "Review triggers").
 
 **AC-62 One-writer enforcement.** The path-ownership job (§2.14) passes on each ARC-001 PR. **(mut)** A PR whose body
 says `Owner agent: bp-frontend-platform` and which changes `apps/api/src/platform/x.ts` fails, naming the file and its
@@ -1360,6 +1402,32 @@ named pointer):
   to 12; fails.
 - **(pos)** Each of the last five changes made on **both** sides together passes AC-68 (other ACs may still apply).
 
+**AC-69 Unsupported OpenAPI constructs fail unless reviewed (B1).** Owner, D-3 round-2 ruling (2026-12-14), kept by
+the D-3 closure (2026-12-15), verbatim: "The mandatory B1 unsupported-construct check must detect any newly
+unsupported OpenAPI construct and fail unless it is covered by an explicitly reviewed exception or refinement." The
+check has two mandatory parts, both automated and failing; the committed register is
+`packages/contracts/unsupported-constructs.yaml`, and every entry in it carries a reason, an approver, an approval
+date and the decision it rests on.
+1. **Static, in `contracts:lint`.** Every schema node in a location the generated zod validates (component schemas,
+   parameters, `application/json` request bodies, `2xx` `application/json` responses) uses only the keywords,
+   `format` values and JSON types the register lists as supported (proven by B0 round 2's T5/T6), or a refinement
+   the register lists and `orval.config.ts` implements. A schema in any other location (for example a response
+   header, a non-JSON body) fails unless the register lists that location class as not validated. A register
+   entry that no longer matches anything fails (stale), and so does a refinement that is not in `orval.config.ts`.
+2. **orval's own report, in `contracts:generate`.** After the lint gate and before writing anything, orval 8.53.0
+   runs in its `unsupported: 'error'` mode with the registered constructs neutralised at their registered
+   pointers; every construct orval reports as not validated fails, naming its pointer, unless the register lists it
+   at that pointer. A registered pointer that no longer carries its construct fails (stale).
+- **(neg)** Add `uniqueItems: true` to an array property of `PageInfo`: `contracts:lint` fails, naming the pointer.
+- **(neg)** Add `format: ipv4` to a string property: fails.
+- **(neg)** Add a `text/plain` request body with a schema: fails (location not validated, not registered).
+- **(neg)** Add a register location entry that matches nothing: fails (stale).
+- **(neg)** Add `maxProperties: 5` to `PageInfo`: `contracts:generate` fails, naming `#/components/schemas/PageInfo`,
+  and writes nothing.
+- **(neg)** Add `minProperties: 1` to a schema not in the register's `minProperties` pointer list: fails.
+- **(neg)** Remove `minProperties` from `TenantUpdate`: fails (stale register pointer).
+- **(pos)** Add `uniqueItems` to the register's supported keywords: the static part passes.
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1415,6 +1483,7 @@ named pointer):
 | | | | AC-66 | R1 | D-4 |
 | | | | AC-67 | R1 | D-11 |
 | | | | AC-68 | R1 | D-4, B0R2-CD |
+| | | | AC-69 | R1, R4 | D-3 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1459,6 +1528,10 @@ Removed or weakened: none.
 `AutonomySettingsWrite`/`AutonomySettings`, a mandatory `contracts:lint` validator with one-side-only negative
 tests). Removed or weakened: none.
 
+**ARC-001-B1 (2026-12-15).** **Added:** AC-69 (the unsupported-construct check the D-3 round-2 ruling made mandatory
+for B1: a static part in `contracts:lint` and orval's own report in `contracts:generate`, each failing unless the
+construct is in the reviewed register). Removed or weakened: none.
+
 **ARC-001-B1 round 2 corrections (2026-12-15; documentation only, owner rulings F2–F4).**
 - **Changed (F2):** §2.5.4, AC-28 and §4 used the non-UUID example `synth-corr-0001`; the contract's `CorrelationId`
   is `format: uuid` and stays normative, so a valid correlation id is a UUID.
@@ -1481,6 +1554,32 @@ No other AC or assertion is removed or weakened.
 Removed or weakened, disclosed: the 200 ms bound of AC-55(c) is asserted on the 95th percentile of 40 warmed requests,
 with a 1,000 ms ceiling, instead of on every request: up to 2 of 40 may take 200 ms or more. Per-request correctness
 and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is not relaxed.
+
+**Review-trigger fingerprints (2026-12-15; owner's E-2 option (a) ruling and hold on PR #15).**
+- **Changed (§2.3.4):** the old text said a `review_trigger` entry "fails CI when a PR changes anything under its
+  pointer". That was wrong in two directions. The new "Review triggers" bullet states what `contracts:lint` does.
+  - **Narrower (option (a), owner-approved):** an annotation-only change does not fire. The removed keys are
+    `description`, `summary`, `example`, `examples` and `externalDocs`.
+  - **Wider (the hold):** the fingerprint now covers every local component the scope references, transitively,
+    including security schemes named by a `security` requirement. Before, a behavioural change to a referenced
+    component, such as `Error` for E-1 and E-2, did not fire.
+  - **Wider (implicit inputs):** for an operation scope the fingerprint also covers the path item's `parameters`
+    and `servers`, root `servers`, root `security` when the operation has no `security` of its own, and the schemes
+    those name. A whole path-item scope gets the same rule. Before, a path-level parameter or server, a root server
+    change, or an inherited root security change did not fire.
+  - **Fails closed:** a reference in the closure that is external or does not resolve fails lint.
+- **Changed (AC-61):** the E-1 case says "a behavioural change". It now covers referenced components, and states
+  that an annotation-only edit does not fire.
+- **Changed (`lint-exceptions.yaml`):** E-1 and E-2 have new `reviewed_sha256` values, recomputed on the unchanged
+  contract (sha256 `749d4cd1...341d`). They changed only because the algorithm now includes referenced components
+  and implicit inputs: root `servers`, and the absent path-level `parameters` and `servers`. Root `security` is not
+  an input of either, because both declare `security: []`. E-3's value is unchanged, because its scope is two
+  components that reference nothing.
+
+Removed or weakened, disclosed: one narrowing. A change to only `description`, `summary`, `example`, `examples` or
+`externalDocs` no longer fires a review trigger. The owner approved this (E-2 option (a), 2026-12-15). No test
+assertion is removed or weakened. The trigger now covers more than before: referenced components, implicit inputs,
+and fail-closed references. AC-6 is unchanged.
 
 ---
 

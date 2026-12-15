@@ -14,7 +14,9 @@
 openapi.yaml:
   # EXCEPTION E-1. oauthCallback (GET /social/oauth/callback): success is a 302 redirect, not a 2xx (see the
   #   operation's 302 description). Added by ARC-001-C0, 2026-12-14. Approver: product owner (on merge).
-  #   Review whenever the operation changes.
+  #   Review on any behavioural change to the operation, its implicit inputs (path-level parameters and servers,
+  #   root servers, inherited root security) or a component it references; annotation-only edits do not count.
+  #   Enforced by E-1's review_trigger in lint-exceptions.yaml (spec §2.3.4).
   operation-2xx-response:
     - '#/paths/~1social~1oauth~1callback/get/responses'
   # BASELINE (110 operations that return errors through `default`) plus EXCEPTION E-2 (getHealth, last entry).
