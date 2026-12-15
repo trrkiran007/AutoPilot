@@ -37,6 +37,31 @@ GitHub CI at the new heads, at the time of checking:
 - #12 `34f8b15`: all three checks pass;
 - #16 `2e0c3bc`: `verify` **fail**, which is expected for B3 tests written first.
 
+### 1.1a Re-run of PR #15 at `4cfb7da` (round 5), 2026-12-15
+
+#15 gained `da43bb2` (AC-59 comment), `1aedb73` (merges QA round 4, `4f05512`: AC-61 option (a)), `1e0a17e` (round 4:
+anchored response-header classifier, `default`/`const`/`enum`/`x-*` kept in fingerprints, Appendix C config check,
+AC-69 added to the spec) and `4cfb7da` (round 5: the L-1/L-2 gate fails closed on `$ref`s and unsupported structures).
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm install --frozen-lockfile`, `pnpm test` | 0, 0 | — |
+| `contracts:lint`, `contracts:check`, `contracts:generate`, `contracts:drift` | 0, 0, 0, 0 | tree clean after generate |
+| `pnpm --filter @brandpilot/contract-tests run qa:test` | **1** | **15 failed, 205 passed (220)**, matching the PR body |
+
+Failures: B2 13 (AC-37 ×2, AC-38, AC-51, AC-58 static, control and 5 mutations, `.nvmrc`, AC-62); delivery lead 1
+(AC-47); spec mismatch 1 (AC-6: spec §2.6 puts the contract sha256 in every banner, so a description edit changes
+every file's first line). AC-59 and AC-61 now pass. GitHub CI on #12, #14, #15 and #17: all checks pass; #16 `verify`
+fails, as expected.
+
+Of the T4 findings: **fixed** the unanchored classifier and the stale PR body (B1's own test changes are now
+listed). **Still open:** (1) the E-2 option (a) ruling is in the PR body and a `lint-exceptions.yaml` comment, not in
+`DECISIONS.md`, and spec §2.3.4/AC-61 is unchanged; (2) review-trigger fingerprints keep `$ref`s as strings, so a change
+to a referenced component (for example `CorrelationId` under `getHealth`) does not fire E-1, E-2 or E-3; (3) the
+response-conformance, SSE and webhook tests the L-1/L-2 ruling requires are not tracked as backlog items; (4) AC-6
+needs a spec or test correction. QA's 200 ms change is disclosed on #12 as "adjusted" (median of 9 after a warm-up,
+plus a handler-never-ran assertion); whether that counts as weakened is the owner's call.
+
 ### 1.2 State as first found
 
 `main` = `origin/main` = `f9defd2a408964bc33f1223ee23bd828b73acbd7` (PR #11 merge).
@@ -106,8 +131,8 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 | T0 | Operating model, status and README reconciliation | delivery lead | writer (docs only) | `bp/DEL-001-ai-team-operating-model` | HumanReview (this PR) | — |
 | T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | HumanReview | owner Q2, Q5–Q7 |
 | T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 `34f8b15`; HTTP tests in #16 `2e0c3bc` | AgentReview (pushed; #12 CI green) | Q9 (sequence) |
-| T3 | B1 round 3 | bp-architect (other session) | writer | #15 `7160fe2` | Building: B1 items AC-6, AC-61 (mut), AC-59 open | Q1 decided; Q3 to record; Q4 |
-| T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-review after the fix | — |
+| T3 | B1 rounds 3–5 | bp-architect (other session) | writer | #15 `4cfb7da` | Building: AC-59, AC-61 fixed; AC-6 spec mismatch and T4 items in §1.1a open | Q1 decided; Q3 to record; Q4 |
+| T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-checked at `4cfb7da`: see §1.1a | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
 | T6 | B2 implementation | bp-devops | writer | new, from `main` after #15 | Blocked | #15 merged; Q8, Q10–Q12 |
 | T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new | Blocked | B1 merged; B3-tests PR |

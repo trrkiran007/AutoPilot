@@ -69,7 +69,8 @@ confusion. That is the owner's call, not this PR's.
 ## Q3. AC-6 versus the E-2 review trigger: **option (a) applied on #15 (`db5c037`); ruling not yet in `DECISIONS.md`**
 
 > Commit `db5c037` says "E-2 option (a)". The `DECISIONS.md` diff on #15 adds only B1-L1 and B1-L2. If the owner
-> chose (a), record it there. QA's AC-6 test still fails at `7160fe2`, now on "only description-bearing files and the
+> chose (a), record it there. Still unrecorded at `4cfb7da` (2026-12-15): the ruling is quoted only in the PR body and
+> a `lint-exceptions.yaml` comment. QA's AC-6 test still fails at `7160fe2` and `4cfb7da`, now on "only description-bearing files and the
 > manifest contract hash change", so (a) alone does not close AC-6. This is a review item for `bp-reviewer`.
 
 **References.** PR #15 body, section "E-2 review trigger vs AC-6". Spec AC-6. `DECISIONS.md` C1-E2 ("review trigger:
