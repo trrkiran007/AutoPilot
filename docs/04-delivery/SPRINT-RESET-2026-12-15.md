@@ -7,6 +7,38 @@ The operating rules are in `AI-TEAM-OPERATING-MODEL.md`, and the decisions neede
 
 ## 1. Verified state (2026-12-15)
 
+> **Update, later on 2026-12-15 (after the first draft of this file):** the other session pushed QA round 3
+> (`bp/ARC-001-qa` → `34f8b15`), opened **PR #16** (`bp/ARC-001-B3-tests`, draft, `2e0c3bc`) with the HTTP tests, and
+> moved PR #15 to **`7160fe2`**. That head applies the owner's L-1/L-2 approval (recorded in `DECISIONS.md` rows B1-L1
+> and B1-L2 on that branch) and E-2 option (a), and merges QA round 3. The re-run at `7160fe2` is §1.1. The tables
+> below it are the state as first found.
+
+### 1.1 Independent re-run of PR #15 at `7160fe24d9c740f4a86d98f5940e292f1546ac8e`
+
+The same clean worktree and toolchain, by the delivery lead, 2026-12-15:
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm install --frozen-lockfile` | 0 | — |
+| `pnpm test` | 0 | the HTTP tests moved to #16 |
+| `contracts:lint`, `contracts:check`, `contracts:generate`, `contracts:drift` | 0, 0, 0, 0 | `git status --porcelain` clean after generate |
+| `pnpm --filter @brandpilot/contract-tests run qa:test` | **1** | **17 failed, 200 passed (217)** |
+
+The 17 remaining failures, by owner:
+
+| Owner | Tests |
+|---|---|
+| B2 (bp-devops) | AC-38; AC-51; AC-58 static, control and 5 mutations; `.nvmrc` exact version; AC-62; AC-37 ×2 (root eslint, Q10) |
+| Delivery lead | AC-47 (`CLAUDE.md` §6 lists the four commands; the PR proposes the lines) |
+| **B1, for review** | **AC-6** (a description-only change must alter only description-bearing files and the manifest hash), **AC-61 (mut)** (an `oauthCallback` change without re-confirming E-1 must fail), **AC-59** (the three §2.12 proofs exist) |
+
+GitHub CI at the new heads, at the time of checking:
+- #15 `7160fe2`: `verify` pass, `secret scan` pass, `database suite` pending;
+- #12 `34f8b15`: all three checks pass;
+- #16 `2e0c3bc`: `verify` **fail**, which is expected for B3 tests written first.
+
+### 1.2 State as first found
+
 `main` = `origin/main` = `f9defd2a408964bc33f1223ee23bd828b73acbd7` (PR #11 merge).
 
 | PR | Branch | Head | State | CI at head |
@@ -73,9 +105,9 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 |---|---|---|---|---|---|---|
 | T0 | Operating model, status and README reconciliation | delivery lead | writer (docs only) | `bp/DEL-001-ai-team-operating-model` | HumanReview (this PR) | — |
 | T1 | Spec corrections F2–F4, V1–V5 wording | bp-architect (other session) | writer | #14 | HumanReview | owner Q2, Q5–Q7 |
-| T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 (+ `bp/ARC-001-B3-tests`) | Building (unpushed) | Q9 |
-| T3 | B1 round 2/3 repairs | bp-architect (other session) | writer | #15 | Building (uncommitted edits) | Q1, Q3, Q4; T2 merged into #15 |
-| T4 | Independent review of #15 and its repair diff | bp-reviewer + bp-security | **read-only** | #15 | Ready, once T3 is pushed | T3 pushed |
+| T2 | QA-1 round 3: pipeline-only suite; HTTP tests moved | bp-qa (other session) | writer | #12 `34f8b15`; HTTP tests in #16 `2e0c3bc` | AgentReview (pushed; #12 CI green) | Q9 (sequence) |
+| T3 | B1 round 3 | bp-architect (other session) | writer | #15 `7160fe2` | Building: B1 items AC-6, AC-61 (mut), AC-59 open | Q1 decided; Q3 to record; Q4 |
+| T4 | Independent review of #15 and its repair diff | bp-reviewer + bp-security | **read-only** | #15 | **Ready now** (head `7160fe2` pushed) | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
 | T6 | B2 implementation | bp-devops | writer | new, from `main` after #15 | Blocked | #15 merged; Q8, Q10–Q12 |
 | T7 | B3 API runtime contract boundary | bp-backend + bp-architect (interfaces); bp-qa tests first | writer | new | Blocked | B1 merged; B3-tests PR |

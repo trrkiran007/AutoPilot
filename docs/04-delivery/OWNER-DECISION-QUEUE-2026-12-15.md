@@ -15,7 +15,12 @@ confusion. That is the owner's call, not this PR's.
 
 ---
 
-## Q1. L-1 response headers and L-2 non-JSON 2xx bodies (blocks PR #15)
+## Q1. L-1 response headers and L-2 non-JSON 2xx bodies: **DECIDED by the owner, 2026-12-15**
+
+> Recorded on PR #15 (`7160fe2`) as `DECISIONS.md` rows B1-L1 and B1-L2, with scope limits. L-1 covers the
+> response-header boundary only. L-2 covers only `GET /events` and `GET /webhooks/{provider}`. Each names the
+> conformance tests later stories owe. `contracts:lint` exits 0 at `7160fe2` (delivery lead's re-run). The analysis
+> below is kept for the record.
 
 **References.** PR #15 `packages/contracts/unsupported-constructs.yaml` lines 79–95, and the PR #15 body section
 "L-1 and L-2". Spec §2.5.2 and §2.5.3.
@@ -61,7 +66,11 @@ confusion. That is the owner's call, not this PR's.
 
 **Recommendation.** Approve PR #14's wording, which is consistent with your D-3 ruling. Nothing else is needed.
 
-## Q3. AC-6 versus the E-2 review trigger
+## Q3. AC-6 versus the E-2 review trigger: **option (a) applied on #15 (`db5c037`); ruling not yet in `DECISIONS.md`**
+
+> Commit `db5c037` says "E-2 option (a)". The `DECISIONS.md` diff on #15 adds only B1-L1 and B1-L2. If the owner
+> chose (a), record it there. QA's AC-6 test still fails at `7160fe2`, now on "only description-bearing files and the
+> manifest contract hash change", so (a) alone does not close AC-6. This is a review item for `bp-reviewer`.
 
 **References.** PR #15 body, section "E-2 review trigger vs AC-6". Spec AC-6. `DECISIONS.md` C1-E2 ("review trigger:
 getHealth changes").
@@ -146,7 +155,7 @@ says non-UUID input is never echoed. QA's AC-28 test already uses a UUID.
 | # | Question | Evidence | Recommendation |
 |---|---|---|---|
 | Q8 | Spec §4's pass signal is "`pnpm test` exits 0". QA's suite deliberately runs only under `pnpm --filter @brandpilot/contract-tests run qa:test`, not under root `pnpm test` | PR #15 body, "Decision: QA wiring". `tests/contracts/package.json` on #12 | Accept `qa:test` as the B1 pass signal now. B2 adds it to required CI as its own job (B2 plan §1). Amend spec §4 in B2's PR |
-| Q9 | Split QA-1's HTTP tests (B3's dependency) out of #12 | The other session's unpushed `34f8b15` moves them to `bp/ARC-001-B3-tests`. Root `pnpm test` at `49928f4` fails only on those (8 failed in `apps/api`, reproduced) | Confirm the split, and the merge order **#14 → #12 (pipeline tests only) → #15 (merges #12's round 3, no rebase) → B2 → B3-tests + B3**. The PRs must disclose the move as a move, not a removal |
+| Q9 | Split QA-1's HTTP tests (B3's dependency) out of #12 | **Done by the other session:** `34f8b15` moved them to PR #16 (`bp/ARC-001-B3-tests`, draft), and #15 merged it (`7160fe2`). Root `pnpm test` now passes on #15 (re-run) | Confirm the merge order **#14 → #12 (pipeline tests only) → #15 (merges #12's round 3, no rebase) → B2 → B3-tests + B3**. The PRs must disclose the move as a move, not a removal |
 | Q10 | AC-37's restricted-import rule lives in the root `eslint.config.mjs`. `CLAUDE.md` §3 gives no agent the root configuration, `scripts/` or `.github/ownership.yaml` | PR #15 body (AC-37 "owner to assign"). B2 recon §3. Spec §2.14 | Add the spec §2.14 ownership rows to `CLAUDE.md` §3 (bp-devops owns root config, `scripts/` and `.github/`). Without them, B2's AC-62 check fails on its own PR |
 | Q11 | Exact Node 24 patch for `.nvmrc` (today the floating `24`) | `.nvmrc` on `main`. Spec §2.13 example 24.18.0. Local and PR #14 runs used v24.18.0 | Pin `24.18.0`, the version every recorded run used |
 | Q12 | Should the Docker fresh-checkout tests (AC-44–46) be required on PRs, or run nightly? | B2 recon §5 | Nightly plus a required run on PRs that touch `packages/contracts/**` or the lockfile |

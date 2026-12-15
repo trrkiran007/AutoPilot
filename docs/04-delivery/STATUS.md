@@ -44,10 +44,10 @@ scaffolding.
 | BP-SCHEMA-B15 migrations from schema.sql, plus RLS self-check (DB suite in CI) | bp-architect, bp-qa | **Done** | PR #3, merged 2026-12-14 (`7503e4e`); the CI `database suite` job runs it |
 | ARC-001 phase A spec, C0, C1, B0 round 2, C2, D-3 pack | bp-architect | **Done** | PRs #6, #7, #8, #9, #10, #11 merged 2026-12-14 to 2026-12-15; D-3 closed by the owner 2026-12-15 |
 | ARC-001 spec corrections (F2–F4, V1–V5 wording) | bp-architect | HumanReview | PR #14 open at `9ff5651` |
-| ARC-001-QA-1 independent contract tests | bp-qa | Building | PR #12 draft at `1c96c6d`; round 3 unpushed in another session (HTTP tests moving to `bp/ARC-001-B3-tests`) |
-| ARC-001-B1 contract pipeline | bp-architect | Building / Blocked on owner | PR #15 open at `49928f4` (supersedes #13, closed 2026-12-15). `contracts:lint` red by design until the owner rules on L-1/L-2 (Q1); AC-6/E-2 (Q3) |
+| ARC-001-QA-1 independent contract tests | bp-qa | AgentReview | PR #12 draft at `34f8b15` (round 3), CI green; HTTP tests moved to PR #16 |
+| ARC-001-B1 contract pipeline | bp-architect | Building | PR #15 at `7160fe2` (supersedes #13, closed 2026-12-15). L-1/L-2 approved by the owner. Re-run: gates green; `qa:test` 17 failed (14 B2, 1 delivery lead, 3 B1: AC-6, AC-61 mut, AC-59) |
 | ARC-001-B2 CI and toolchain gates | bp-devops | Blocked | Plan ready (`plans/ARC-001-B2-READINESS.md`); waits for #15 to merge and for Q8, Q10–Q12 |
-| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; HTTP tests PR from QA round 3 |
+| ARC-001-B3 API runtime contract boundary | bp-backend, bp-qa | Blocked | B1 merged; test-first PR #16 (draft, red as expected) |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
 | Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |
