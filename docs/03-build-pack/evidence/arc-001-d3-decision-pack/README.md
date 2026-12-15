@@ -312,9 +312,19 @@ lockfile are unchanged.
   check is written as `diff … && echo` (which `set -e` would not stop on).
 - **Tool versions:** these are captured in variable assignments, so a failure stops the script rather than printing a
   blank.
-- **Container cleanup:** an `EXIT` trap runs `docker rm -f` on exactly `bp-d3-verify-linux-arm64` and
-  `bp-d3-verify-linux-amd64`, and no other name, on every exit: success, failure or interrupt (INT/TERM trigger
-  that exit). It then prints `VERIFY PASSED` or `VERIFY FAILED (exit N)`.
+- **Container cleanup (round 3):** the script removes only containers it created itself, by ID, never by name.
+  - It creates each container with `docker create`, records the ID Docker returns, runs it with `docker start -a`,
+    then removes it by that ID.
+  - An `EXIT` trap removes any recorded ID that is still there, on every exit: success, failure or interrupt
+    (INT/TERM trigger that exit). It then prints `VERIFY PASSED` or `VERIFY FAILED (exit N)`.
+  - If a container named `bp-d3-verify-linux-arm64` or `bp-d3-verify-linux-amd64` already exists, the preflight
+    check refuses to start and the trap has no IDs, so the existing container is left alone. If the preflight check
+    were bypassed, `docker create` itself would fail on the name before any ID is recorded (§3.4, check (e)).
+  - Round 2's trap ran `docker rm -f` on the two reserved names and was installed before the preflight check, so a
+    run that refused to start would then have deleted the pre-existing container. The owner found this; round 3 fixes
+    it.
+  - **Small remaining window:** if the script is interrupted after `docker create` returns but before its ID is
+    recorded, that container is left behind rather than removed. The failure is in the safe direction.
 - **Failure messages:** `verify-hashes.sh` reports the failing line and the log folder. `in-container.sh` prints the
   last 30 lines of the failing install's log.
 
@@ -358,8 +368,9 @@ The three lines of §3.1 were run exactly as written by the author on 2026-12-14
 - from an empty scratch folder, with a fresh clone from GitHub;
 - at `6d314e9388a3afd08a45deb36be90512aaa6a269`, the branch head at the time.
 
-Every commit after it changes only this README, `results/verify-output.txt` and the PR text. No script or baseline
-changes; check with `git diff --stat 6d314e9 HEAD`.
+Round 2's later commits changed only this README, `results/verify-output.txt` and the PR text. Round 3 changes
+`VERIFY-COMMANDS.sh` (container cleanup by ID, §3.1) and is re-verified in §3.5; no other script and no baseline
+changed. Check with `git diff --stat 6d314e9 HEAD`.
 
 The script exited 0. The full output is `results/verify-output.txt`. In summary:
 - **Prerequisites:** `v24.18.0`, `11.20.0`, `Docker version 29.6.1, build 8900f1d`; HEAD `6d314e9…`; a clean
@@ -395,6 +406,30 @@ The edits were never committed. Docker's own event log was read afterwards for t
 **Not tested:** an interrupt (Ctrl-C or `kill`) while a container is still running. The trap handles INT and TERM,
 but bash runs it only after the foreground `docker run` returns.
 
+### 3.5 Round 3: container cleanup by ID (owner's finding on round 2)
+
+**The defect.** Round 2's `EXIT` trap ran `docker rm -f` on the two reserved names, and the trap was installed before
+the preflight check for existing containers. A run that found an existing container with a reserved name refused to
+start, and the trap then deleted that container on exit. Round 3 changes only `VERIFY-COMMANDS.sh` (§3.1): it now
+records the ID that `docker create` returns and removes only those IDs.
+
+**Runs (2026-12-15, by the delivery lead, not by the owner).** Each run below used a local clone of the branch at the
+round-3 commit, in its own empty scratch folder, run as in §3.1. A local clone, not a fresh clone from GitHub, was
+used because the commit was not yet pushed.
+
+| Check | Set-up (scratch only) | Result | Containers after |
+|---|---|---|---|
+| (d) reserved names already taken | Two dummy containers created first, with `docker create --name bp-d3-verify-linux-arm64` and `--name bp-d3-verify-linux-amd64` (IDs `e324e478a786` and `f215f8ef0f68`) | `FAIL: a container named bp-d3-verify-linux-arm64 already exists; remove it first …`, `VERIFY FAILED (exit 1)`. **Exit 1**, at the prerequisites step. | Both dummies still present with the same IDs. They were then removed by ID by the person who created them. |
+| (e) collision with the preflight check bypassed | Same two dummies; the preflight loop deleted from the scratch copy, so `docker create` meets the name collision itself | macOS hashes ran, then `Error response from daemon: Conflict. The container name "/bp-d3-verify-linux-arm64" is already in use by container "e324e478a786…"`, `VERIFY FAILED (exit 1)`. **Exit 1.** | Both dummies still present with the same IDs. |
+| (f) forced failure mid-run | `in-container.sh` made to `exit 9` only on x86_64, as round 2's check (b) | `created bp-d3-verify-linux-arm64 (id cd9177806c10)`, `created bp-d3-verify-linux-amd64 (id 6cdc19b2ba4d)`, `NEGATIVE CHECK C: forced failure in the amd64 container`, `VERIFY FAILED (exit 9)`. **Exit 9.** The amd64 container was removed by its ID by the trap. | none |
+| positive run | Unmodified script | `macOS = linux-arm64: IDENTICAL`, `macOS = linux-amd64: IDENTICAL`, `9/9 as expected`, `format values = committed baseline results/format-values-c2.json: IDENTICAL`, `VERIFY PASSED`. **Exit 0.** Full output: `results/verify-output-r3.txt` (scratch path replaced by `<scratch>`). | none |
+
+**Not tested:** an interrupt while a container is running, as in round 2. The small window described in §3.1 (an
+interrupt between `docker create` returning and its ID being recorded) leaves a container behind rather than
+removing one.
+
+**Still outstanding:** the owner's own run of §3.1. Nothing in this section stands in for it.
+
 ## 4. Status of the other round-2 items (for context; not decisions)
 
 - **Response-side default mismatches (T5):** removed from the contract by C-2 (PR #10, `33be618`). T5 on C-2 shows 0
@@ -414,6 +449,7 @@ but bash runs it only after the foreground `docker run` returns.
 | `uuid-rule-probe.mjs` | records which UUID and date-time rules zod 4.6.7 applies, by behaviour (§1.2.1) |
 | `results/format-values-c2.json` | the 12 values on C-2, with the field lists; the baseline `VERIFY-COMMANDS.sh` compares against |
 | `results/verify-output.txt` | the recorded output of §3.3 |
+| `results/verify-output-r3.txt` | the recorded output of the round-3 positive run (§3.5) |
 | `results/uuid-rule-probe.txt` | the output of `uuid-rule-probe.mjs` |
 
 The pack's scripts use the round-2 tooling on `main`:
