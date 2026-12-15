@@ -3342,6 +3342,7 @@ components:
       required: [id, kind, state, created_at, updated_at, links]
       properties:
         id: { type: string, pattern: "^job_[0-9A-Za-z]+$", maxLength: 64 }
+        demo_note: { type: string, maxLength: 32 }
         kind:
           type: string
           enum: [capability_probe, publish_request, publish_retry, publish_cancel, knowledge_ingest, knowledge_delete, asset_delete, asset_scan, connection_disconnect, webhook_resubscribe, audit_export, data_request_export, data_request_erasure]
