@@ -863,10 +863,18 @@ route table is exactly `{ GET /api/v1/health → getHealth }`.
 **AC-5 Health conforms.** `GET /api/v1/health` returns `200`, a body that the generated `getHealth` response schema
 and Ajv both accept, and an `X-Correlation-Id` header.
 
-**AC-6 Generated files are derived only from the contract.** Changing a description-only string in a scratch copy
-changes only the generated files that embed descriptions (or none), and changes the manifest's contract hash. No
-generated file contains a value that is not traceable to the contract or the generator versions (no host, path, user
-or time).
+**AC-6 Generated files are derived only from the contract.** (Amended by the owner, 2026-12-15; the §2.6 banner,
+with the contract's sha256 in every generated file, stays mandatory.) A description-only contract change may update
+the source SHA-256 in every generated file's first provenance-banner line and the corresponding contract and
+generated-file hashes in `MANIFEST.json`. After normalising only the source SHA-256 value in that first banner line:
+
+- `operations.gen.ts` and `type-conformance.gen.ts` remain byte-identical.
+- Description-bearing outputs change only where they actually embed the changed description.
+- `MANIFEST.json` changes only in the relevant contract and generated-output hashes.
+- Generator versions, configuration, runtime code and all unrelated content remain unchanged.
+
+Regression tests verify each of these conditions. No generated file contains a value that is not traceable to the
+contract or the generator versions (no host, path, user or time).
 
 ### 3.2 R2: deterministic generation
 
@@ -1545,6 +1553,10 @@ before that. D-4 carries the status the owner set in the second review (2026-12-
 | D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. **PR #8 (C-1), 2026-12-14:** E-2 "Approve."; E-3 "Approve."; baseline "Approve." (134, captured at the C1 base, frozen when C1 merges); the four non-configurable D-4 checks deferred to B1, "Approve conditionally", with the safeguards of AC-65 and the interim rule of §2.3.4 (AC-66); E-3 stale-suppression check AC-67. Recorded verbatim in `DECISIONS.md`. |
 | D-12 | `openapi-typescript` peers TypeScript 5; repo is on 6.0. | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | **Approved with conditions; conditions pending** | The three proofs of §2.12 (AC-59), recorded in B1; the owner reviews them. Preliminary: TS 5.9.3 and 6.0.3 give byte-identical output (scratch). |
 | D-13 | Toolchain (PR #5 F1, ADR-0019). | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | **Approved with conditions; conditions pending** | CI `toolchain` job (§2.13) passing with its mutation cases (AC-58), built in B2. |
+
+**AC-6 amendment (owner, 2026-12-15), verbatim:** "Keep the SHA-256 contract hash in every generated file's
+provenance banner. Do not remove it or move it exclusively to MANIFEST.json." The amended AC-6 text in §3.1 is the
+owner's wording. "Update AC-6 in PR #14. Preserve §2.6's mandatory generated-file banner requirement."
 
 **Separate instruction, recorded:** "Resolve the OAuth callback success-response defect in a separate contract PR
 before implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge.
