@@ -1,0 +1,1786 @@
+{
+ "values": [
+  {
+   "id": "V1",
+   "format": "date-time",
+   "value": "2016-12-31T23:59:60Z",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 3339 §5.6 time-second = 2DIGIT ; 00-58, 00-59, 00-60 (leap second)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 327,
+   "request_instances": 14
+  },
+  {
+   "id": "V2",
+   "format": "date-time",
+   "value": "2026-12-14t10:00:00z",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 3339 §5.6 NOTE: \"T\" and \"Z\" may alternatively be lower case",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 327,
+   "request_instances": 14
+  },
+  {
+   "id": "V3",
+   "format": "uuid",
+   "value": "00000000-0000-0000-0000-000000000001",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 4122 §3 ABNF (UUID = 8hexOctet-4-4-4-12; any hex digit)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 601,
+   "request_instances": 128
+  },
+  {
+   "id": "V4",
+   "format": "uuid",
+   "value": "6f1c2d3e-4b5a-9c6d-8e7f-0a1b2c3d4e5f",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 4122 §3 ABNF (version nibble 9 is still hexDigit)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 601,
+   "request_instances": 128
+  },
+  {
+   "id": "V5",
+   "format": "uuid",
+   "value": "6f1c2d3e-4b5a-4c6d-0e7f-0a1b2c3d4e5f",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 4122 §3 ABNF (variant nibble 0 is still hexDigit)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 601,
+   "request_instances": 128
+  },
+  {
+   "id": "V6",
+   "format": "email",
+   "value": "synthetic@localhost",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 5321 §4.1.2 Domain = sub-domain *(\".\" sub-domain) (one label allowed)",
+   "zod": "reject",
+   "ajv": "reject",
+   "instances": 6,
+   "request_instances": 3
+  },
+  {
+   "id": "V7",
+   "format": "email",
+   "value": "\"quoted local\"@example.test",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 5321 §4.1.2 Local-part = Dot-string / Quoted-string",
+   "zod": "reject",
+   "ajv": "reject",
+   "instances": 6,
+   "request_instances": 3
+  },
+  {
+   "id": "V8",
+   "format": "email",
+   "value": "synthetic@[192.0.2.1]",
+   "expected_rfc": "accept",
+   "rfc_rule": "RFC 5321 §4.1.2 Mailbox = Local-part \"@\" ( Domain / address-literal ); §4.1.3",
+   "zod": "reject",
+   "ajv": "reject",
+   "instances": 6,
+   "request_instances": 3
+  },
+  {
+   "id": "V9",
+   "format": "date-time",
+   "value": "2026-12-14 10:00:00Z",
+   "expected_rfc": "reject",
+   "rfc_rule": "RFC 3339 §5.6 ABNF date-time = full-date \"T\" full-time (the space is only a NOTE for readability, not the ABNF)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 327,
+   "request_instances": 14
+  },
+  {
+   "id": "V10",
+   "format": "date-time",
+   "value": "2026-12-14T10:00:00+0530",
+   "expected_rfc": "reject",
+   "rfc_rule": "RFC 3339 §5.6 time-numoffset = (\"+\" / \"-\") time-hour \":\" time-minute",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 327,
+   "request_instances": 14
+  },
+  {
+   "id": "V11",
+   "format": "date-time",
+   "value": "2026-12-14T10:00:00+05",
+   "expected_rfc": "reject",
+   "rfc_rule": "RFC 3339 §5.6 time-numoffset requires \":\" time-minute",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 327,
+   "request_instances": 14
+  },
+  {
+   "id": "V12",
+   "format": "uuid",
+   "value": "urn:uuid:6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f",
+   "expected_rfc": "reject",
+   "rfc_rule": "RFC 4122 §3: the string representation is the ABNF UUID; \"urn:uuid:\" is the URN namespace form (JSON Schema 2020-12 §7.3.5 asks for the string representation)",
+   "zod": "reject",
+   "ajv": "accept",
+   "instances": 601,
+   "request_instances": 128
+  }
+ ],
+ "field_summary": {
+  "date-time": {
+   "sites": 82,
+   "request_sites": 14,
+   "response_only_sites": 68
+  },
+  "uuid": {
+   "sites": 170,
+   "request_sites": 53,
+   "response_only_sites": 117
+  },
+  "email": {
+   "sites": 3,
+   "request_sites": 3,
+   "response_only_sites": 0
+  },
+  "uri": {
+   "sites": 12,
+   "request_sites": 4,
+   "response_only_sites": 8
+  },
+  "date": {
+   "sites": 8,
+   "request_sites": 6,
+   "response_only_sites": 2
+  }
+ },
+ "fields": {
+  "date-time": [
+   {
+    "site": "#/components/schemas/Job/properties/created_at",
+    "request": [],
+    "response_ops": 11
+   },
+   {
+    "site": "#/components/schemas/Job/properties/updated_at",
+    "request": [],
+    "response_ops": 11
+   },
+   {
+    "site": "#/components/schemas/Job/properties/started_at",
+    "request": [],
+    "response_ops": 11
+   },
+   {
+    "site": "#/components/schemas/Job/properties/finished_at",
+    "request": [],
+    "response_ops": 11
+   },
+   {
+    "site": "#/components/schemas/Membership/properties/created_at",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/Membership/properties/revoked_at",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/Session/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Session/properties/last_seen_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Session/properties/expires_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Tenant/properties/created_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/Entitlement/properties/effective_from",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/UsageLedgerEntry/properties/occurred_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/Workspace/properties/created_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/Invitation/properties/expires_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/Invitation/properties/created_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/Brand/properties/created_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/BrandProfileVersion/properties/created_at",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/BrandRule/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSource/properties/last_ingested_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSource/properties/created_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/SocialConnection/properties/token_expires_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/SocialConnection/properties/connected_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/SocialConnection/properties/last_health_check_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/OAuthStartResponse/properties/state_expires_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/ConnectedAccount/properties/latest_snapshot_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/CapabilitySnapshot/properties/captured_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CapabilitySnapshot/properties/expires_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/WebhookSubscription/properties/subscribed_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/WebhookSubscription/properties/last_delivery_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PolicyRule/properties/effective_from",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/PolicyRuleWrite/properties/effective_from",
+    "request": [
+     "createPolicyRuleVersion body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/AutonomySettings/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/starts_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/until",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/lifted_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PauseCreate/properties/until",
+    "request": [
+     "createPause body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/Campaign/properties/created_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/scheduled_for",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/created_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/updated_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItemCreate/properties/scheduled_for",
+    "request": [
+     "createContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentItemUpdate/properties/scheduled_for",
+    "request": [
+     "updateContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentVersion/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Asset/properties/read_url_expires_at",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/Asset/properties/created_at",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/AssetUploadGrant/properties/upload/properties/expires_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/requested_at",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/decided_at",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/occurred_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/expires_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/used_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalApproval/properties/expires_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ExternalDecisionResult/properties/recorded_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishRequestCreate/properties/publish_at",
+    "request": [
+     "createPublishRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/scheduled_for",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/next_attempt_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/created_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/updated_at",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishAttempt/properties/started_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishAttempt/properties/finished_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/published_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/last_reconciled_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PostMetricsRow/properties/as_of",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/due_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/created_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/completed_at",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTaskComplete/properties/completed_at",
+    "request": [
+     "completeAssistedTask body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/CalendarEntry/properties/at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/occurred_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/occurred_at",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/DataRequest/properties/due_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/DataRequest/properties/created_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/DataRequest/properties/completed_at",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/paths/~1usage~1ledger/get/parameters/1/schema",
+    "request": [
+     "listUsageLedger query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1usage~1ledger/get/parameters/2/schema",
+    "request": [
+     "listUsageLedger query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1calendar/get/parameters/0/schema",
+    "request": [
+     "getCalendar query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1calendar/get/parameters/1/schema",
+    "request": [
+     "getCalendar query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events/get/parameters/5/schema",
+    "request": [
+     "listAuditEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events/get/parameters/6/schema",
+    "request": [
+     "listAuditEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema/properties/from",
+    "request": [
+     "exportAuditEvents body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema/properties/to",
+    "request": [
+     "exportAuditEvents body"
+    ],
+    "response_ops": 0
+   }
+  ],
+  "uuid": [
+   {
+    "site": "#/components/schemas/Me/properties/user/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/Me/properties/tenant_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/Membership/properties/id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/Membership/properties/user_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/Membership/properties/workspace_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/Session/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Session/properties/tenant_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Tenant/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/EntitlementSet/properties/tenant_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/UsageLedgerEntry/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/UsageLedgerEntry/properties/workspace_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/Workspace/properties/id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/Invitation/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/Invitation/properties/workspace_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/Brand/properties/id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/Brand/properties/workspace_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/BrandProfileVersion/properties/brand_id",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/BrandProfileVersion/properties/created_by_ref",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/BrandRule/properties/brand_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSource/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSource/properties/brand_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSource/properties/asset_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/KnowledgeSourceCreate/properties/asset_id",
+    "request": [
+     "createKnowledgeSource body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/SocialConnection/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/SocialConnection/properties/workspace_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/ConnectedAccount/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/ConnectedAccount/properties/connection_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/ConnectedAccount/properties/workspace_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/CapabilitySnapshot/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CapabilitySnapshot/properties/account_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/WebhookSubscription/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/WebhookSubscription/properties/connection_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PolicyRule/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/PolicyRule/properties/scope/properties/scope_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/PolicyRule/properties/supersedes_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/PolicyRuleWrite/properties/scope/properties/scope_id",
+    "request": [
+     "createPolicyRuleVersion body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/AutonomySettings/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/AutonomySettings/properties/workspace_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/AutonomySettings/properties/created_by",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/workspace_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/scope/properties/scope_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Pause/properties/set_by_ref",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PauseCreate/properties/scope/properties/scope_id",
+    "request": [
+     "createPause body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PauseCreate/properties/workspace_id",
+    "request": [
+     "createPause body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/Campaign/properties/id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/Campaign/properties/workspace_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentPillar/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentPillar/properties/workspace_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentPillar/properties/campaign_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentPillarWrite/properties/campaign_id",
+    "request": [
+     "createContentPillar body",
+     "updateContentPillar body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/workspace_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/campaign_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/pillar_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/current_version_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItem/properties/approved_version_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/ContentItemCreate/properties/campaign_id",
+    "request": [
+     "createContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentItemCreate/properties/pillar_id",
+    "request": [
+     "createContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/MediaRef/properties/asset_id",
+    "request": [
+     "createContentItem body",
+     "createContentVersion body"
+    ],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentItemUpdate/properties/campaign_id",
+    "request": [
+     "updateContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentItemUpdate/properties/pillar_id",
+    "request": [
+     "updateContentItem body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ContentVersion/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentVersion/properties/content_item_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ContentVersion/properties/created_by_ref",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/Asset/properties/id",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/Asset/properties/workspace_id",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/workspace_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/content_item_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/content_version_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/reviewers/items",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/requested_by",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/decided_by",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequest/properties/policy_decision_id",
+    "request": [],
+    "response_ops": 6
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequestCreate/properties/content_version_id",
+    "request": [
+     "createApprovalRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ApprovalRequestCreate/properties/reviewers/items",
+    "request": [
+     "createApprovalRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ApprovalDecision/properties/version_seen",
+    "request": [
+     "approveRequest body",
+     "rejectRequest body",
+     "requestChanges body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/approval_request_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/actor_ref",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/external_link_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ApprovalEvent/properties/content_version_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/approval_request_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLink/properties/created_by",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/ExternalDecision/properties/version_seen",
+    "request": [
+     "decideExternalApproval body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PublishTargetRequest/properties/connected_account_id",
+    "request": [
+     "createPublishRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PublishRequestCreate/properties/content_version_id",
+    "request": [
+     "createPublishRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PublishRequestCreate/properties/approval_request_id",
+    "request": [
+     "createPublishRequest body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items/properties/publish_job_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishRequestAccepted/properties/publish_request/properties/targets/items/properties/connected_account_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/workspace_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/publish_request_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/content_version_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/approval_request_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/connected_account_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/policy_decision_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/platform_post_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishJob/properties/assisted_task_id",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/PublishAttempt/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishAttempt/properties/publish_job_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/workspace_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/connected_account_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/publish_job_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/content_version_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PostMetricsRow/properties/platform_post_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/workspace_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/publish_job_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/connected_account_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/AssistedTask/properties/assignee_id",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/PublishKit/properties/task_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishKit/properties/approved_version_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CalendarEntry/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CalendarEntry/properties/connected_account_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CalendarEntry/properties/content_item_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/CalendarEntry/properties/campaign_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/workspace_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/actor_ref",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/entity_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEvent/properties/policy_decision_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/workspace_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/actor_ref",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/entity_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/policy_decision_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AuditEventDetail/properties/approval_request_id",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/DataRequest/properties/id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/DataRequest/properties/result_job_id",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/paths/~1auth~1sessions~1{sessionId}/delete/parameters/0/schema",
+    "request": [
+     "revokeSession path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1usage/get/parameters/0/schema",
+    "request": [
+     "getUsage query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/WorkspaceId/schema",
+    "request": [
+     "changeMemberRole path",
+     "createApprovalRequest path",
+     "createAssetUpload path",
+     "createAutonomySettingsVersion path",
+     "createBrand path",
+     "createCampaign path",
+     "createContentItem path",
+     "createContentPillar path",
+     "createInvitation path",
+     "createPolicyRuleVersion path",
+     "createPublishRequest path",
+     "getAutonomySettings path",
+     "getCalendar path",
+     "getWorkspace path",
+     "listApprovalRequests path",
+     "listAssets path",
+     "listAssistedTasks path",
+     "listAutonomySettingsVersions path",
+     "listBrands path",
+     "listCampaigns path",
+     "listConnectedAccounts path",
+     "listContentItems path",
+     "listContentPillars path",
+     "listInvitations path",
+     "listMembers path",
+     "listPolicyRules path",
+     "listPostMetrics path",
+     "listPublishJobs path",
+     "listPublishedPosts path",
+     "listSocialConnections path",
+     "removeMember path",
+     "revokeInvitation path",
+     "startOAuthConnection path",
+     "updateWorkspace path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1members~1{membershipId}/parameters/1/schema",
+    "request": [
+     "changeMemberRole path",
+     "removeMember path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1invitations~1{invitationId}/parameters/1/schema",
+    "request": [
+     "revokeInvitation path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/BrandId/schema",
+    "request": [
+     "createBrandProfileVersion path",
+     "createKnowledgeSource path",
+     "getBrand path",
+     "getBrandProfileVersion path",
+     "getCurrentBrandProfile path",
+     "listBrandProfileVersions path",
+     "listBrandRuleVersions path",
+     "listBrandRules path",
+     "listKnowledgeSources path",
+     "putBrandRule path",
+     "restoreBrandProfileVersion path",
+     "updateBrand path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1knowledge-sources~1{sourceId}/parameters/0/schema",
+    "request": [
+     "deleteKnowledgeSource path",
+     "getKnowledgeSource path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1knowledge-sources~1{sourceId}:reingest/parameters/0/schema",
+    "request": [
+     "reingestKnowledgeSource path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/ConnectionId/schema",
+    "request": [
+     "disconnectConnection path",
+     "getSocialConnection path",
+     "listWebhookSubscriptions path",
+     "reauthorizeConnection path",
+     "resubscribeWebhooks path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/AccountId/schema",
+    "request": [
+     "getConnectedAccount path",
+     "listCapabilitySnapshots path",
+     "probeCapabilities path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1pauses/get/parameters/0/schema",
+    "request": [
+     "listPauses query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1pauses~1{pauseId}:resume/parameters/0/schema",
+    "request": [
+     "resumePause path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/CampaignId/schema",
+    "request": [
+     "getCampaign path",
+     "updateCampaign path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1content-pillars~1{pillarId}/parameters/0/schema",
+    "request": [
+     "updateContentPillar path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1content-items/get/parameters/1/schema",
+    "request": [
+     "listContentItems query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/ContentItemId/schema",
+    "request": [
+     "createContentVersion path",
+     "getContentItem path",
+     "getContentVersion path",
+     "listContentVersions path",
+     "updateContentItem path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1content-items~1{itemId}~1versions~1{versionId}/parameters/1/schema",
+    "request": [
+     "getContentVersion path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/AssetId/schema",
+    "request": [
+     "completeAssetUpload path",
+     "deleteAsset path",
+     "getAsset path",
+     "updateAsset path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/ApprovalId/schema",
+    "request": [
+     "approveRequest path",
+     "createExternalApprovalLink path",
+     "getApprovalRequest path",
+     "listExternalApprovalLinks path",
+     "rejectRequest path",
+     "requestChanges path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1approval-events/get/parameters/0/schema",
+    "request": [
+     "listApprovalEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1approval-events/get/parameters/1/schema",
+    "request": [
+     "listApprovalEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1external-links~1{linkId}:revoke/parameters/0/schema",
+    "request": [
+     "revokeExternalApprovalLink path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/parameters/2/schema",
+    "request": [
+     "listPublishJobs query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/PublishJobId/schema",
+    "request": [
+     "cancelPublishJob path",
+     "getPublishJob path",
+     "listPublishAttempts path",
+     "resolveUnknownOutcome path",
+     "retryPublishJob path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1calendar/get/parameters/2/schema",
+    "request": [
+     "getCalendar query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1calendar/get/parameters/3/schema",
+    "request": [
+     "getCalendar query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1published-posts~1{postId}/parameters/0/schema",
+    "request": [
+     "getPublishedPost path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/parameters/2/schema",
+    "request": [
+     "listPostMetrics query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/parameters/AssistedTaskId/schema",
+    "request": [
+     "completeAssistedTask path",
+     "getAssistedTask path",
+     "getPublishKit path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events/get/parameters/0/schema",
+    "request": [
+     "listAuditEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events/get/parameters/2/schema",
+    "request": [
+     "listAuditEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events/get/parameters/3/schema",
+    "request": [
+     "listAuditEvents query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events~1{eventId}/parameters/0/schema",
+    "request": [
+     "getAuditEvent path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1audit-events:export/post/requestBody/content/application~1json/schema/properties/workspace_id",
+    "request": [
+     "exportAuditEvents body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1data-requests~1{requestId}/parameters/0/schema",
+    "request": [
+     "getDataRequest path"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1events/get/parameters/0/schema",
+    "request": [
+     "streamEvents query"
+    ],
+    "response_ops": 0
+   }
+  ],
+  "email": [
+   {
+    "site": "#/components/schemas/OtpStartRequest/properties/email",
+    "request": [
+     "startOtp body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/OtpVerifyRequest/properties/email",
+    "request": [
+     "verifyOtp body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/InvitationCreate/properties/email",
+    "request": [
+     "createInvitation body"
+    ],
+    "response_ops": 0
+   }
+  ],
+  "uri": [
+   {
+    "site": "#/components/schemas/KnowledgeSourceCreate/properties/url",
+    "request": [
+     "createKnowledgeSource body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/OAuthStartResponse/properties/authorize_url",
+    "request": [],
+    "response_ops": 2
+   },
+   {
+    "site": "#/components/schemas/ContentVersionCreate/properties/body/properties/variants/items/properties/link_url",
+    "request": [
+     "createContentItem body",
+     "createContentVersion body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/Asset/properties/read_url",
+    "request": [],
+    "response_ops": 5
+   },
+   {
+    "site": "#/components/schemas/AssetUploadGrant/properties/upload/properties/url",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ExternalApprovalLinkIssued/properties/url",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/ExternalApproval/properties/content/properties/media/items/properties/url",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/UnknownOutcomeResolution/properties/platform_post_url",
+    "request": [
+     "resolveUnknownOutcome body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/PlatformPost/properties/platform_url",
+    "request": [],
+    "response_ops": 3
+   },
+   {
+    "site": "#/components/schemas/PublishKit/properties/media/items/properties/url",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/PublishKit/properties/deep_link",
+    "request": [],
+    "response_ops": 1
+   },
+   {
+    "site": "#/components/schemas/AssistedTaskComplete/properties/platform_post_url",
+    "request": [
+     "completeAssistedTask body"
+    ],
+    "response_ops": 0
+   }
+  ],
+  "date": [
+   {
+    "site": "#/components/schemas/Campaign/properties/starts_on",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/Campaign/properties/ends_on",
+    "request": [],
+    "response_ops": 4
+   },
+   {
+    "site": "#/components/schemas/CampaignCreate/properties/starts_on",
+    "request": [
+     "createCampaign body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/CampaignCreate/properties/ends_on",
+    "request": [
+     "createCampaign body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/CampaignUpdate/properties/starts_on",
+    "request": [
+     "updateCampaign body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/components/schemas/CampaignUpdate/properties/ends_on",
+    "request": [
+     "updateCampaign body"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/parameters/0/schema",
+    "request": [
+     "listPostMetrics query"
+    ],
+    "response_ops": 0
+   },
+   {
+    "site": "#/paths/~1workspaces~1{workspaceId}~1analytics~1posts/get/parameters/1/schema",
+    "request": [
+     "listPostMetrics query"
+    ],
+    "response_ops": 0
+   }
+  ]
+ }
+}
