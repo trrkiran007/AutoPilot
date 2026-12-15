@@ -287,6 +287,22 @@ the `AutonomySettings` read-side shapes. Spec: `docs/03-build-pack/CONTRACT-PIPE
 | B0R2-CD2 | Copy-drift ruling, restated in full (supplements B0R2-CD) | "Keep the duplicated contract schemas explicitly defined in full. Do not refactor them into `$ref` or `allOf` compositions at this stage. Their duplication is accepted, but schema drift is not." B1 must include automated structural-equivalence tests ensuring: "`AuditEventDetail` retains the same 11 shared properties and definitions as `AuditEvent`." "`AutonomySettingsWrite.overrides.items`, `quiet_hours` and `frequency` remain structurally identical to their corresponding read-side definitions in `AutonomySettings`." "Independent mutations to either copy cause the relevant test to fail." "These checks are mandatory B1 acceptance criteria, not optional diagnostics." | Decided (owner, 2026-12-14); mandatory B1 acceptance criterion AC-68 | Spec AC-68 |
 
 
+### ARC-001 timing acceptance (AC-55(b), AC-55(c)), decided 2026-12-15
+
+The owner ruled on QA's timing proposal: "APPROVED WITH THE FOLLOWING CLARIFICATIONS." Spec:
+`docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md` AC-55 ("AC-55 expected responses", "Timing measurement").
+
+| ID | Subject | Owner's ruling (verbatim) | Status | Where |
+|---|---|---|---|---|
+| T-55c | 200 ms checks (AC-55(c), node-limits) | "Approve the 40-request sequential measurement, 5 warm-ups, nearest-rank p95 below 200 ms (38th smallest), and maximum below 1,000 ms. Every request must still produce its individually specified response, and the handler-invocation counter must remain unchanged." | Approved (owner, 2026-12-15) | QA tests in PR #15 (`node-limits.test.ts`) and PR #16 (`boundary-regex.spec.ts`) |
+| T-55map | Expected response per input | "1 MB query/path/header: transport rejection (431 or reset), no envelope. 1 MB body exceeding the parser limit: 413 `payload_too_large`. 12 KB query/path/header fitting within the request head: 422 `validation_failed`. Any request head exceeding 16 KiB: 431 or reset, no envelope." "Resolve the contradictory 1 MB query assertions currently in PR #16. Do not retain an application-envelope expectation for an input that Node rejects at the transport layer." | Approved (owner, 2026-12-15) | PR #16 |
+| T-55b | 5 ms check (AC-55(b)) | "Approve one warm-up per exact probe input, followed by one measured execution, with every measured probe still strictly below 5 ms. No percentile relaxation." | Approved (owner, 2026-12-15) | `tests/contracts/regex.test.ts` |
+| T-iso | Isolation | "Run the timing suite as a separate, serial phase after the ordinary tests. Prevent other test, container, database or installation jobs from running concurrently on the same host." | Approved (owner, 2026-12-15) | QA's Vitest configuration; the CI step is B2's |
+| T-evid | Evidence | "These approvals establish the acceptance criteria, not proof of implementation. Preserve the proposed tests' correctness assertions. Re-run the measurements on CI and against the actual B3 implementation; the Express stand-in results are preliminary evidence only." "Do not weaken or remove additional assertions without a separate owner decision." | Recorded; evidence pending | CI runs and the B3 PR |
+
+Also decided 2026-12-15, **AC-6 amendment**: "Keep the SHA-256 contract hash in every generated file's provenance
+banner. Do not remove it or move it exclusively to MANIFEST.json." Amended AC-6 text: spec §3.1.
+
 ## Open questions
 
 | ID | Question | Owner | Status |

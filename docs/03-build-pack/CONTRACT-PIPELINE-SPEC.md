@@ -429,7 +429,7 @@ Whether orval ignores `x-bp-object-class` cleanly is B0 test T11 (it does, as di
 packages/contracts/
   package.json          exports "." (index), "./types", "./zod", "./client", "./operations"; exact pins
   orval.config.ts       zod output settings (§2.2)
-  conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); starts empty
+  conformance-exceptions.yaml   reviewed list of known zod/contract differences (§2.7); exactly V1–V5 (D-3)
   scripts/generate.ts   orchestrates the lint gate → openapi-typescript (redocly.generate.yaml) → orval → operations table → Prettier → banner → manifest
   scripts/check.ts      §2.1 contracts:check
   scripts/lint-baseline.ts   §2.3.3 baseline and exception check
@@ -544,7 +544,9 @@ and never to an error tracker with a body or local variables attached.
 A global exception filter emits the envelope for `validation_failed` (422), `unsupported_media_type` (415),
 `payload_too_large` (413, from the body parser's size limit, so oversized input never reaches a regex; AC-55) and
 `internal_error` (500, the generic body of §2.5.3), and nothing else in this story. `correlation_id` echoes a valid `X-Correlation-Id` request
-header (`^[A-Za-z0-9-]{8,64}$`) or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header.
+header or is a new UUID v4, and is sent back in the `X-Correlation-Id` response header. "Valid" means a UUID: the
+contract's `CorrelationId` response header is `format: uuid` and is normative (owner, ARC-001-B1 round 2, F2), so a
+request value that is not a UUID is never echoed.
 
 ### 2.6 Preventing and detecting manual edits
 
@@ -575,7 +577,10 @@ Two generators read one contract. Three checks keep them honest:
    `maxLength`, `minimum`, `maximum`, `maxItems` and `format`; `null` where not nullable; wrong JSON type). Ajv
    (2020-12, with formats) and the generated zod must give the same accept or reject result for every instance.
 3. **Exceptions are reviewed.** `conformance-exceptions.yaml` lists each allowed difference with schema pointer,
-   instance class, reason and the PR that added it. It starts empty. A difference not listed fails; an entry without
+   instance class, reason and the PR that added it. It holds exactly V1–V5, the differences the owner accepted at the
+   D-3 closure (2026-12-15: "Accept as explicit Zod-versus-JSON-Schema exceptions. Keep current Zod behavior."), and
+   nothing else; any addition needs its own owner approval. V6–V8 are product email policy (zod and Ajv both reject)
+   and V9–V12 are tightened in QA's Ajv harness, so neither is an entry. A difference not listed fails; an entry without
    a reason fails; an entry that no longer matches any difference fails (so stale exceptions are removed).
 
 Expected first differences, for the B0 trial to settle (T5, T6): zod's `email` and Ajv's `email` formats differ in edge cases;
@@ -628,7 +633,9 @@ infrastructure that every feature, content or platform, imports).
    closed object nodes (the `getHealth` 200 body, `ValidationFailedDetails` and its `field_errors` item), so the full
    C-1 contract has **179 object nodes, 155 closed**; QA regenerates the inventory from it (AC-53).
 4. Add `maxLength` to the 14 string schemas that have a `pattern` but no length limit (`rule/pattern-has-max-length`,
-   AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers.
+   AC-55). Each limit is the longest string the pattern can match, or 64 for open-ended identifiers. (14 is the C0
+   count. C-1 also copied `quiet_hours.start` and `.end`, with their `maxLength`, into `AutonomySettingsWrite`, so
+   the C-1 contract has **16 pattern sites**; AC-55 lists them.)
 5. Optional, to shrink the baseline: tag descriptions (24 entries).
 
 C0 (the OAuth callback, PR #7) merges before C-1. C-1 is independent of P-010 (the BP-SCHEMA-B15 contract PR). Either may merge first; the pipeline regenerates.
@@ -856,10 +863,18 @@ route table is exactly `{ GET /api/v1/health → getHealth }`.
 **AC-5 Health conforms.** `GET /api/v1/health` returns `200`, a body that the generated `getHealth` response schema
 and Ajv both accept, and an `X-Correlation-Id` header.
 
-**AC-6 Generated files are derived only from the contract.** Changing a description-only string in a scratch copy
-changes only the generated files that embed descriptions (or none), and changes the manifest's contract hash. No
-generated file contains a value that is not traceable to the contract or the generator versions (no host, path, user
-or time).
+**AC-6 Generated files are derived only from the contract.** (Amended by the owner, 2026-12-15; the §2.6 banner,
+with the contract's sha256 in every generated file, stays mandatory.) A description-only contract change may update
+the source SHA-256 in every generated file's first provenance-banner line and the corresponding contract and
+generated-file hashes in `MANIFEST.json`. After normalising only the source SHA-256 value in that first banner line:
+
+- `operations.gen.ts` and `type-conformance.gen.ts` remain byte-identical.
+- Description-bearing outputs change only where they actually embed the changed description.
+- `MANIFEST.json` changes only in the relevant contract and generated-output hashes.
+- Generator versions, configuration, runtime code and all unrelated content remain unchanged.
+
+Regression tests verify each of these conditions. No generated file contains a value that is not traceable to the
+contract or the generator versions (no host, path, user or time).
 
 ### 3.2 R2: deterministic generation
 
@@ -954,7 +969,7 @@ with an undeclared field (`internal_note: "SYNTHETIC-SECRET"`), and then one wit
 **AC-27 Errors never echo input.** For AC-19 to AC-25, the response body never contains the submitted value
 (`"not-an-email"`, the 255-character address, `abc`, `SYNTHETIC-SECRET`).
 
-**AC-28 Correlation ID.** A valid `X-Correlation-Id: synth-corr-0001` is echoed in the header and in
+**AC-28 Correlation ID.** A valid `X-Correlation-Id: 5b0c7a42-3c1e-4f6b-9d28-7e1a4c9f0b13` (a SYNTHETIC UUID) is echoed in the header and in
 `error.correlation_id`. **(neg)** An invalid one (`<script>`, or 200 characters) is replaced by a fresh UUID v4.
 
 **AC-29 Every error the boundary emits is a valid envelope.** All error bodies from AC-19 to AC-28 pass the `Error`
@@ -1136,14 +1151,77 @@ const and enum values, link parameter values) and name-keyed map keys.
 
 The reference implementation is `inventory.mjs` (B0 evidence §1, walker self-test).
 
-**AC-55 Pathological regex input is bounded.** For each of the 14 contract patterns (§2.10 item 4): (a) a static
+**AC-55 Pathological regex input is bounded.** For each of the 16 pattern sites of the C-1 contract (9 distinct
+patterns; the inventory below): (a) a static
 check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the pattern safe; (b) the generated zod
 schema, given adversarial strings (the pattern's near-miss repeated to its `maxLength`, then to 10 times its
 `maxLength`, then 1 MB), returns within **5 ms per input** on the CI runner, and over-length strings are rejected by
 `maxLength` before the pattern runs; (c) over HTTP, a 1 MB value in a patterned query, path or header parameter, and
-in a patterned body field, gets a `4xx` envelope within **200 ms** (`413 payload_too_large` or `422`). **(mut)** A
+in a patterned body field, is rejected within **200 ms**, at the boundary that owns it (below), measured as stated
+under "Timing measurement" below. **(mut)** A
 scratch contract with `pattern: "^(a+)+$"` fails (a). *(The body-size limit itself is BE-001's; this AC needs only
 that one exists and returns the envelope.)*
+
+AC-55(c) distinguishes two boundaries (owner, ARC-001-B1 round 2, F4):
+- **Application-level validation failures return the API error envelope.** A patterned body field of 1 MB gets
+  `413 payload_too_large` (body parser limit) or `422 validation_failed`, as an `Error` envelope. A patterned query,
+  path or header value that fits in the request head but fails its `maxLength` or `pattern` gets `422`, as an
+  envelope.
+- **A request head over the HTTP parser's limit is rejected at the transport boundary**, before NestJS or the
+  application sees it, and gets no envelope: Node answers `431 Request Header Fields Too Large` with an empty body,
+  or resets the connection while the client is still sending. A 1 MB query, path or header value is always this
+  case. The configured limit is Node 24.18.0's default `http.maxHeaderSize`, **16,384**, which
+  `apps/api/src/main.ts` does not override (NestJS 12.6.3, Express 5.3.0). This spec does not state a byte-exact
+  head limit: what Node's parser counts against that setting was not established, and the measured effective limit
+  is slightly above it. Measurements on Node 24.18.0, 2026-12-15:
+  - QA's node-limits probe: the largest accepted request head was about **16,406 bytes**.
+  - bp-architect's check (the built `apps/api`, raw sockets), which measured the size of one query or header
+    **value**, not the whole head: a 16,200-byte value gets `200`; 16,384-byte and 17,000-byte values get `431` with
+    an empty body; 64 KiB and 1 MiB values get a connection reset within 1 ms.
+
+**AC-55 expected responses (owner, 2026-12-15).** Each input has exactly one expected outcome:
+- a 1 MB query, path or header value: transport rejection (`431` or a reset connection), no envelope;
+- a 1 MB body that exceeds the body parser's limit: `413 payload_too_large`, as an envelope;
+- a 12 KB query, path or header value that fits in the request head: `422 validation_failed`, as an envelope;
+- any request head over 16 KiB: `431` or a reset connection, no envelope.
+
+No test expects an application envelope for an input that Node rejects at the transport layer.
+
+**Timing measurement (owner, 2026-12-15).** These criteria say what is measured; they are not evidence that it is met.
+- **AC-55(c) and the node-limits checks:** for each rejection path, 5 unmeasured warm-up requests, then 40 measured
+  requests sent one after another to the same running server. Each of the 40 is asserted individually: it gets its
+  expected response above, and the handler-invocation counter, read before and after the 40, does not change. The
+  nearest-rank 95th percentile of the 40 response times (the 38th smallest) is under 200 ms, and the slowest is under
+  1,000 ms.
+- **AC-55(b):** one warm-up per exact probe input, then one measured execution; every measured probe is strictly under
+  5 ms. No percentile relaxation.
+- **Isolation:** the wall-clock tests run as a separate, serial phase after the ordinary tests, and no other test,
+  container, database or installation job runs at the same time on the same host.
+- **Evidence still owed:** these measurements are re-run on the CI runner and against the real B3 boundary. Results
+  from the Express stand-in are preliminary.
+
+  The limit is not raised.
+
+Pattern sites (C-1 contract, 16):
+
+| Pointer | Pattern | maxLength |
+|---|---|---|
+| `#/components/schemas/Job/properties/id` | `^job_[0-9A-Za-z]+$` | 64 |
+| `#/components/schemas/OtpVerifyRequest/properties/code` | `^[0-9]{6}$` | 6 |
+| `#/components/schemas/Tenant/properties/gstin` | `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$` | 15 |
+| `#/components/schemas/Workspace/properties/slug` | `^[a-z0-9-]{3,48}$` | 48 |
+| `#/components/schemas/WorkspaceCreate/properties/slug` | `^[a-z0-9-]{3,48}$` | 48 |
+| `#/components/schemas/PolicyRuleWrite/properties/rule_key` | `^[a-z][a-z0-9_.-]{1,63}$` | 64 |
+| `#/components/schemas/AutonomySettings/properties/quiet_hours/properties/start` | `^([01][0-9]\|2[0-3]):[0-5][0-9]$` | 5 |
+| `#/components/schemas/AutonomySettings/properties/quiet_hours/properties/end` | same | 5 |
+| `#/components/schemas/AutonomySettingsWrite/properties/quiet_hours/properties/start` | same | 5 |
+| `#/components/schemas/AutonomySettingsWrite/properties/quiet_hours/properties/end` | same | 5 |
+| `#/components/schemas/Asset/properties/sha256` | `^[a-f0-9]{64}$` | 64 |
+| `#/components/schemas/AssetUploadCreate/properties/sha256` | `^[a-f0-9]{64}$` | 64 |
+| `#/components/parameters/RuleKey/schema` | `^[a-z][a-z0-9_.-]{1,63}$` | 64 |
+| `#/paths/~1usage/get/parameters/1/schema` | `^\d{4}-\d{2}$` | 7 |
+| `#/paths/~1jobs~1{jobId}/parameters/0/schema` | `^job_[0-9A-Za-z]+$` | 64 |
+| `#/paths/~1jobs~1{jobId}/get/parameters/0/schema` | `^wait=([0-9]\|10)$` | 7 |
 
 **AC-56 Safe error responses.** For every error response the boundary can produce (`422`, `415`, `413`, `500`):
 the body is a valid envelope (AC-29); it never contains the submitted value (AC-27); and it never contains a stack
@@ -1381,6 +1459,29 @@ Removed or weakened: none.
 `AutonomySettingsWrite`/`AutonomySettings`, a mandatory `contracts:lint` validator with one-side-only negative
 tests). Removed or weakened: none.
 
+**ARC-001-B1 round 2 corrections (2026-12-15; documentation only, owner rulings F2–F4).**
+- **Changed (F2):** §2.5.4, AC-28 and §4 used the non-UUID example `synth-corr-0001`; the contract's `CorrelationId`
+  is `format: uuid` and stays normative, so a valid correlation id is a UUID.
+- **Changed (F3):** AC-55 counted 14 patterns, the C0 count of §2.10 item 4. The C-1 contract has 16 pattern sites
+  (9 distinct); the inventory is listed under AC-55. No pattern is removed or changed.
+- **Changed (F4):** AC-55(c) separates application validation failures (envelope) from request heads over Node's
+  parser limit (`http.maxHeaderSize` 16,384; effective accepted head measured at about 16,406 bytes; `431` or a
+  reset, no envelope), with the runtime measurements. The limit is not raised.
+- **Changed:** `conformance-exceptions.yaml` holds exactly V1–V5 (D-3), not "starts empty".
+
+Removed or weakened: AC-55(c) no longer expects an error envelope for a 1 MB query, path or header value, because such
+a request never reaches the application; it now expects transport-level rejection within 200 ms (owner ruling F4).
+No other AC or assertion is removed or weakened.
+
+**AC-6 and AC-55 timing (owner, 2026-12-15).**
+- **Changed:** AC-6 allows the banner's contract sha256 to change on a description-only edit, with the conditions in
+  AC-6. §2.6 is unchanged.
+- **Changed:** AC-55 states one expected response per input, and how the 200 ms and 5 ms bounds are measured.
+
+Removed or weakened, disclosed: the 200 ms bound of AC-55(c) is asserted on the 95th percentile of 40 warmed requests,
+with a 1,000 ms ceiling, instead of on every request: up to 2 of 40 may take 200 ms or more. Per-request correctness
+and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is not relaxed.
+
 ---
 
 ## 4. Test harness contract
@@ -1392,7 +1493,8 @@ tests). Removed or weakened: none.
   AC-41) are demonstrated once in throwaway PRs or branches and linked from the story PR, then closed unmerged.
 - **Oracle.** The differential test loads the contract with its own YAML parser and Ajv 2020-12; it does not import
   `operations.gen.ts`, so a bug in our generator cannot hide itself.
-- **Fixtures.** SYNTHETIC values only: emails under `example.test`, job IDs `job_SYNTH*`, correlation IDs `synth-*`.
+- **Fixtures.** SYNTHETIC values only: emails under `example.test`, job IDs `job_SYNTH*`, correlation IDs SYNTHETIC UUIDs (the contract's
+  `CorrelationId` is `format: uuid`; §2.5.4).
 - **Pass signal.** `pnpm test` exits 0 and prints the differential corpus size and exception count.
 - **Independence (D-019).** `bp-qa` authors its tests independently, from this spec, before seeing the
   implementation, and commits them before the implementation branch merges (AC-63). It must disclose every removed or
@@ -1482,6 +1584,10 @@ before that. D-4 carries the status the owner set in the second review (2026-12-
 | D-11 | Lint baseline. | "Approve only after documenting the lint rules, severity levels, warning baseline and exception policy." | **Approved with conditions; conditions pending** | Documentation is §2.3 and Appendix C; the owner reviews it. Then AC-60 and AC-61 pass in B1/B2. **PR #8 (C-1), 2026-12-14:** E-2 "Approve."; E-3 "Approve."; baseline "Approve." (134, captured at the C1 base, frozen when C1 merges); the four non-configurable D-4 checks deferred to B1, "Approve conditionally", with the safeguards of AC-65 and the interim rule of §2.3.4 (AC-66); E-3 stale-suppression check AC-67. Recorded verbatim in `DECISIONS.md`. |
 | D-12 | `openapi-typescript` peers TypeScript 5; repo is on 6.0. | "Conditional approval. Prove actual compatibility with TypeScript 6; compiler success alone is not sufficient." | **Approved with conditions; conditions pending** | The three proofs of §2.12 (AC-59), recorded in B1; the owner reviews them. Preliminary: TS 5.9.3 and 6.0.3 give byte-identical output (scratch). |
 | D-13 | Toolchain (PR #5 F1, ADR-0019). | "Conditional approval. Verify exact pinned Node, pnpm, TypeScript and generator versions in CI." | **Approved with conditions; conditions pending** | CI `toolchain` job (§2.13) passing with its mutation cases (AC-58), built in B2. |
+
+**AC-6 amendment (owner, 2026-12-15), verbatim:** "Keep the SHA-256 contract hash in every generated file's
+provenance banner. Do not remove it or move it exclusively to MANIFEST.json." The amended AC-6 text in §3.1 is the
+owner's wording. "Update AC-6 in PR #14. Preserve §2.6's mandatory generated-file banner requirement."
 
 **Separate instruction, recorded:** "Resolve the OAuth callback success-response defect in a separate contract PR
 before implementing ARC-001." Done as ARC-001-C0 (PR #7), waiting for the owner's merge.
