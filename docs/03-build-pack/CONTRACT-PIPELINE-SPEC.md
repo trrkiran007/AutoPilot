@@ -1157,7 +1157,8 @@ check with a ReDoS analyser (`recheck`, exact pin chosen by `bp-qa`) reports the
 schema, given adversarial strings (the pattern's near-miss repeated to its `maxLength`, then to 10 times its
 `maxLength`, then 1 MB), returns within **5 ms per input** on the CI runner, and over-length strings are rejected by
 `maxLength` before the pattern runs; (c) over HTTP, a 1 MB value in a patterned query, path or header parameter, and
-in a patterned body field, is rejected within **200 ms**, at the boundary that owns it (below). **(mut)** A
+in a patterned body field, is rejected within **200 ms**, at the boundary that owns it (below), measured as stated
+under "Timing measurement" below. **(mut)** A
 scratch contract with `pattern: "^(a+)+$"` fails (a). *(The body-size limit itself is BE-001's; this AC needs only
 that one exists and returns the envelope.)*
 
@@ -1177,6 +1178,27 @@ AC-55(c) distinguishes two boundaries (owner, ARC-001-B1 round 2, F4):
   - bp-architect's check (the built `apps/api`, raw sockets), which measured the size of one query or header
     **value**, not the whole head: a 16,200-byte value gets `200`; 16,384-byte and 17,000-byte values get `431` with
     an empty body; 64 KiB and 1 MiB values get a connection reset within 1 ms.
+
+**AC-55 expected responses (owner, 2026-12-15).** Each input has exactly one expected outcome:
+- a 1 MB query, path or header value: transport rejection (`431` or a reset connection), no envelope;
+- a 1 MB body that exceeds the body parser's limit: `413 payload_too_large`, as an envelope;
+- a 12 KB query, path or header value that fits in the request head: `422 validation_failed`, as an envelope;
+- any request head over 16 KiB: `431` or a reset connection, no envelope.
+
+No test expects an application envelope for an input that Node rejects at the transport layer.
+
+**Timing measurement (owner, 2026-12-15).** These criteria say what is measured; they are not evidence that it is met.
+- **AC-55(c) and the node-limits checks:** for each rejection path, 5 unmeasured warm-up requests, then 40 measured
+  requests sent one after another to the same running server. Each of the 40 is asserted individually: it gets its
+  expected response above, and the handler-invocation counter, read before and after the 40, does not change. The
+  nearest-rank 95th percentile of the 40 response times (the 38th smallest) is under 200 ms, and the slowest is under
+  1,000 ms.
+- **AC-55(b):** one warm-up per exact probe input, then one measured execution; every measured probe is strictly under
+  5 ms. No percentile relaxation.
+- **Isolation:** the wall-clock tests run as a separate, serial phase after the ordinary tests, and no other test,
+  container, database or installation job runs at the same time on the same host.
+- **Evidence still owed:** these measurements are re-run on the CI runner and against the real B3 boundary. Results
+  from the Express stand-in are preliminary.
 
   The limit is not raised.
 
@@ -1450,6 +1472,15 @@ tests). Removed or weakened: none.
 Removed or weakened: AC-55(c) no longer expects an error envelope for a 1 MB query, path or header value, because such
 a request never reaches the application; it now expects transport-level rejection within 200 ms (owner ruling F4).
 No other AC or assertion is removed or weakened.
+
+**AC-6 and AC-55 timing (owner, 2026-12-15).**
+- **Changed:** AC-6 allows the banner's contract sha256 to change on a description-only edit, with the conditions in
+  AC-6. §2.6 is unchanged.
+- **Changed:** AC-55 states one expected response per input, and how the 200 ms and 5 ms bounds are measured.
+
+Removed or weakened, disclosed: the 200 ms bound of AC-55(c) is asserted on the 95th percentile of 40 warmed requests,
+with a 1,000 ms ceiling, instead of on every request: up to 2 of 40 may take 200 ms or more. Per-request correctness
+and the handler-never-runs check are not relaxed. The 5 ms bound of AC-55(b) is not relaxed.
 
 ---
 
