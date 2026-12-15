@@ -82,17 +82,29 @@ not_validated_locations:
       Response header schemas (CorrelationId, ETag, Location, RateLimit-*, Retry-After, Set-Cookie, Cache-Control).
       orval generates no zod for response headers, and the API boundary validates response bodies only (spec
       §2.5.3). The server sets these headers itself; they are not input.
-    approved_by: product owner (approves by merging the ARC-001-B1 PR; proposed by bp-architect)
-    approved_on: pending owner merge of ARC-001-B1
-    decision: spec §2.5.3 (response bodies are the validated part)
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: >-
+      spec §2.5.3 (response bodies are the validated part); owner ruling L-1, 2026-12-15 (docs/DECISIONS.md, B1-L1):
+      covers only the response-header validation boundary. It does not exempt incoming request-header parameters,
+      does not let server-generated headers violate their schemas, and does not excuse security-sensitive headers
+      from conformance tests; HTTP response-conformance tests stay required as features land.
   - id: L-2
     class: response-2xx-non-json
     reason: >-
       Two non-JSON success bodies: GET /events (text/event-stream) and GET /webhooks/{provider} (text/plain, the
       provider's verification challenge). orval's zod output covers JSON bodies only; neither is a request input.
-    approved_by: product owner (approves by merging the ARC-001-B1 PR; proposed by bp-architect)
-    approved_on: pending owner merge of ARC-001-B1
-    decision: spec §2.5.2 and §2.5.3 (JSON bodies are the validated part); webhooks are excluded until their story
+    approved_by: product owner
+    approved_on: '2026-12-15'
+    decision: >-
+      spec §2.5.2 and §2.5.3 (JSON bodies are the validated part); owner ruling L-2, 2026-12-15 (docs/DECISIONS.md,
+      B1-L2): approved only for these two top-level non-JSON 2xx bodies, which generated zod response schemas do not
+      validate. Request parameters are not exempt. SSE and webhook-challenge tests stay required. It does not approve
+      the Proposed event catalogue in events.md.
+    # The gate covers exactly these operation / status / media-type pairs; any other non-JSON 2xx body fails.
+    scope:
+      - { operation: GET /events, status: '200', media_type: text/event-stream }
+      - { operation: 'GET /webhooks/{provider}', status: '200', media_type: text/plain }
 
 # Part 2. Constructs orval 8.53.0 itself reports, with `unsupported: 'error'`, as validated more loosely than the
 # contract says. Each pointer is listed; a new pointer, or a new kind of construct, fails until reviewed here.

@@ -41,9 +41,70 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const days = (a: string, b: string): number =>
   (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000;
 
-/** sha256 of the canonical JSON of each scope pointer's value (absent pointers hash as null). */
+/**
+ * Keys removed before fingerprinting a review scope (owner, E-2 vs AC-6, option (a), 2026-12-15): documentation
+ * only, never behaviour. Exactly these five; everything else (parameters, request bodies, response codes and
+ * schemas, security, operationId, validation keywords, `$ref`s, vendor extensions) stays in the fingerprint.
+ */
+export const ANNOTATION_KEYS: ReadonlySet<string> = new Set([
+  'description',
+  'summary',
+  'example',
+  'examples',
+  'externalDocs',
+]);
+
+/**
+ * OpenAPI / JSON Schema mappings whose keys are names, not keywords: a property called `description`, a media type,
+ * a status code or a header name is part of the contract, so annotation keys are not removed directly inside these.
+ */
+const NAME_MAPS: ReadonlySet<string> = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas',
+  'dependentRequired',
+  'content',
+  'encoding',
+  'headers',
+  'responses',
+  'links',
+  'callbacks',
+  'variables',
+  'scopes',
+  'mapping',
+  'schemas',
+  'parameters',
+  'requestBodies',
+  'securitySchemes',
+  'pathItems',
+]);
+
+/** The value with every annotation key removed at every depth, name maps excepted. */
+export function withoutAnnotations(v: unknown, nameMap = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => withoutAnnotations(x));
+  if (!isObj(v)) return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (!nameMap && ANNOTATION_KEYS.has(k)) continue;
+    // Inside a name map each value is a definition (schema, media type, response...), so its keys are keywords.
+    out[k] = withoutAnnotations(x, !nameMap && NAME_MAPS.has(k));
+  }
+  return out;
+}
+
+/**
+ * sha256 of the canonical JSON of each scope pointer's value with annotations removed (`withoutAnnotations`;
+ * absent pointers hash as null). A description, summary or example edit does not fire a review trigger; any
+ * behavioural change does.
+ */
 export function scopeFingerprint(doc: unknown, scope: string[]): string {
-  return sha256(scope.map((p) => `${p}=${canonicalJson(getPtr(doc, p) ?? null)}`).join('\n'));
+  return sha256(
+    scope
+      .map((p) => `${p}=${canonicalJson(withoutAnnotations(getPtr(doc, p) ?? null))}`)
+      .join('\n'),
+  );
 }
 
 interface Entry {

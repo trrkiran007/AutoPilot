@@ -29,6 +29,31 @@ export interface OrvalEntry {
   approved_on: string;
 }
 
+/**
+ * A location class the zod pipeline does not validate. `scope`, when present, narrows the entry to exact
+ * operation / status / media-type pairs: only schemas under those response bodies are covered. Required for
+ * `response-2xx-non-json`, so an approval of named bodies never extends to a new one (owner, L-2, 2026-12-15).
+ */
+export interface LocationEntry {
+  id: string;
+  class: string;
+  approved_on: string;
+  scope?: Array<{ operation: string; status: string; media_type: string }>;
+}
+
+/** Classes whose entries must name their exact operations (`scope`). */
+export const SCOPED_CLASSES = new Set(['response-2xx-non-json']);
+
+/** The schema pointer a scope item covers: `#/paths/<path>/<method>/responses/<status>/content/<media>/schema`. */
+export function scopePointer(item: {
+  operation: string;
+  status: string;
+  media_type: string;
+}): string {
+  const [method = '', path = ''] = item.operation.split(' ');
+  return `#/paths/${esc(path)}/${method.toLowerCase()}/responses/${item.status}/content/${esc(item.media_type)}/schema`;
+}
+
 export interface RefinementEntry {
   id: string;
   construct: string;
@@ -39,7 +64,7 @@ export interface RefinementEntry {
 export interface Register {
   supported: { schema_keywords: string[]; formats: string[]; types: string[] };
   refinements: RefinementEntry[];
-  not_validated_locations: Array<{ id: string; class: string; approved_on: string }>;
+  not_validated_locations: LocationEntry[];
   orval_reported: OrvalEntry[];
 }
 
@@ -78,6 +103,29 @@ export function readRegister(
   locs.forEach((e, i) => {
     if (!isObj(e)) return fail(`#/not_validated_locations/${i}`, 'entry is not a mapping');
     reviewed(e, `#/not_validated_locations/${i}`, ['class']);
+    const sc = e.scope;
+    if (sc !== undefined) {
+      const ok =
+        Array.isArray(sc) &&
+        sc.length > 0 &&
+        sc.every(
+          (x) =>
+            isObj(x) &&
+            typeof x.operation === 'string' &&
+            /^(GET|PUT|POST|DELETE|PATCH|HEAD|OPTIONS|TRACE) \/\S*$/.test(x.operation) &&
+            str(x.status) &&
+            str(x.media_type),
+        );
+      if (!ok)
+        fail(
+          `#/not_validated_locations/${i}/scope`,
+          'scope must be a non-empty list of { operation: "<METHOD> <path>", status, media_type }',
+        );
+    } else if (SCOPED_CLASSES.has(String(e.class)))
+      fail(
+        `#/not_validated_locations/${i}`,
+        `class ${String(e.class)} needs a scope naming each operation, status and media type it covers`,
+      );
   });
   const refinements = Array.isArray(raw.refinements) ? raw.refinements : [];
   const ids = new Set<string>();
@@ -197,31 +245,48 @@ export function unsupportedStatic(
   const kws = new Set(register.supported.schema_keywords);
   const formats = new Set(register.supported.formats);
   const types = new Set(register.supported.types);
-  const allLocations = new Set(register.not_validated_locations.map((l) => l.class));
-  const locations = new Set(
-    register.not_validated_locations.filter(isApproved).map((l) => l.class),
-  );
+  const approved = register.not_validated_locations.filter(isApproved);
   const pending = new Map(
     register.not_validated_locations
       .filter((l) => !isApproved(l))
       .map((l) => [l.class, `${l.id} (approved_on: ${l.approved_on})`]),
   );
+  /** The approved entry (and scope item) covering a schema at `ptr` of class `cls`, if any. */
+  const usedScopes = new Set<string>();
+  const usedClasses = new Set<string>();
+  const covered = (cls: string, ptr: string): boolean => {
+    for (const l of approved) {
+      if (l.class !== cls) continue;
+      if (!l.scope) {
+        usedClasses.add(l.id);
+        return true;
+      }
+      for (const item of l.scope) {
+        const sp = scopePointer(item);
+        if (ptr === sp || ptr.startsWith(`${sp}/`)) {
+          usedScopes.add(`${l.id} ${sp}`);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
   const fail = (where: string, message: string): void => {
     out.push({ check: STATIC_CHECK, where, message });
   };
-  const usedLocations = new Set<string>();
   walkDocument(doc, (s, ptr) => {
     // A bare reference (plus annotations) is checked where its target is defined.
     if (Object.keys(s).every((k) => ANNOTATION_ONLY.has(k))) return;
     const cls = locationClass(doc, ptr);
     if (!ZOD_CLASSES.has(cls)) {
-      usedLocations.add(cls);
-      if (!locations.has(cls))
+      if (!covered(cls, ptr))
         fail(
           ptr,
           pending.has(cls)
             ? `schema in a location the zod pipeline does not validate (${cls}); register entry ${pending.get(cls)} is pending owner approval and covers nothing until approved`
-            : `schema in a location the zod pipeline does not validate (${cls}); add a reviewed not_validated_locations entry or move it`,
+            : approved.some((l) => l.class === cls)
+              ? `schema in a location the zod pipeline does not validate (${cls}); the approved entry for this class names its operations, and this is not one of them`
+              : `schema in a location the zod pipeline does not validate (${cls}); add a reviewed not_validated_locations entry or move it`,
         );
       return;
     }
@@ -240,12 +305,25 @@ export function unsupportedStatic(
       if (!types.has(String(x)))
         fail(`${ptr}/type`, `type \`${String(x)}\` is not in the supported list`);
   });
-  for (const l of allLocations)
-    if (!usedLocations.has(l))
-      fail(
-        `not_validated_locations/${l}`,
-        'stale entry: no schema in the contract is in this location class; remove it',
-      );
+  // Stale entries: an approved class-wide entry that covers nothing, or a scope item that matches no schema.
+  for (const l of approved) {
+    if (!l.scope) {
+      if (!usedClasses.has(l.id))
+        fail(
+          `not_validated_locations/${l.class}`,
+          'stale entry: no schema in the contract is in this location class; remove it',
+        );
+      continue;
+    }
+    for (const item of l.scope) {
+      const sp = scopePointer(item);
+      if (!usedScopes.has(`${l.id} ${sp}`))
+        fail(
+          `not_validated_locations/${l.id}/scope`,
+          `stale scope item: no schema at ${sp}; remove it`,
+        );
+    }
+  }
   return out;
 }
 

@@ -3,7 +3,9 @@
 # Approval: the product owner, by approving the contract PR that adds the entry. No agent approves its own exception.
 # Expiry: `expires_on` (at most 90 days ahead) or, only for a permanent design fact, `review_trigger`.
 # A `review_trigger` entry also carries `review_scope` (the pointers whose change fires the trigger) and
-# `reviewed_sha256` (sha256 of the canonical JSON of those pointers' values when the entry was last confirmed).
+# `reviewed_sha256` (sha256 of the canonical JSON of those pointers' values when the entry was last confirmed,
+# with `description`, `summary`, `example`, `examples` and `externalDocs` removed: owner ruling on E-2 vs AC-6,
+# option (a), 2026-12-15, so documentation edits do not fire a trigger and behavioural changes do).
 # `contracts:lint` (lint-baseline.ts, ARC-001 B1) fails when the fingerprint no longer matches, until the PR
 # re-confirms the exception by recording the new fingerprint (spec §2.3.4, AC-61). Added by ARC-001-B1; the
 # fingerprints below are of the contract at f9defd2 (sha256 749d4cd1...341d), unchanged by B1.
@@ -17,7 +19,7 @@ exceptions:
     pr: 7
     review_trigger: oauthCallback changes
     review_scope: ["#/paths/~1social~1oauth~1callback/get"]
-    reviewed_sha256: 43415698c915d4bfa3bae6ec10b18cc64f197a91ab44efeb34363581181874f0
+    reviewed_sha256: 107654f304e9ede0e2a74556e572a070324b5960dca39c66e8ad8d82671b3f31
   - id: E-2
     # Owner, 2026-12-14 (PR #8): "Do not add a fictitious 4xx response just to satisfy a generic lint rule."
     rule: operation-4xx-response
@@ -30,7 +32,7 @@ exceptions:
     pr: 8
     review_trigger: getHealth changes
     review_scope: ["#/paths/~1health/get"]
-    reviewed_sha256: 73db412b5c04d2ed719aece10263112f77a9eec432c21ea5048bd5aec18b033a
+    reviewed_sha256: dec13317cb15d4b4ce2aed2fedf7319b3b584b4370ef4f5cb0a43a0d611cc701
   - id: E-3
     rule: no-unused-components
     pointer: "#/components/schemas/ValidationFailedDetails"
@@ -44,6 +46,6 @@ exceptions:
     review_scope:
       - "#/components/schemas/Error/properties/error/properties/details"
       - "#/components/schemas/ValidationFailedDetails"
-    reviewed_sha256: c4077fc1d40797b7d1a84f036110f787e51a323a6c56be30ca5d5e1e8163c0a9
+    reviewed_sha256: 72046a4432d12b147d105d990ef0973e4c7ddae483f60b1412cb1d118f5010e7
     # Owner, 2026-12-14 (PR #8): the suppression stays limited to this component. B1's stale-suppression check
     # must remove it when the component becomes referenced or no longer produces the finding (spec AC-67).

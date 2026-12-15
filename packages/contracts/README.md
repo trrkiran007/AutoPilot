@@ -60,9 +60,11 @@ the pointers where orval reports a construct it does not validate natively (O-1,
 bodies, handled by R-1). Anything else fails: in `contracts:lint` (static) or in `contracts:generate`, which runs
 orval 8.53.0 in `unsupported: 'error'` mode before writing. Adding an entry needs a reason, an approver, a date and
 a decision; that is the review. An entry whose `approved_on` is not a date (for example "pending") stays visible
-but covers nothing: the gate fails exactly as if it were absent. L-1 and L-2 are pending (owner, 2026-12-15: not
-approved), so `contracts:lint` and therefore `contracts:generate` and `contracts:drift` fail on the current
-contract with 13 findings (11 response-header schemas, 2 non-JSON 2xx bodies) until the owner decides.
+but covers nothing: the gate fails exactly as if it were absent. L-1 and L-2 were approved by the product owner on
+2026-12-15 with scope limits (`docs/DECISIONS.md`, B1-L1 and B1-L2). L-1 covers response-header schemas only, never
+request-header parameters. L-2 carries a `scope` naming its two operation / status / media-type pairs
+(`GET /events` 200 `text/event-stream`, `GET /webhooks/{provider}` 200 `text/plain`); a third non-JSON `2xx` body,
+or any non-JSON request body, still fails. A `response-2xx-non-json` entry without a `scope` is rejected.
 
 ## Locked configuration (D-3)
 

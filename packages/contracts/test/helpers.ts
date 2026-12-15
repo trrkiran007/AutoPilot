@@ -29,27 +29,14 @@ export interface Scratch {
 }
 
 /**
- * Marks the register's pending entries (L-1, L-2: not approved by the owner, 2026-12-15) as approved IN THE SCRATCH
- * COPY ONLY, so a test of some other validator starts from a clean gate. This is a test fixture, not an approval:
- * the committed register is untouched, and `scratch({ committedRegister: true })` tests the real, red state.
+ * A scratch copy of the committed contract and every committed config file, the unsupported-construct register
+ * included, byte for byte. No test fixture approves anything: L-1 and L-2 are the owner's approvals of 2026-12-15.
  */
-export const FIXTURE_APPROVAL = {
-  approved_by: 'SYNTHETIC test fixture: not an owner approval',
-  approved_on: '2026-12-15',
-};
-
-export function scratch(opts: { committedRegister?: boolean } = {}): Scratch {
+export function scratch(): Scratch {
   const dir = mkdtempSync(join(tmpdir(), 'bp-contracts-test-'));
   const input = join(dir, 'openapi.yaml');
   cpSync(DEFAULT_CONTRACT, input);
   for (const [name, path] of Object.entries(CONFIG_DEFAULTS)) cpSync(path, join(dir, name));
-  if (!opts.committedRegister) {
-    const regPath = join(dir, 'unsupported-constructs.yaml');
-    const reg = YAML.parse(readFileSync(regPath, 'utf8')) as Obj;
-    for (const e of (reg.not_validated_locations as Obj[] | undefined) ?? [])
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.approved_on))) Object.assign(e, FIXTURE_APPROVAL);
-    writeFileSync(regPath, YAML.stringify(reg));
-  }
   const s: Scratch = {
     dir,
     input,

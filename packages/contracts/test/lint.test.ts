@@ -11,26 +11,24 @@ const CALLBACK = '/social/oauth/callback';
 const E1 = `#/paths/${esc(CALLBACK)}/get/responses`;
 
 describe('contracts:lint on the committed contract', () => {
-  it('passes with every validator run, once the pending location entries are approved (scratch fixture)', () => {
+  it('passes with every validator run, on the committed register (L-1, L-2 approved by the owner, 2026-12-15)', () => {
     const r = scratch().lint();
     expect(r.findings).toEqual([]);
     expect(r.ok).toBe(true);
   });
 
-  it('with the committed register it FAILS: L-1 and L-2 are pending, so they cover nothing (owner, 2026-12-15)', () => {
-    const r = scratch({ committedRegister: true }).lint();
-    expect(r.ok).toBe(false);
-    const where = r.findings.map((f) => `${f.check} ${f.where}`);
-    expect(where.every((w) => w.startsWith('unsupported-static '))).toBe(true);
-    const msgs = r.findings.map((f) => f.message);
-    expect(msgs.filter((m) => m.includes('(response-header)') && m.includes('L-1'))).toHaveLength(
-      11,
-    );
-    expect(
-      msgs.filter((m) => m.includes('(response-2xx-non-json)') && m.includes('L-2')),
-    ).toHaveLength(2);
-    expect(r.findings).toHaveLength(13);
-    expect(msgs.every((m) => m.includes('pending owner approval and covers nothing'))).toBe(true);
+  it('the committed L-1 and L-2 entries record the owner approval, and L-2 names exactly two bodies', () => {
+    const reg = scratch().readYaml('unsupported-constructs.yaml');
+    const locs = reg.not_validated_locations as Array<Record<string, unknown>>;
+    expect(locs.map((l) => [l.id, l.class, l.approved_on, l.approved_by])).toEqual([
+      ['L-1', 'response-header', '2026-12-15', 'product owner'],
+      ['L-2', 'response-2xx-non-json', '2026-12-15', 'product owner'],
+    ]);
+    expect(locs[0]?.scope).toBeUndefined();
+    expect(locs[1]?.scope).toEqual([
+      { operation: 'GET /events', status: '200', media_type: 'text/event-stream' },
+      { operation: 'GET /webhooks/{provider}', status: '200', media_type: 'text/plain' },
+    ]);
   });
 });
 
@@ -354,7 +352,8 @@ describe('AC-61: exceptions are approved and expire', () => {
 
   it('changing oauthCallback without re-confirming E-1 fails; re-confirming passes', () => {
     const s = scratch();
-    node(s.doc, `#/paths/${esc(CALLBACK)}/get`).summary = 'SYNTHETIC changed summary';
+    // A behavioural change (option (a), 2026-12-15: a summary edit no longer fires the trigger).
+    node(s.doc, `#/paths/${esc(CALLBACK)}/get`).operationId = 'zOauthCallbackRenamed';
     s.save();
     const r = s.lint();
     expect(checks(r)).toEqual([
@@ -528,5 +527,262 @@ describe('F1 (owner-authorised, 2026-12-15): operationId rules of Appendix C', (
   it('a rule running below error (config and gate disagree) fails, naming the rule', () => {
     const r = opid((op) => delete op.operationId, true);
     expect(checks(r)).toContain('redocly-config-severity redocly.yaml rules.operation-operationId');
+  });
+});
+
+const NON_JSON_GATE = (r: ReturnType<ReturnType<typeof scratch>['lint']>): string[] =>
+  r.findings.filter((f) => f.check.startsWith('unsupported-')).map((f) => `${f.check} ${f.where}`);
+
+describe('L-1 / L-2 scope (owner ruling, 2026-12-15): the gate enforces the scope, not just the class', () => {
+  const HEALTH = `#/paths/${esc('/health')}`;
+
+  it('a third non-JSON 2xx body fails, naming that the approved entry does not list it', () => {
+    const s = scratch();
+    const ok = node(s.doc, `${HEALTH}/get/responses/200`);
+    (ok.content as Record<string, unknown>)['text/csv'] = {
+      schema: { type: 'string', maxLength: 10 },
+    };
+    s.save();
+    const r = s.lint();
+    expect(NON_JSON_GATE(r)).toEqual([
+      'unsupported-static #/paths/~1health/get/responses/200/content/text~1csv/schema',
+    ]);
+    expect(r.findings.find((f) => f.check === 'unsupported-static')?.message).toContain(
+      'this is not one of them',
+    );
+  });
+
+  it('a second media type, or another 2xx status, on an approved operation fails too', () => {
+    const s = scratch();
+    const events = node(s.doc, `#/paths/${esc('/events')}/get/responses`);
+    ((events['200'] as Record<string, unknown>).content as Record<string, unknown>)['text/plain'] =
+      { schema: { type: 'string', maxLength: 10 } };
+    events['206'] = {
+      description: 'SYNTHETIC',
+      content: { 'text/event-stream': { schema: { type: 'string', maxLength: 10 } } },
+    };
+    s.save();
+    expect(NON_JSON_GATE(s.lint())).toEqual([
+      'unsupported-static #/paths/~1events/get/responses/200/content/text~1plain/schema',
+      'unsupported-static #/paths/~1events/get/responses/206/content/text~1event-stream/schema',
+    ]);
+  });
+
+  it('a non-JSON request body fails, also on an L-2 operation', () => {
+    const s = scratch();
+    const wh = node(s.doc, `#/paths/${esc('/webhooks/{provider}')}`);
+    wh.post = {
+      ...structuredClone(wh.get as Record<string, unknown>),
+      operationId: 'zPostWebhookPlain',
+      requestBody: { content: { 'text/plain': { schema: { type: 'string', maxLength: 10 } } } },
+    };
+    s.save();
+    expect(NON_JSON_GATE(s.lint())).toContain(
+      'unsupported-static #/paths/~1webhooks~1{provider}/post/requestBody/content/text~1plain/schema',
+    );
+  });
+
+  it('other unsupported classes keep failing: a non-2xx non-JSON body and a cookie parameter', () => {
+    const s = scratch();
+    const get = node(s.doc, `${HEALTH}/get`);
+    (get.responses as Record<string, unknown>)['503'] = {
+      description: 'SYNTHETIC',
+      content: { 'text/plain': { schema: { type: 'string', maxLength: 10 } } },
+    };
+    get.parameters = [{ name: 'z', in: 'cookie', schema: { type: 'string', maxLength: 10 } }];
+    s.save();
+    expect(NON_JSON_GATE(s.lint())).toEqual([
+      'unsupported-static #/paths/~1health/get/parameters/0/schema',
+      'unsupported-static #/paths/~1health/get/responses/503/content/text~1plain/schema',
+    ]);
+  });
+
+  it('L-1 does not cover request-header parameters: an unsupported keyword or format there still fails', () => {
+    const s = scratch();
+    node(s.doc, `${HEALTH}/get`).parameters = [
+      { name: 'X-Z', in: 'header', schema: { type: 'string', format: 'ipv4', maxLength: 15 } },
+      {
+        name: 'X-Y',
+        in: 'header',
+        schema: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+      },
+    ];
+    s.save();
+    expect(NON_JSON_GATE(s.lint())).toEqual([
+      'unsupported-static #/paths/~1health/get/parameters/0/schema/format',
+      'unsupported-static #/paths/~1health/get/parameters/1/schema/uniqueItems',
+    ]);
+  });
+
+  it('a response-2xx-non-json entry without a scope, or with a malformed one, is rejected', () => {
+    for (const scope of [
+      undefined,
+      [],
+      [{ operation: 'events', status: '200', media_type: 'x' }],
+    ]) {
+      const s = scratch();
+      const reg = s.readYaml('unsupported-constructs.yaml');
+      const l2 = (reg.not_validated_locations as Array<Record<string, unknown>>)[1]!;
+      if (scope === undefined) delete l2.scope;
+      else l2.scope = scope;
+      s.writeYaml('unsupported-constructs.yaml', reg);
+      const got = checks(s.lint());
+      const want =
+        scope === undefined
+          ? 'unsupported-constructs.yaml#/not_validated_locations/1'
+          : 'unsupported-constructs.yaml#/not_validated_locations/1/scope';
+      expect(
+        got.some((c) => c.startsWith('unsupported-register ') && c.endsWith(want)),
+        `${JSON.stringify(scope)}: ${got.join(', ')}`,
+      ).toBe(true);
+    }
+  });
+
+  it('a scope item that matches no schema is stale and fails', () => {
+    const s = scratch();
+    const reg = s.readYaml('unsupported-constructs.yaml');
+    ((reg.not_validated_locations as Array<Record<string, unknown>>)[1]!.scope as unknown[]).push({
+      operation: 'GET /health',
+      status: '200',
+      media_type: 'text/plain',
+    });
+    s.writeYaml('unsupported-constructs.yaml', reg);
+    expect(checks(s.lint())).toEqual(['unsupported-static not_validated_locations/L-2/scope']);
+  });
+
+  it('without the approval date L-1 and L-2 cover nothing: 11 response headers and 2 bodies fail', () => {
+    const s = scratch();
+    const reg = s.readYaml('unsupported-constructs.yaml');
+    for (const l of reg.not_validated_locations as Array<Record<string, unknown>>)
+      l.approved_on = 'pending';
+    s.writeYaml('unsupported-constructs.yaml', reg);
+    const msgs = s.lint().findings.map((f) => f.message);
+    expect(msgs.filter((m) => m.includes('(response-header)') && m.includes('L-1'))).toHaveLength(
+      11,
+    );
+    expect(
+      msgs.filter((m) => m.includes('(response-2xx-non-json)') && m.includes('L-2')),
+    ).toHaveLength(2);
+    expect(msgs).toHaveLength(13);
+  });
+});
+
+describe('E-2 vs AC-6, option (a) (owner, 2026-12-15): review-trigger fingerprints ignore annotations only', () => {
+  const HEALTH = `#/paths/${esc('/health')}/get`;
+  const VFD = `${S}/ValidationFailedDetails`;
+  const OK_SCHEMA = '#/responses/200/content/application~1json/schema';
+  const triggers = (r: ReturnType<ReturnType<typeof scratch>['lint']>): string[] =>
+    r.findings
+      .filter((f) => f.check === 'exception-review-trigger')
+      .map((f) => /review trigger fired for (E-\d)/.exec(f.message)?.[1] ?? f.message);
+
+  it('description, summary, example, examples and externalDocs edits do not fire E-1, E-2 or E-3', () => {
+    const s = scratch();
+    const h = node(s.doc, HEALTH);
+    h.description = `${String(h.description)}\nSYNTHETIC extra sentence.`;
+    h.summary = 'SYNTHETIC summary';
+    h.externalDocs = { url: 'https://example.invalid/docs' };
+    const media = node(s.doc, `${HEALTH}/responses/200/content/application~1json`);
+    delete media.example; // removing an example is documentation too
+    media.examples = { a: { value: { status: 'ok' } } };
+    node(
+      s.doc,
+      `${HEALTH}/responses/200/content/application~1json/schema/properties/status`,
+    ).description = 'SYNTHETIC';
+    node(s.doc, `#/paths/${esc(CALLBACK)}/get`).description = 'SYNTHETIC';
+    node(s.doc, VFD).description = 'SYNTHETIC';
+    node(s.doc, VFD).example = { field_errors: [] };
+    s.save();
+    expect(s.lint().findings).toEqual([]);
+  });
+
+  it.each([
+    [
+      'request: a new query parameter',
+      (h: Record<string, unknown>) => {
+        h.parameters = [{ name: 'z', in: 'query', schema: { type: 'string', maxLength: 5 } }];
+      },
+    ],
+    [
+      'request: a request body',
+      (h: Record<string, unknown>) => {
+        h.requestBody = {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                'x-bp-object-class': 'closed',
+                properties: {},
+              },
+            },
+          },
+        };
+      },
+    ],
+    [
+      'response: a removed status code',
+      (h: Record<string, unknown>) => {
+        delete (h.responses as Record<string, unknown>).default;
+      },
+    ],
+    [
+      'response: a schema change',
+      (h: Record<string, unknown>) => {
+        node(h, `${OK_SCHEMA}/properties`).status = { type: 'string', const: 'degraded' };
+      },
+    ],
+    [
+      'security: authentication required',
+      (h: Record<string, unknown>) => {
+        h.security = [{ bearerAuth: [] }];
+      },
+    ],
+    [
+      'operational: operationId',
+      (h: Record<string, unknown>) => {
+        h.operationId = 'zGetHealth';
+      },
+    ],
+    [
+      'validation: a maxLength on the response property',
+      (h: Record<string, unknown>) => {
+        node(h, `${OK_SCHEMA}/properties/status`).maxLength = 2;
+      },
+    ],
+    [
+      'a property named `description` (a name, not an annotation)',
+      (h: Record<string, unknown>) => {
+        node(h, `${OK_SCHEMA}/properties`).description = { type: 'string' };
+      },
+    ],
+  ])('E-2 fires on a behavioural change to getHealth (%s)', (_name, mutate) => {
+    const s = scratch();
+    mutate(node(s.doc, HEALTH));
+    s.save();
+    expect(triggers(s.lint())).toContain('E-2');
+  });
+
+  it('E-1 still fires on a behavioural change to oauthCallback: a new response code', () => {
+    const s = scratch();
+    (node(s.doc, `#/paths/${esc(CALLBACK)}/get`).responses as Record<string, unknown>)['418'] = {
+      $ref: '#/components/responses/Error',
+    };
+    s.save();
+    expect(triggers(s.lint())).toContain('E-1');
+  });
+
+  it('E-3 still fires on a behavioural change to ValidationFailedDetails: a required field and a constraint', () => {
+    for (const mutate of [
+      (v: Record<string, unknown>) => (v.required = []),
+      (v: Record<string, unknown>) => (v.additionalProperties = true),
+      (v: Record<string, unknown>) =>
+        ((v.properties as Record<string, unknown>).description = { type: 'string' }),
+    ]) {
+      const s = scratch();
+      mutate(node(s.doc, VFD));
+      s.save();
+      expect(triggers(s.lint())).toContain('E-3');
+    }
   });
 });
