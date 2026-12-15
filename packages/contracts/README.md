@@ -87,7 +87,7 @@ Re-run them on any upgrade of openapi-typescript or TypeScript.
 
 ## QA wiring
 
-`vitest.config.mts` adds a `qa-contracts` project for `tests/contracts/` (bp-qa, QA-1) once that directory exists.
-Its bare imports resolve from this package (ajv 8.20.0, ajv-formats 3.0.1, yaml, zod, openapi-fetch), and
-`@brandpilot/contracts[/types|/zod|/client|/operations]` resolves to `src/`. Type tests there (`*.test-d.ts`) use
-`tsconfig.qa.json`. `pnpm --filter @brandpilot/contracts test` runs both projects.
+`vitest.config.mts` adds bp-qa's suite in `tests/contracts/` (QA-1) as a second project once it exists, using
+QA's own `vitest.config.ts`, `tsconfig.json` and pinned dependencies. `scripts/qa-deps.ts` installs those
+(`pnpm install --dir tests/contracts --ignore-workspace --frozen-lockfile`) before `pnpm test`, because
+`tests/contracts/` is not a workspace package. `pnpm --filter @brandpilot/contracts test` runs both projects.

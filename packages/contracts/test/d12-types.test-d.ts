@@ -16,10 +16,20 @@ describe('startOtp (closed body)', () => {
     expectTypeOf<Schemas['OtpStartRequest']>().toEqualTypeOf<{ email: string }>();
     expectTypeOf<operations['startOtp']['responses'][202]['content']>().toEqualTypeOf<undefined>();
     void api.POST('/auth/otp/start', { body: { email: 'synthetic@example.test' } });
-    // @ts-expect-error unknown property on a closed body (checked on the type: openapi-fetch's generic call
-    // signature does not apply excess-property checks to the body literal; the server's zod body check does)
+    // @ts-expect-error unknown property on a closed body type
     const extra: Body = { email: 'synthetic@example.test', phone: '0' };
     void extra;
+    // prettier-ignore
+    // @ts-expect-error unknown property in a body literal, through the client call (AC-14; src/client.ts)
+    void api.POST('/auth/otp/start', { body: { email: 'synthetic@example.test', phone: '0' } });
+    // @ts-expect-error email must be a string
+    void api.POST('/auth/otp/start', { body: { email: 1 } });
+    // @ts-expect-error unknown property in a params literal
+    void api.GET('/jobs/{jobId}', { params: { path: { jobId: 'job_SYNTH1', extra: 1 } } });
+    // @ts-expect-error unknown path (AC-17)
+    void api.GET('/healthz');
+    // @ts-expect-error a method the path does not declare (AC-17)
+    void api.POST('/health');
     // @ts-expect-error missing required email
     void api.POST('/auth/otp/start', { body: {} });
     // @ts-expect-error wrong method for the path

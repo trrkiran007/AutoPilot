@@ -1,7 +1,10 @@
 // `pnpm contracts:drift [--input <file>] [--dir <dir>]` (spec §2.1, AC-38 to AC-43, AC-51). Runs
 // contracts:generate twice, into two temporary directories, and byte-compares them with each other (so a
 // generator that embeds anything run-specific fails) and with the committed generated directory (so a hand edit,
-// a forged manifest, a missing, extra or untracked file, or stale output fails). Exit 0 identical; 1 otherwise.
+// a forged manifest, a missing or extra file, or stale output fails). When the directory is in a git work tree,
+// `git status --porcelain` on it must also be empty (AC-43): a generated file that git does not track, ignores, or
+// holds uncommitted changes to fails. Exit 0 identical and clean; 1 otherwise.
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +28,37 @@ export function compareDirs(a: string, b: string, labelA: string, labelB: string
       diffs.push(`${f}: bytes differ between ${labelA} and ${labelB}`);
   }
   return diffs;
+}
+
+/**
+ * AC-43: `git status --porcelain` on the generated directory, untracked and ignored files included. Returns null
+ * when the directory is not in a git work tree (a scratch copy), so there is nothing to compare with.
+ */
+export function gitStatus(dir: string): string[] | null {
+  if (!existsSync(dir)) return null;
+  const inside = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], {
+    encoding: 'utf8',
+  });
+  if (inside.status !== 0 || inside.stdout.trim() !== 'true') return null;
+  const r = spawnSync(
+    'git',
+    ['-C', dir, 'status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--', '.'],
+    { encoding: 'utf8' },
+  );
+  if (r.status !== 0) return [`git status failed: ${r.stderr.trim()}`];
+  return r.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const code = l.slice(0, 2);
+      const what =
+        code === '??'
+          ? 'untracked'
+          : code === '!!'
+            ? 'ignored by git'
+            : `not committed (git status ${code.trim()})`;
+      return `${l.slice(3)}: ${what}; commit the generated directory as contracts:generate writes it`;
+    });
 }
 
 export async function drift(argv: string[]): Promise<{ code: number; log: string[] }> {
@@ -51,11 +85,17 @@ export async function drift(argv: string[]): Promise<{ code: number; log: string
         'the committed directory',
       ),
     ];
+    const git = gitStatus(committed);
+    if (git === null)
+      log.push(
+        `note: ${committed} is not in a git work tree; the git status check (AC-43) is skipped`,
+      );
+    else diffs.push(...git);
     for (const d of diffs) log.push(`FAIL ${d}`);
     log.push(
       diffs.length
         ? `contracts:drift: FAILED (${diffs.length})`
-        : 'contracts:drift: OK (two runs identical, and identical to the committed directory)',
+        : 'contracts:drift: OK (two runs identical, identical to the committed directory, and git-clean)',
     );
     return { code: diffs.length ? 1 : 0, log };
   } finally {
