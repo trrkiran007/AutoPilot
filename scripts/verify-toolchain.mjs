@@ -12,6 +12,7 @@
 // each starting with the tool's name. Exit 1 on any mismatch, 0 otherwise. No dependencies: Node built-ins only.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -125,8 +126,11 @@ function checkPnpm(rootPkg) {
   if (!exact('pnpm', 'packageManager', pinned)) return;
   let actual;
   try {
+    // Run outside the repository: pnpm 11 switches itself to the version `packageManager` names when it starts inside
+    // the project, which would hide a wrong or changed pin. From a neutral directory it reports the pnpm that is
+    // actually installed on this host (in CI, the one pnpm/action-setup installed from `packageManager`).
     actual = execFileSync('pnpm', ['--version'], {
-      cwd: ROOT,
+      cwd: tmpdir(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();

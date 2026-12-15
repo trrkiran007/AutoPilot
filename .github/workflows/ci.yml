@@ -155,6 +155,9 @@ jobs:
       # timing project (AC-55: p95 < 200 ms, max < 1000 ms, probes < 5 ms) runs serially after the main project; the
       # thresholds are the owner's and are not loosened for CI.
       - run: pnpm test
+      # Not wired, on purpose: the API contract tests (`pnpm --filter @brandpilot/api test:contract`, PR #16) are red by
+      # design until B3 lands. Enable this step in the B3 story, not here.
+      # - run: pnpm --filter @brandpilot/api test:contract
       - run: pnpm build
       - name: Dependency audit (production, fails on high or critical)
         run: pnpm audit --prod --audit-level high
