@@ -5,7 +5,7 @@ ruling, recorded in `docs/DECISIONS.md`, changes anything. No contract, spec, ex
 edited because of this file. The questions were first raised on 2026-12-15 with nothing decided; the table below is
 their **current** status. The sections after it are the original analysis, kept as history.
 
-### Current status (2026-12-16, `main` = `ee36bc2`)
+### Current status (2026-12-16, `main` = `4301ae6`)
 
 | Q | Status | Where it was settled |
 |---|---|---|
@@ -13,12 +13,12 @@ their **current** status. The sections after it are the original analysis, kept 
 | Q2 | **Settled** | #14 merged (`5cb67da`) |
 | Q3 | **Decided** (option (a)) | `DECISIONS.md` B1-E2a; merged in #15 (`c4ab7c7`) |
 | Q4–Q7 | **Settled** | #14 merged (`5cb67da`) |
-| Q8 | Open: decided by merging #19 (root `pnpm test` runs the QA suite) | #19 |
+| Q8 | **Decided** by merging #19 (root `pnpm test` runs the QA suite) | #19 (`8d21d5b`) |
 | Q9 | **Done** | HTTP tests split to #16, merged (`50e7896`) |
-| Q10 | **Settled** | #18 (`8c68b31`), extended by #23 (`ee36bc2`) |
-| Q11 | Open: decided by merging #19 (`.nvmrc` = `24.18.0`) | #19 |
-| Q12 | Open: decided by merging #19 (fresh checkout nightly plus trigger paths) | #19 |
-| Q13 | Open: branch protection, applied by a human after B2 merges | after #19 |
+| Q10 | **Settled** | #18 (`8c68b31`), extended by #23 (`ee36bc2`), recorded by #24 (`4301ae6`) |
+| Q11 | **Decided** by merging #19 (`.nvmrc` = `24.18.0`) | #19 (`8d21d5b`) |
+| Q12 | **Decided** by merging #19 (fresh checkout nightly plus trigger paths) | #19 (`8d21d5b`) |
+| Q13 | **Open:** branch protection is not applied to `main` (checked 2026-12-16). Required checks proposed in #19: `toolchain`, `contracts`, `ownership`, `verify`, `database suite`, `secret scan`, `fresh checkout` | a human, in GitHub settings |
 
 Evidence for the original analysis was read at these SHAs. `main` was `f9defd2`. PR #15 (`bp/ARC-001-B1-r2`) was at `49928f4`. PR #14
 (`bp/ARC-001-spec-corrections`) was at `9ff5651`. PR #12 (`bp/ARC-001-qa`) was at `1c96c6d` on GitHub, and had

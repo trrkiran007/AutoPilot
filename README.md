@@ -9,8 +9,8 @@ with little human input.
 
 **Status:** Building **BrandPilot AI** (working name; product name decision B-02 pending), scope **Governed v1**.
 The business Go was given on 2026-12-14 (D-018 to D-020 in `docs/DECISIONS.md`). Sprint 0 is under way: the schema,
-the scaffold and the contract pipeline's spec and generation gates (ARC-001 B1) are merged. The active work is ARC-001
-B2 (CI and toolchain gates) and B3 (the API's runtime contract boundary). Current state:
+the scaffold and the contract pipeline's spec and generation gates (ARC-001 B1) are merged. B2 (CI and toolchain gates) is
+merged too. The active work is ARC-001 B3 (the API's runtime contract boundary). Current state:
 [`docs/04-delivery/STATUS.md`](docs/04-delivery/STATUS.md). How the team works: `CLAUDE.md` and `docs/04-delivery/`.
 
 The discovery text below is kept as the original brief. Where it differs from the build pack (for example,
