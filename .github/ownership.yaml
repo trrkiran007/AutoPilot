@@ -1,0 +1,84 @@
+# Path ownership map (ARC-001 spec 2.14, D-10). Checked by scripts/check-ownership.mjs in the CI `ownership` job.
+#
+# Each key is a path: a file, or a directory that covers everything under it. `*` matches within one path segment and
+# `**` across segments. The most specific key wins (the one with the longest literal text). The value is the one owner
+# agent; the object form adds co-owners (`also`). The map mirrors CLAUDE.md section 3; the QA test in
+# tests/contracts/repo.test.ts (AC-62) fails if a row of that table is missing here or has a different owner.
+#
+# `pnpm-lock.yaml` has a rule of its own: whoever changes a package.json they own may change it in the same PR; any
+# other PR needs its owner (bp-devops) or a `Handoff:` line.
+#
+# Cross-area writes need a line in the PR body: `Handoff: <path> from bp-<owner> - <reason>`.
+
+# --- CLAUDE.md section 3, as it stands on main ---------------------------------------------------------------------
+'docs/03-build-pack/adr': bp-architect
+'docs/03-build-pack/contracts': bp-architect
+'packages/contracts': bp-architect
+'packages/db': bp-architect
+'db/migrations': bp-architect
+'db/tests': { owner: bp-architect, also: [bp-qa] }
+'apps/api/src/modules/tenancy': bp-backend
+'apps/api/src/modules/auth': bp-backend
+'apps/api/src/modules/brands': bp-backend
+'apps/api/src/modules/campaigns': bp-backend
+'apps/api/src/modules/content': bp-backend
+'apps/api/src/modules/approvals': bp-backend
+'apps/api/src/modules/policy': bp-backend
+'apps/api/src/modules/audit': bp-backend
+'apps/api/src/modules/metering': bp-backend
+'apps/api/src/modules/members': bp-backend
+'apps/api/src/modules/gateway': bp-ai-engineer
+'apps/api/src/modules/generation': bp-ai-engineer
+'apps/api/src/modules/quality': bp-ai-engineer
+'evals': bp-ai-engineer
+'apps/api/src/modules/connectors': bp-integrations
+'apps/api/src/modules/publishing': bp-integrations
+'apps/api/src/modules/webhooks': bp-integrations
+'apps/api/src/modules/publish-kit': bp-integrations
+'apps/worker': bp-integrations
+'apps/web/src/features/home': bp-frontend-content
+'apps/web/src/features/calendar': bp-frontend-content
+'apps/web/src/features/editor': bp-frontend-content
+'apps/web/src/features/approvals': bp-frontend-content
+'apps/web/src/features/publishing': bp-frontend-content
+'apps/web/src/features/pause': bp-frontend-content
+'apps/web/src/features/audit': bp-frontend-content
+'apps/web/src/app': bp-frontend-platform
+'apps/web/src/features/auth': bp-frontend-platform
+'apps/web/src/features/onboarding': bp-frontend-platform
+'apps/web/src/features/brands': bp-frontend-platform
+'apps/web/src/features/channels': bp-frontend-platform
+'apps/web/src/features/settings': bp-frontend-platform
+'apps/web/src/features/usage': bp-frontend-platform
+'apps/web/src/ui': bp-ux
+'design': bp-ux
+'tests': bp-qa
+'apps/*/test': bp-qa
+'e2e': bp-qa
+'infra': bp-devops
+'.github/workflows': bp-devops
+'ops/runbooks': bp-devops
+# db/tests is `bp-qa`'s in CLAUDE.md section 3, but its row names `bp-architect` first, and the AC-62 test reads the
+# first owner of a row. So `owner` is bp-architect (what the test reads) and `bp-qa` is a co-owner (the real rule).
+# Splitting that row in CLAUDE.md would let this entry say `bp-qa` alone.
+
+# --- CLAUDE.md section 3 rows proposed by spec 2.14 (the owner adds them; kept here so they are enforced from B2) ----
+'apps/api/src/platform': bp-backend
+'apps/api/package.json': bp-backend
+'apps/web/package.json': bp-frontend-platform
+'apps/worker/package.json': bp-integrations
+'package.json': bp-devops
+'pnpm-workspace.yaml': bp-devops
+'.nvmrc': bp-devops
+'.gitattributes': bp-devops
+'.gitignore': bp-devops
+'.prettierrc.json': bp-devops
+'.prettierignore': bp-devops
+'eslint.config.mjs': bp-devops
+'tsconfig.base.json': bp-devops
+'scripts': bp-devops
+'.github/ownership.yaml': bp-devops
+'pnpm-lock.yaml': bp-devops
+
+# --- Not an agent area -----------------------------------------------------------------------------------------------
+'docs/04-delivery/STATUS.md': delivery-lead

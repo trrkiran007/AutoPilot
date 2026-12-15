@@ -10,20 +10,25 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
-    "test": "pnpm -r run test",
+    "test": "pnpm test:workspaces && pnpm test:contracts",
+    "test:workspaces": "pnpm -r run test",
+    "test:contracts": "pnpm --filter @brandpilot/contract-tests run qa:test",
     "build": "pnpm -r run build",
     "db:test": "db/tests/run.sh all",
     "contracts:lint": "node packages/contracts/scripts/lint.ts",
     "contracts:generate": "node packages/contracts/scripts/generate.ts",
     "contracts:check": "node packages/contracts/scripts/check.ts",
-    "contracts:drift": "node packages/contracts/scripts/drift.ts"
+    "contracts:drift": "node packages/contracts/scripts/drift.ts",
+    "toolchain:verify": "node scripts/verify-toolchain.mjs",
+    "ownership:check": "node scripts/check-ownership.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "prettier": "3.10.2",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "yaml": "2.9.1"
   }
 }
