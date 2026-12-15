@@ -151,7 +151,7 @@ describe('contracts:generate', () => {
 
   it('AC-64(1): the gate finishes before generation starts', () => {
     const out = join(tmp('gen-order'), 'out');
-    const r = cli('generate.ts', ['--out', out, '--base', 'HEAD']);
+    const r = cli('generate.ts', ['--input', scratch().input, '--out', out, '--base', 'HEAD']);
     expect(r.code).toBe(0);
     const lines = r.out.split('\n');
     const i = (s: string): number => lines.findIndex((l) => l.includes(s));
@@ -164,8 +164,11 @@ describe('contracts:generate', () => {
     const base = tmp('gen-twice');
     cpSync(DEFAULT_GENERATED_DIR, join(base, 'a'), { recursive: true });
     writeFileSync(join(base, 'a', 'stale.ts'), 'SYNTHETIC');
+    const input = scratch().input; // the committed contract, byte for byte
     for (const d of ['a', 'b'])
-      expect(cli('generate.ts', ['--out', join(base, d), '--base', 'HEAD']).code).toBe(0);
+      expect(
+        cli('generate.ts', ['--input', input, '--out', join(base, d), '--base', 'HEAD']).code,
+      ).toBe(0);
     expect(readdirSync(join(base, 'a')).sort()).toEqual(readdirSync(DEFAULT_GENERATED_DIR).sort());
     for (const f of readdirSync(DEFAULT_GENERATED_DIR)) {
       const committed = readFileSync(join(DEFAULT_GENERATED_DIR, f));
@@ -176,7 +179,7 @@ describe('contracts:generate', () => {
 
   it('AC-8: TZ, locale and working directory do not leak into the output', () => {
     const out = join(tmp('gen-env'), 'out');
-    const r = cli('generate.ts', ['--out', out, '--base', 'HEAD'], {
+    const r = cli('generate.ts', ['--input', scratch().input, '--out', out, '--base', 'HEAD'], {
       cwd: tmpdir(),
       env: { ...process.env, TZ: 'Asia/Kolkata', LC_ALL: 'tr_TR.UTF-8', LANG: 'tr_TR.UTF-8' },
     });
@@ -227,7 +230,7 @@ describe('contracts:check and contracts:drift (AC-33 to AC-36, AC-10)', () => {
     expect(edited).not.toBe(text);
     writeFileSync(f, edited);
     expect(check(['--dir', d]).join('\n')).toContain('zod.gen.ts: sha256 differs');
-    const r = cli('drift.ts', ['--dir', d, '--base', 'HEAD']);
+    const r = cli('drift.ts', ['--input', scratch().input, '--dir', d, '--base', 'HEAD']);
     expect(r.code).toBe(1);
     expect(r.out).toContain('zod.gen.ts: bytes differ');
   });
@@ -242,7 +245,9 @@ describe('contracts:check and contracts:drift (AC-33 to AC-36, AC-10)', () => {
     m.files['zod.gen.ts'] = sha256(edited);
     writeFileSync(mPath, JSON.stringify(m));
     expect(check(['--dir', d])).toEqual([]);
-    expect(cli('drift.ts', ['--dir', d, '--base', 'HEAD']).code).toBe(1);
+    const r = cli('drift.ts', ['--input', scratch().input, '--dir', d, '--base', 'HEAD']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('zod.gen.ts: bytes differ');
   });
 
   it('AC-35: a deleted or an extra file fails, naming it', () => {
