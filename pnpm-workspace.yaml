@@ -13,7 +13,7 @@ allowBuilds:
   esbuild: false
 
 # openapi-typescript 7.13.0 declares a peer of typescript ^5.x; the repo is on 6.0.3. Allowed
-# explicitly, with compatibility proven by ARC-001's D-12 proofs
+# explicitly, with compatibility proven by ARC-001's D-12 evidence
 # (docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.12, packages/contracts/README.md).
 peerDependencyRules:
   allowedVersions:
