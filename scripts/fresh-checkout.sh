@@ -58,13 +58,13 @@ run none '
 echo "== phase 3: generate with PATH holding only node, pnpm and coreutils, no network =="
 run none '
   # A directory that links only node, the pnpm shim and a fixed list of coreutils (and sh/bash), nothing else.
-  mkdir -p /home/minbin && rm -f /home/minbin/*
-  ln -s "$(command -v node)" /home/minbin/node
-  ln -s /home/bin/pnpm /home/minbin/pnpm
+  mkdir -p /home/bp/minbin && rm -f /home/bp/minbin/*
+  ln -s "$(command -v node)" /home/bp/minbin/node
+  ln -s /home/bin/pnpm /home/bp/minbin/pnpm
   for t in sh bash env cat cp mv rm mkdir rmdir ls dirname basename sed grep tr head tail sort uniq wc chmod ln readlink mktemp uname cut tee touch date id; do
-    p="$(command -v "$t" || true)"; [ -n "$p" ] && ln -s "$p" "/home/minbin/$t"
+    p="$(command -v "$t" || true)"; [ -n "$p" ] && ln -s "$p" "/home/bp/minbin/$t"
   done
-  env -i HOME=/home/bp pnpm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/minbin /home/minbin/pnpm contracts:generate
+  env -i HOME=/home/bp pnpm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/bp/minbin /home/bp/minbin/pnpm contracts:generate
   test -z "$(git status --porcelain)" || { git status --porcelain; echo "generate changed the tree"; exit 1; }
 '
 echo "fresh-checkout: all phases passed"
