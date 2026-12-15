@@ -18,13 +18,7 @@ import {
 import { fieldErrors, MAX_VIOLATIONS, violations } from './issues';
 import type { OperationSpec, RequestPart } from './operations';
 import { ContractRegistry } from './registry';
-import {
-  countBoundaryFault,
-  countViolation,
-  RELEASE,
-  writeRecord,
-  type BoundaryFaultReason,
-} from './telemetry';
+import { countViolation, recordBoundaryFault, RELEASE, writeRecord } from './telemetry';
 
 interface Req {
   method: string;
@@ -36,28 +30,6 @@ interface Req {
 }
 interface Res {
   setHeader(name: string, value: string): void;
-}
-
-/**
- * A boundary fault that ends in the generic 500 without a response to validate: one allow-listed record (fixed reason,
- * no request data) and one count on `contract_boundary_faults_total{reason}` (never a response violation).
- */
-function boundaryFault(
-  id: string,
-  reason: BoundaryFaultReason,
-  operationId: string,
-  op?: OperationSpec,
-): void {
-  writeRecord({
-    event: 'contract.boundary_fault',
-    level: 'error',
-    correlation_id: id,
-    reason,
-    operation_id: operationId,
-    ...(op ? { method: op.method, route: op.path } : {}),
-    release: RELEASE,
-  });
-  countBoundaryFault(reason);
 }
 
 /** Media type of the request body, or undefined when the request has no body. */
@@ -91,7 +63,7 @@ export class ContractInterceptor implements NestInterceptor {
     const op = this.registry.operationFor(handler);
     // Unreachable: the registry refuses to start with an unbound route. Fail closed all the same, and say so.
     if (!op) {
-      boundaryFault(id, 'unbound_handler', 'unknown');
+      recordBoundaryFault(id, 'unbound_handler', { operation_id: 'unknown' });
       return throwError(() => new ResponseContractViolation());
     }
 
@@ -135,7 +107,11 @@ export class ContractInterceptor implements NestInterceptor {
       const r = schema?.safeParse(media === undefined ? undefined : req.body);
       if (!r) {
         // A JSON body with no generated schema: refuse, and say so.
-        boundaryFault(id, 'missing_body_schema', op.id, op);
+        recordBoundaryFault(id, 'missing_body_schema', {
+          operation_id: op.id,
+          method: op.method,
+          route: op.path,
+        });
         throw new ResponseContractViolation();
       }
       if (r.success) parsed.body = r.data;

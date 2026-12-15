@@ -122,3 +122,10 @@ export const ERROR_SCHEMA: Schema = (() => {
   if (!isSchema(s)) throw new Error('the generated contract has no Error schema');
   return s;
 })();
+
+/** The generated `ValidationFailedDetails` schema: the `details` of every 422 `validation_failed` the boundary emits. */
+export const VALIDATION_FAILED_DETAILS_SCHEMA: Schema = (() => {
+  const s = zod.ValidationFailedDetails;
+  if (!isSchema(s)) throw new Error('the generated contract has no ValidationFailedDetails schema');
+  return s;
+})();

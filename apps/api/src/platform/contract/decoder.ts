@@ -3,15 +3,15 @@
 // string, so the zod schema rejects it. Every pattern here is linear and every input is bounded by Node's 16 KiB
 // request-head limit before it gets here.
 import type { ContractParameter } from '@brandpilot/contracts/operations';
+import type { ValidationFailedDetailsOutput } from '@brandpilot/contracts/zod';
 import { REDACTED_KEY, SAFE_KEY } from './constants';
 import type { RequestPart } from './operations';
 
-export interface FieldError {
-  location: RequestPart | 'body';
-  /** JSON Pointer within the location. Never contains a submitted value. */
-  path: string;
-  code: string;
-}
+/**
+ * One entry of the contract's `ValidationFailedDetails.field_errors` (generated type). `path` is a JSON Pointer within
+ * the location and never contains a submitted value.
+ */
+export type FieldError = ValidationFailedDetailsOutput['field_errors'][number];
 
 const INTEGER = /^-?[0-9]+$/;
 const JSON_NUMBER = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;

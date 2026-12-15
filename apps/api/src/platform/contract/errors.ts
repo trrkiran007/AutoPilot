@@ -1,5 +1,6 @@
 // The minimum error envelope of this story (spec §2.5.4, §6.2). Every message is fixed text: nothing a client sent,
 // and nothing from an exception, reaches a response.
+import type { ErrorOutput } from '@brandpilot/contracts/zod';
 import type { FieldError } from './decoder';
 import { MAX_FIELD_ERRORS } from './issues';
 
@@ -27,16 +28,8 @@ export class ResponseContractViolation extends Error {
   }
 }
 
-export interface Envelope {
-  error: {
-    code: string;
-    message: string;
-    category: string;
-    retryable: boolean;
-    correlation_id: string;
-    details?: Record<string, unknown>;
-  };
-}
+/** The contract's `Error` envelope (generated type). */
+export type Envelope = ErrorOutput;
 
 export const GENERIC_MESSAGE = (correlationId: string) =>
   `Something went wrong on our side. If it keeps happening, quote reference ${correlationId}.`;

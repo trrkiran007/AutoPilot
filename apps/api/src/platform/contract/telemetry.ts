@@ -14,7 +14,7 @@ export function writeRecord(record: Record<string, unknown>): void {
 
 export const VIOLATION_COUNTER = 'contract_response_violations_total';
 export const BOUNDARY_FAULT_COUNTER = 'contract_boundary_faults_total';
-export type BoundaryFaultReason = 'unbound_handler' | 'missing_body_schema';
+export type BoundaryFaultReason = 'unbound_handler' | 'missing_body_schema' | 'invalid_envelope';
 
 // In-process totals of response violations, behind the test and read seam `readContractViolations` only.
 const totals = new Map<string, Map<string, number>>();
@@ -55,8 +55,23 @@ export function countViolation(operationId: string, firstCode: string): void {
   counters().violations.add(1, { operation_id: operationId, code: firstCode });
 }
 
-/** Count one boundary fault. Never counted as a response violation. */
-export function countBoundaryFault(reason: BoundaryFaultReason): void {
+/**
+ * A boundary fault that ends in the generic 500: one allow-listed record (fixed reason, no request or response data) and
+ * one count on `contract_boundary_faults_total{reason}`. Never counted as a response violation.
+ */
+export function recordBoundaryFault(
+  correlationId: string,
+  reason: BoundaryFaultReason,
+  where?: { operation_id: string; method?: string; route?: string },
+): void {
+  writeRecord({
+    event: 'contract.boundary_fault',
+    level: 'error',
+    correlation_id: correlationId,
+    reason,
+    ...(where ?? {}),
+    release: RELEASE,
+  });
   counters().faults.add(1, { reason });
 }
 

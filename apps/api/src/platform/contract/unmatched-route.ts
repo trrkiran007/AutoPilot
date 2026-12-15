@@ -1,8 +1,8 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { CORRELATION_HEADER } from './constants';
 import { correlationIdOf } from './correlation';
 import { notFound } from './errors';
+import { sendEnvelope } from './send';
 
 interface Req {
   headers: Record<string, unknown>;
@@ -31,8 +31,7 @@ export class UnmatchedRouteHandler implements OnApplicationBootstrap {
     instance.use((req, res) => {
       const id = correlationIdOf(req);
       if (res.headersSent) return;
-      res.setHeader(CORRELATION_HEADER, id);
-      res.status(404).json(notFound(id));
+      sendEnvelope(res, 404, notFound(id), id);
     });
   }
 }

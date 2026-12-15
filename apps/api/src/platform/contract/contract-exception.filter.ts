@@ -5,7 +5,6 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import { CORRELATION_HEADER } from './constants';
 import { correlationIdOf } from './correlation';
 import {
   internalError,
@@ -18,7 +17,7 @@ import {
   validationFailed,
   type Envelope,
 } from './errors';
-import { ERROR_SCHEMA } from './operations';
+import { sendEnvelope } from './send';
 import { RELEASE, writeRecord } from './telemetry';
 
 interface Req {
@@ -57,10 +56,8 @@ export class ContractExceptionFilter implements ExceptionFilter {
     const id = correlationIdOf(req);
     const [status, body] = this.map(exception, id);
     if (res.headersSent) return void res.end();
-    res.setHeader(CORRELATION_HEADER, id);
-    // Defence in depth: an envelope that fails the contract's Error schema is never sent.
-    if (!ERROR_SCHEMA.safeParse(body).success) return void res.status(500).json(internalError(id));
-    res.status(status).json(body);
+    // Checked against Error (and ValidationFailedDetails for a 422) before it is sent; see sendEnvelope.
+    sendEnvelope(res, status, body, id);
   }
 
   private map(e: unknown, id: string): [number, Envelope] {
