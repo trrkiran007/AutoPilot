@@ -357,7 +357,7 @@ session; all three were made before the merge. Exact row text: `CLAUDE.md` §3.
 
 | ID | Subject | Decision | Status | Where |
 |---|---|---|---|---|
-| O-ALL | Completeness | Every tracked path has exactly one owner (spec §2.14.1). B2's `check-ownership.mjs --complete` enforces it, with no `**` catch-all | Decided (owner, 2026-12-16) | `CLAUDE.md` §3; PR #19 |
+| O-ALL | Completeness | Spec §2.14 requires one owner agent per path and complete ownership-map coverage. The current map uses one owner per entry and has no root-level `**` catch-all. B2's `--complete` mode verifies coverage only: every tracked path must match a key. It does not enforce single ownership or reject catch-all globs. | Decided (owner, 2026-12-16) | `CLAUDE.md` §3; PR #19 |
 | O-QA | Tests | `bp-qa` owns `db/tests/` alone (split from the migrations row), `apps/*/vitest*.mts`, and every test kept beside the code (`apps/*/src/**/*.spec.{ts,tsx}`). The test rule beats every area row, including platform and module folders | Decided (owner, 2026-12-16) | `CLAUDE.md` §3; precedence in B2's checker |
 | O-SHELL | App shells | The API shell goes to `bp-backend`; the web shell to `bp-frontend-platform`. Spec files are excluded from both | Decided (owner, 2026-12-16) | `CLAUDE.md` §3 |
 | O-DOCS | Documents | Build-pack specs, records and `evidence/` (new files only) go to `bp-architect`. Wireframes go to `bp-ux`. PRD, backlog, definition of done and `docs/04-delivery/` go to `delivery-lead`. `docs/00-inputs/`, `docs/01-discovery/` and `docs/02-report/` go to `delivery-lead` **read-only**. No checker enforces read-only; it is a `CLAUDE.md` rule | Decided (owner, 2026-12-16) | `CLAUDE.md` §3 |
