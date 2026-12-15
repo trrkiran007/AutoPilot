@@ -56,7 +56,7 @@ const isSchema = (v: unknown): v is Schema =>
 const pascal = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 export const escapePointer = (s: string) => s.replace(/~/g, '~0').replace(/\//g, '~1');
 
-/** The generated export name for each part of an operation. */
+/** orval's export name for each part of an operation. */
 const PART_SUFFIX: Record<RequestPart | 'body', string> = {
   path: 'Params',
   query: 'QueryParams',
@@ -105,7 +105,7 @@ const operationPartNames = new Set(
 );
 
 /**
- * Component schema identity → name. The generator emits one `export const <Name>` per component schema and reuses that
+ * Component schema identity → name. orval emits one `export const <Name>` per component schema and reuses that
  * object wherever the contract `$ref`s it, so a schema met while walking a zod tree can be named, giving the
  * diagnostic a pointer into `#/components/schemas/<Name>` (spec §2.5.3).
  */
