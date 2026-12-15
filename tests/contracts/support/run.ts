@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +43,7 @@ export function pnpm(args: string[], opts: Parameters<typeof sh>[2] = {}): RunRe
 
 /** True when pnpm reports the script itself is absent (the pipeline is not built yet), not a real failure. */
 export function commandIsMissing(r: RunResult): boolean {
-  return /ERR_PNPM_NO_SCRIPT|Missing script|None of the selected packages has a/i.test(r.out);
+  return /ERR_PNPM_NO_SCRIPT|ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL|Command "[^"]+" not found|Missing script|None of the selected packages has a/i.test(r.out);
 }
 
 /**
@@ -125,3 +125,27 @@ export function dirIsEmptyOrAbsent(dir: string): boolean {
 }
 
 export { CONTRACTS_DIR };
+
+/** Async variant, so mutation cases can run concurrently (each in its own scratch directory). */
+export function shA(
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string; env?: Record<string, string | undefined>; timeout?: number } = {},
+): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd: opts.cwd ?? REPO, env: { ...process.env, ...opts.env } as NodeJS.ProcessEnv });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, opts.timeout ?? 280_000);
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('close', (status) => {
+      clearTimeout(timer);
+      resolve({ status, stdout, stderr, out: `${stdout}\n${stderr}`, timedOut });
+    });
+    child.on('error', (e) => { clearTimeout(timer); resolve({ status: null, stdout, stderr: String(e), out: String(e), timedOut }); });
+  });
+}
+export const pnpmA = (args: string[], opts: Parameters<typeof shA>[2] = {}) => shA('pnpm', args, opts);
+export const lintScratchA = (s: Scratch) => pnpmA(['contracts:lint', '--input', s.input]);

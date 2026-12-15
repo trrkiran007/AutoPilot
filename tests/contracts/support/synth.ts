@@ -118,6 +118,8 @@ export interface Root {
   /** schema for parameter parts, built by QA from the declared parameters */
   synthSchema?: J;
   baseSchema: J;
+  /** parameter parts only: the contract pointer of each parameter's schema and its name in the decoded object */
+  params?: { name: string; schemaPtr: string }[];
 }
 
 export function roots(doc: J): Root[] {
@@ -138,7 +140,7 @@ export function roots(doc: J): Root[] {
         required: ps.filter((p) => p.required).map((p) => p.name),
         properties: Object.fromEntries(ps.map((p) => [p.name, deref(doc, p.schema) && p.schema])),
       };
-      out.push({ id: `${o.id} ${loc}`, op: o.id, part, request: true, ptr: `(${o.id} ${loc})`, zodNames: [`${P}${suffix}`], synthSchema, baseSchema: synthSchema });
+      out.push({ id: `${o.id} ${loc}`, op: o.id, part, request: true, ptr: `(${o.id} ${loc})`, zodNames: [`${P}${suffix}`], synthSchema, baseSchema: synthSchema, params: ps.map((p) => ({ name: p.name, schemaPtr: p.schemaPtr })) });
     }
     const bp = jsonBodySchemaPtr(doc, o);
     if (bp) out.push({ id: `${o.id} body`, op: o.id, part: 'body', request: true, ptr: bp, zodNames: [`${P}Body`], baseSchema: getPtr(doc, bp) });

@@ -180,3 +180,33 @@ export function evaluateExceptions(results: CaseResult[], entries: ExceptionEntr
 export const problemCount = (p: Problems) => p.unexplained.length + p.entryWithoutReason.length + p.unusedEntries.length;
 
 export { roots, CorpusDefect, esc };
+
+export interface Placement { root: Root; path: (string | number)[]; valid: J }
+
+/**
+ * For each wanted schema-node pointer, find a root whose valid SYNTHETIC instance contains that node, and where. A node
+ * that is a non-default branch of a oneOf wrapper is placed by substituting that branch's own valid value.
+ */
+export function findPlacements(doc: J, R: Root[], wanted: { ptr: string; node: J }[]): Map<string, Placement> {
+  const want = new Set(wanted.map((w) => w.ptr));
+  const found = new Map<string, Placement>();
+  const wrappers = new Map<string, Placement>();
+  const order = [...R].sort((a, b) => (a.part === 'schema' ? -1 : 0) - (b.part === 'schema' ? -1 : 0));
+  for (const r of order) {
+    const visits: Visit[] = [];
+    let valid: J;
+    try { valid = synth(doc, r.baseSchema, r.ptr, [], visits); } catch { continue; }
+    for (const p of r.params ?? []) if (!found.has(p.schemaPtr) && want.has(p.schemaPtr)) found.set(p.schemaPtr, { root: r, path: [p.name], valid });
+    for (const v of visits) {
+      if (Array.isArray(v.schema.oneOf) && !wrappers.has(v.ptr)) wrappers.set(v.ptr, { root: r, path: v.path, valid });
+      if (!found.has(v.ptr) && want.has(v.ptr)) found.set(v.ptr, { root: r, path: v.path, valid });
+    }
+  }
+  for (const n of wanted) {
+    const m = /^(.*)\/oneOf\/(\d+)$/.exec(n.ptr);
+    if (found.has(n.ptr) || !m) continue;
+    const w = wrappers.get(m[1]!);
+    if (w) found.set(n.ptr, { root: w.root, path: w.path, valid: setAt(w.valid, w.path, synth(doc, n.node, n.ptr)) });
+  }
+  return found;
+}

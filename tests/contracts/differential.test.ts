@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import YAML from 'yaml';
 import { oracleFor } from './support/oracle.cjs';
 import { objectClassOf, objectNodes, walkSchemas, getPtr, type J } from './support/contract';
-import { roots, synth, type Root, type Visit } from './support/synth';
+import { roots, synth, type Root } from './support/synth';
 import {
-  OWNER_EXCEPTIONS, buildCases, evaluateExceptions, getAt, problemCount, runCases, setAt, type ExceptionEntry, type CaseResult,
+  OWNER_EXCEPTIONS, buildCases, evaluateExceptions, findPlacements, getAt, problemCount, runCases, setAt, type ExceptionEntry, type CaseResult,
 } from './support/differential';
 import { loadGeneratedZod, pickZod, type ZodLike } from './support/zodload';
 
@@ -133,32 +133,9 @@ describe('AC-30 differential conformance: generated zod versus Ajv on the contra
 /* AC-53                                                                                                          */
 /* ------------------------------------------------------------------------------------------------------------- */
 
-interface Placement { root: Root; path: (string | number)[]; valid: J }
-
-function placements(): { found: Map<string, Placement>; nodes: ReturnType<typeof objectNodes> } {
+function placements() {
   const nodes = objectNodes(doc);
-  const found = new Map<string, Placement>();
-  const wrappers = new Map<string, Placement>();
-  const order = [...R].sort((a, b) => (a.part === 'schema' ? -1 : 0) - (b.part === 'schema' ? -1 : 0));
-  for (const r of order) {
-    const visits: Visit[] = [];
-    let valid: J;
-    try { valid = synth(doc, r.baseSchema, r.ptr, [], visits); } catch { continue; }
-    for (const v of visits) {
-      if (Array.isArray(v.schema.oneOf) && !wrappers.has(v.ptr)) wrappers.set(v.ptr, { root: r, path: v.path, valid });
-      // a visit's ptr is the schema node pointer after following $ref; inline nodes carry their own pointer
-      if (!found.has(v.ptr) && nodes.some((n) => n.ptr === v.ptr)) found.set(v.ptr, { root: r, path: v.path, valid });
-    }
-  }
-  // Branches of a oneOf wrapper that the default instance does not pick (D1's closed object branch): place them
-  // by substituting that branch's own valid value at the wrapper's location.
-  for (const n of nodes) {
-    const m = /^(.*)\/oneOf\/(\d+)$/.exec(n.ptr);
-    if (found.has(n.ptr) || !m) continue;
-    const w = wrappers.get(m[1]!);
-    if (w) found.set(n.ptr, { root: w.root, path: w.path, valid: setAt(w.valid, w.path, synth(doc, n.node, n.ptr)) });
-  }
-  return { found, nodes };
+  return { found: findPlacements(doc, R, nodes), nodes };
 }
 
 describe('AC-53 unknown fields follow the D-4 classification, object by object', () => {
