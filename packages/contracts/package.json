@@ -2,9 +2,52 @@
   "name": "@brandpilot/contracts",
   "private": true,
   "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./src/generated/types.gen.ts",
+      "default": "./dist/generated/types.gen.js"
+    },
+    "./zod": {
+      "types": "./src/generated/zod.gen.ts",
+      "default": "./dist/generated/zod.gen.js"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "default": "./dist/client.js"
+    },
+    "./operations": {
+      "types": "./src/generated/operations.gen.ts",
+      "default": "./dist/generated/operations.gen.js"
+    }
+  },
   "scripts": {
-    "build": "echo 'contracts: nothing to build yet'",
-    "typecheck": "echo 'contracts: nothing to typecheck yet'",
-    "test": "echo 'contracts: no tests yet'"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "contracts:lint": "node scripts/lint.ts",
+    "contracts:generate": "node scripts/generate.ts",
+    "contracts:check": "node scripts/check.ts",
+    "contracts:drift": "node scripts/drift.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.91.0",
+    "@types/node": "24.19.5",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "openapi-typescript": "7.13.0",
+    "orval": "8.53.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }
