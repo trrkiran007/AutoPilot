@@ -194,12 +194,16 @@ describe('AC-27 errors never echo input (requests); AC-29 every error is a valid
   });
 });
 
+// Owner ruling (round 2): the contract is normative, and CorrelationId is `format: uuid`, so the "valid id" used here is a
+// valid SYNTHETIC uuid. Spec §2.5.4 and AC-28 carry the non-uuid example `synth-corr-0001`; that doc fix is the architect's.
+const SYNTH_CORR = '5b0c7a42-3c1e-4f6b-9d28-7e1a4c9f0b13';
+
 describe('AC-28 correlation id', () => {
   it('AC-28: a valid X-Correlation-Id is echoed in the header and in error.correlation_id', async () => {
-    const res = await http().post(OTP).set('X-Correlation-Id', 'synth-corr-0001').send({});
+    const res = await http().post(OTP).set('X-Correlation-Id', SYNTH_CORR).send({});
     expect(res.status).toBe(422);
-    expect(res.headers['x-correlation-id']).toBe('synth-corr-0001');
-    expect(res.body.error.correlation_id).toBe('synth-corr-0001');
+    expect(res.headers['x-correlation-id']).toBe(SYNTH_CORR);
+    expect(res.body.error.correlation_id).toBe(SYNTH_CORR);
   });
   for (const [name, v] of [
     ['<script>', '<script>'],

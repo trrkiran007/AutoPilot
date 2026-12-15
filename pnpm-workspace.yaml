@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - tests/contracts
 
 # pnpm 11 blocks dependency install scripts unless listed. @swc/core ships its binary as a
 # platform package, so its postinstall is not needed.

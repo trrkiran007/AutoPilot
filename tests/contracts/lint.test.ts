@@ -803,7 +803,7 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
     const s = mk(OAUTH_PROBE);
     const r = pnpm([
       '--filter',
-      '@brandpilot/contracts',
+      '@brandpilot/contract-tests',
       'exec',
       'openapi-typescript',
       s.input,
@@ -877,7 +877,7 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
     const b = join(s.dir, 'no-config.ts');
     const withCfg = pnpm([
       '--filter',
-      '@brandpilot/contracts',
+      '@brandpilot/contract-tests',
       'exec',
       'openapi-typescript',
       CONTRACT,
@@ -888,7 +888,7 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
     ]);
     expect(withCfg.status, withCfg.out.slice(0, 400)).toBe(0);
     const noCfg = pnpm(
-      ['--filter', '@brandpilot/contracts', 'exec', 'openapi-typescript', CONTRACT, '-o', b],
+      ['--filter', '@brandpilot/contract-tests', 'exec', 'openapi-typescript', CONTRACT, '-o', b],
       { cwd: join(s.dir) },
     );
     // run from a directory with no redocly config: pnpm --filter changes cwd to the package, so pass an explicit empty config
@@ -897,7 +897,7 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
     if (noCfg.status !== 0) {
       const alt = pnpm([
         '--filter',
-        '@brandpilot/contracts',
+        '@brandpilot/contract-tests',
         'exec',
         'openapi-typescript',
         CONTRACT,
@@ -915,7 +915,7 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
   it('AC-64 (6): canary: openapi-typescript with the strict redocly.yaml on the C-1 contract still exits 1 on oauthCallback', () => {
     const r = pnpm([
       '--filter',
-      '@brandpilot/contracts',
+      '@brandpilot/contract-tests',
       'exec',
       'openapi-typescript',
       CONTRACT,

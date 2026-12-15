@@ -3,15 +3,16 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "ARC-001 QA-1: independent contract-pipeline tests (bp-qa). Not a workspace member; see README.md.",
+  "description": "ARC-001 QA-1: independent contract-pipeline tests (bp-qa). A workspace member so a clean `pnpm install --frozen-lockfile` resolves every package the tests import or exec. Scripts are named qa:* so root `pnpm test` does not run them.",
   "scripts": {
-    "test": "vitest run",
-    "typecheck:tests": "vitest typecheck --run"
+    "qa:test": "vitest run",
+    "qa:typecheck:tests": "vitest typecheck --run"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "openapi-typescript": "7.13.0",
     "recheck": "4.5.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
