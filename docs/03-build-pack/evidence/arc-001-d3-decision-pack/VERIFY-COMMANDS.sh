@@ -6,16 +6,21 @@
 #   git -C d3-verify checkout bp/ARC-001-D3-decision-pack
 #   bash d3-verify/docs/03-build-pack/evidence/arc-001-d3-decision-pack/VERIFY-COMMANDS.sh
 # It writes only beside the clone (d3-trial/, hashes-*.txt), plus Docker's image cache and the pnpm store.
-# It creates exactly two containers, bp-d3-verify-linux-arm64 and bp-d3-verify-linux-amd64, and removes those two
-# names (and no others) on every exit, including a failure part-way. Exit 0 only if every check passes.
+# It creates exactly two containers, named bp-d3-verify-linux-arm64 and bp-d3-verify-linux-amd64. It refuses to start
+# if a container with either name already exists, and leaves that container alone. On every exit, including a failure
+# part-way, it removes only the containers this run created, by the ID Docker returned when it created them; it never
+# removes a container because of its name. Exit 0 only if every check passes.
 set -euo pipefail
 
 IMG=node@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d
 NAMES=(bp-d3-verify-linux-arm64 bp-d3-verify-linux-amd64)
 
+CREATED=()   # IDs of containers this run created; the only containers cleanup may remove
+
 cleanup() {
   local status=$?
-  for n in "${NAMES[@]}"; do docker rm -f "$n" > /dev/null 2>&1 || true; done
+  local id
+  for id in ${CREATED[@]+"${CREATED[@]}"}; do docker rm -f "$id" > /dev/null 2>&1 || true; done
   if [ "$status" -eq 0 ]; then echo "VERIFY PASSED"; else echo "VERIFY FAILED (exit $status)" >&2; fi
   exit "$status"
 }
@@ -23,6 +28,18 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Create a container, record the ID Docker returns, run it attached, then remove it by that ID.
+# docker create fails if the name is already taken, and then nothing is recorded, so cleanup cannot touch the other
+# container. A non-zero exit from the container stops the script (set -e, pipefail) and cleanup removes it by ID.
+run_container() {
+  local name=$1 platform=$2 out=$3 id
+  id=$(docker create --name "$name" --platform "$platform" -v "$REPO":/repo:ro "$IMG" bash "/repo/$P/in-container.sh")
+  CREATED+=("$id")
+  echo "created $name (id ${id:0:12})"
+  docker start -a "$id" | tee "$out"
+  docker rm "$id" > /dev/null
+}
 
 P_ABS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(git -C "$P_ABS" rev-parse --show-toplevel)
@@ -55,11 +72,9 @@ echo "trial install exit 0"
 echo "== hashes: macOS"
 bash "$REPO/$P/verify-hashes.sh" "$REPO" "$T" | tee "$WORK/hashes-macos.txt"
 echo "== hashes: Linux arm64 (container ${NAMES[0]})"
-docker run --name "${NAMES[0]}" --platform linux/arm64 -v "$REPO":/repo:ro "$IMG" bash "/repo/$P/in-container.sh" | tee "$WORK/hashes-linux-arm64.txt"
-docker rm "${NAMES[0]}"
+run_container "${NAMES[0]}" linux/arm64 "$WORK/hashes-linux-arm64.txt"
 echo "== hashes: Linux amd64, emulated (container ${NAMES[1]})"
-docker run --name "${NAMES[1]}" --platform linux/amd64 -v "$REPO":/repo:ro "$IMG" bash "/repo/$P/in-container.sh" | tee "$WORK/hashes-linux-amd64.txt"
-docker rm "${NAMES[1]}"
+run_container "${NAMES[1]}" linux/amd64 "$WORK/hashes-linux-amd64.txt"
 
 echo "== compare"
 for h in macos linux-arm64 linux-amd64; do
