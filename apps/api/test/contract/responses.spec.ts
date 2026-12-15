@@ -142,7 +142,7 @@ describe('AC-56 safe error responses', () => {
     state.jobMode = 'throw';
     const res = await http().get(JOB);
     expect(res.status, res.text).toBe(500);
-    expect(res.body.error.message).toBe(GENERIC(res.headers['x-correlation-id'] as string));
+    expect(res.body?.error?.message).toBe(GENERIC(res.headers['x-correlation-id'] as string));
     await expectValidEnvelope(res.body, 'AC-56 throw');
     for (const bad of [
       'SYNTHETIC-INTERNAL',

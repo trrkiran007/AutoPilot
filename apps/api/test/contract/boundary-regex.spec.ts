@@ -104,7 +104,7 @@ const transportRejected = (o: Outcome) => {
 const envelope = (status: number, code: string, what: string) => async (o: Outcome) => {
   expect(o.err?.message, 'the server answered (no socket error)').toBeUndefined();
   expect(o.res!.status).toBe(status);
-  expect(o.res!.body.error.code).toBe(code);
+  expect(o.res!.body?.error?.code).toBe(code);
   await expectValidEnvelope(o.res!.body, what);
 };
 
