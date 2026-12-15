@@ -81,13 +81,22 @@ const NAME_MAPS: ReadonlySet<string> = new Set([
   'pathItems',
 ]);
 
-/** The value with every annotation key removed at every depth, name maps excepted. */
+/** Keywords whose values are data, kept byte for byte (as are `x-` extensions). `example` is dropped whole. */
+const OPAQUE_VALUES: ReadonlySet<string> = new Set(['default', 'const', 'enum']);
+
+/** The value with every annotation key removed at every depth, name maps and data values excepted. */
 export function withoutAnnotations(v: unknown, nameMap = false): unknown {
   if (Array.isArray(v)) return v.map((x) => withoutAnnotations(x));
   if (!isObj(v)) return v;
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) {
     if (!nameMap && ANNOTATION_KEYS.has(k)) continue;
+    // Data values are opaque: a `description` key inside a `default`, `const` or `enum` value, or inside a vendor
+    // extension, is data, and a change to it is a behavioural change (bp-reviewer S-2, round 4).
+    if (!nameMap && (OPAQUE_VALUES.has(k) || k.startsWith('x-'))) {
+      out[k] = x;
+      continue;
+    }
     // Inside a name map each value is a definition (schema, media type, response...), so its keys are keywords.
     out[k] = withoutAnnotations(x, !nameMap && NAME_MAPS.has(k));
   }

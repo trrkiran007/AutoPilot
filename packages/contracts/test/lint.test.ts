@@ -786,3 +786,267 @@ describe('E-2 vs AC-6, option (a) (owner, 2026-12-15): review-trigger fingerprin
     }
   });
 });
+
+describe('round 4 B-1: a location is classified whatever its schema is ($ref, inline or absent)', () => {
+  const OTP = `#/paths/${esc('/auth/otp/start')}/post`;
+  const HEALTH = `#/paths/${esc('/health')}/get`;
+  const REF = { $ref: '#/components/schemas/Error' };
+  const gate = (r: ReturnType<ReturnType<typeof scratch>['lint']>): string[] =>
+    r.findings.filter((f) => f.check.startsWith('unsupported-')).map((f) => f.where);
+
+  it.each([
+    ['a $ref schema', { schema: REF }, '/schema'],
+    ['no schema', {}, ''],
+  ])('a non-JSON request body with %s fails (request-body-non-json)', (_n, media, suffix) => {
+    const s = scratch();
+    const content = node(s.doc, `${OTP}/requestBody/content`);
+    content['text/plain'] = media;
+    s.save();
+    const r = s.lint();
+    expect(r.ok).toBe(false);
+    expect(gate(r)).toEqual([`${OTP}/requestBody/content/text~1plain${suffix}`]);
+    expect(r.findings.find((f) => f.check === 'unsupported-static')?.message).toContain(
+      '(request-body-non-json)',
+    );
+  });
+
+  it.each([
+    ['a $ref schema', { schema: REF }, '/schema'],
+    ['no schema', {}, ''],
+  ])(
+    'a third non-JSON 2xx body with %s fails (response-2xx-non-json, outside L-2)',
+    (_n, media, suffix) => {
+      const s = scratch();
+      const content = node(s.doc, `${HEALTH}/responses/200/content`);
+      content['text/csv'] = media;
+      s.save();
+      expect(gate(s.lint())).toEqual([`${HEALTH}/responses/200/content/text~1csv${suffix}`]);
+    },
+  );
+
+  it('an L-2 body whose schema is replaced by a $ref stays covered; with the schema removed it fails', () => {
+    const s = scratch();
+    node(s.doc, `#/paths/${esc('/events')}/get/responses/200/content/text~1event-stream`).schema = {
+      $ref: '#/components/schemas/Error',
+    };
+    s.save();
+    expect(gate(s.lint())).toEqual([]);
+    delete node(s.doc, `#/paths/${esc('/events')}/get/responses/200/content/text~1event-stream`)
+      .schema;
+    s.save();
+    expect(gate(s.lint())).toEqual([
+      '#/paths/~1events/get/responses/200/content/text~1event-stream',
+      'not_validated_locations/L-2/scope',
+    ]);
+  });
+
+  it.each([
+    ['a $ref schema', { name: 'z', in: 'cookie', schema: REF }, '/schema'],
+    ['no schema', { name: 'z', in: 'cookie', content: { 'text/plain': {} } }, ''],
+  ])('a cookie parameter with %s fails (parameter-in-cookie)', (_n, p, suffix) => {
+    const s = scratch();
+    node(s.doc, HEALTH).parameters = [p];
+    s.save();
+    expect(gate(s.lint())).toEqual([`${HEALTH}/parameters/0${suffix}`]);
+  });
+
+  it('a cookie parameter defined in components and used by $ref fails at its definition', () => {
+    const s = scratch();
+    node(s.doc, '#/components/parameters').ZCookie = {
+      name: 'z',
+      in: 'cookie',
+      schema: REF,
+    };
+    node(s.doc, HEALTH).parameters = [{ $ref: '#/components/parameters/ZCookie' }];
+    s.save();
+    expect(gate(s.lint())).toEqual(['#/components/parameters/ZCookie/schema']);
+  });
+
+  it('a query parameter with content and no schema fails (parameter-without-schema)', () => {
+    const s = scratch();
+    node(s.doc, HEALTH).parameters = [
+      { name: 'z', in: 'query', content: { 'application/json': { schema: REF } } },
+    ];
+    s.save();
+    expect(gate(s.lint())).toContain(`${HEALTH}/parameters/0`);
+  });
+
+  it('a JSON body or 2xx response without a schema fails', () => {
+    const s = scratch();
+    node(s.doc, `${OTP}/requestBody/content`)['application/json'] = {};
+    node(s.doc, `${HEALTH}/responses/200/content`)['application/json'] = {};
+    s.save();
+    expect(gate(s.lint()).sort()).toEqual(
+      [
+        `${HEALTH}/responses/200/content/application~1json`,
+        `${OTP}/requestBody/content/application~1json`,
+      ].sort(),
+    );
+  });
+});
+
+describe('round 4 S-1: the response-header class is anchored to real header locations', () => {
+  it('a body property path headers/…/content is a body schema, so an unsupported format there fails', () => {
+    const s = scratch();
+    node(
+      s.doc,
+      `#/paths/${esc('/health')}/get/responses/200/content/application~1json/schema/properties`,
+    ).headers = {
+      type: 'object',
+      additionalProperties: false,
+      'x-bp-object-class': 'closed',
+      properties: { content: { type: 'string', format: 'ipv4', maxLength: 15 } },
+    };
+    s.save();
+    expect(checks(s.lint())).toContain(
+      'unsupported-static #/paths/~1health/get/responses/200/content/application~1json/schema/properties/headers/properties/content/format',
+    );
+  });
+});
+
+describe('round 4 S-2: data values stay in the review-trigger fingerprint', () => {
+  const STATUS = `#/paths/${esc('/health')}/get/responses/200/content/application~1json/schema/properties/status`;
+  /** Seeds `seed` into getHealth, re-confirms E-2 for it, then applies `change` and returns the triggers fired. */
+  const fired = (
+    seed: (st: Record<string, unknown>) => void,
+    change: (st: Record<string, unknown>) => void,
+  ): string[] => {
+    const s = scratch();
+    seed(node(s.doc, STATUS));
+    s.save();
+    const first = s.lint().findings.find((f) => f.check === 'exception-review-trigger');
+    const fp = /reviewed_sha256 to ([0-9a-f]{64})/.exec(first?.message ?? '')?.[1];
+    expect(fp, 'seeding changes getHealth, so E-2 asks for re-confirmation').toBeTruthy();
+    const ex = s.readYaml('lint-exceptions.yaml');
+    (ex.exceptions as Array<Record<string, unknown>>).find((x) => x.id === 'E-2')!.reviewed_sha256 =
+      fp;
+    s.writeYaml('lint-exceptions.yaml', ex);
+    expect(
+      s.lint().findings.filter((f) => f.check === 'exception-review-trigger'),
+      're-confirmed',
+    ).toEqual([]);
+    change(node(s.doc, STATUS));
+    s.save();
+    return s
+      .lint()
+      .findings.filter((f) => f.check === 'exception-review-trigger')
+      .map((f) => /fired for (E-\d)/.exec(f.message)?.[1] ?? '');
+  };
+
+  it.each([
+    [
+      'default',
+      (st: Record<string, unknown>) => {
+        st.default = { description: 'a', summary: 'a' };
+        st.type = ['string', 'object'];
+      },
+      (st: Record<string, unknown>) => {
+        (st.default as Record<string, unknown>).description = 'b';
+      },
+    ],
+    [
+      'const',
+      (st: Record<string, unknown>) => {
+        st.const = { description: 'a' };
+      },
+      (st: Record<string, unknown>) => {
+        st.const = { description: 'b' };
+      },
+    ],
+    [
+      'enum',
+      (st: Record<string, unknown>) => {
+        st.enum = [{ summary: 'a' }];
+      },
+      (st: Record<string, unknown>) => {
+        st.enum = [{ summary: 'b' }];
+      },
+    ],
+    [
+      'an x- extension',
+      (st: Record<string, unknown>) => {
+        st['x-bp-probe'] = { description: 'a', examples: [1] };
+      },
+      (st: Record<string, unknown>) => {
+        st['x-bp-probe'] = { description: 'a', examples: [2] };
+      },
+    ],
+  ])(
+    'a description, summary or examples key inside %s is data: changing it fires E-2',
+    (_k, seed, change) => {
+      expect(fired(seed, change)).toEqual(['E-2']);
+    },
+  );
+
+  it('a schema description beside those data values is still an annotation: changing it fires nothing', () => {
+    expect(
+      fired(
+        (st) => {
+          st.const = { description: 'a' };
+        },
+        (st) => {
+          st.description = 'SYNTHETIC annotation';
+        },
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('round 4 S-3: redocly.yaml is checked against Appendix C statically, on a clean contract too', () => {
+  const withRule = (rule: string, sev: unknown, mut?: (op: Record<string, unknown>) => void) => {
+    const s = scratch();
+    const cfg = s.readYaml('redocly.yaml');
+    (cfg.rules as Record<string, unknown>)[rule] = sev;
+    s.writeYaml('redocly.yaml', cfg);
+    if (mut) {
+      mut(node(s.doc, `#/paths/${esc('/health')}/get`));
+      s.save();
+    }
+    return s.lint();
+  };
+
+  it.each(['off', 'warn'])('operation-operationId set to %s on the clean contract fails', (sev) => {
+    const r = withRule('operation-operationId', sev);
+    expect(r.ok).toBe(false);
+    expect(r.findings).toEqual([
+      expect.objectContaining({
+        check: 'redocly-config-severity',
+        where: 'redocly.yaml rules.operation-operationId',
+        message: `is ${sev}; Appendix C requires error`,
+      }),
+    ]);
+  });
+
+  it('operation-operationId off with an operation missing its operationId fails (the reviewer repro)', () => {
+    const r = withRule('operation-operationId', 'off', (op) => delete op.operationId);
+    expect(r.ok).toBe(false);
+    expect(checks(r)).toContain('redocly-config-severity redocly.yaml rules.operation-operationId');
+  });
+
+  it('a repo rule set to warn, a rule Appendix C keeps off turned on, a missing rule and an unlisted rule all fail', () => {
+    const s = scratch();
+    const cfg = s.readYaml('redocly.yaml');
+    const rules = cfg.rules as Record<string, Record<string, unknown> | string>;
+    (rules['rule/pattern-has-max-length'] as Record<string, unknown>).severity = 'warn';
+    rules['tags-alphabetical'] = 'error';
+    delete rules['tag-description'];
+    rules['info-x-logo'] = 'error';
+    s.writeYaml('redocly.yaml', cfg);
+    const sev = s.lint().findings.filter((f) => f.check === 'redocly-config-severity');
+    expect(sev.map((f) => `${f.where}: ${f.message}`)).toEqual(
+      expect.arrayContaining([
+        'redocly.yaml rules.rule/pattern-has-max-length: is warn; Appendix C requires error',
+        'redocly.yaml rules.tags-alphabetical: is error; Appendix C requires off',
+        'redocly.yaml rules.tag-description: is missing; Appendix C requires error',
+        expect.stringMatching(/^redocly\.yaml rules\.info-x-logo: is not listed in Appendix C/),
+      ]),
+    );
+  });
+
+  it('Appendix C has 67 rows (64 Redocly rules and 3 repo rules), and the committed redocly.yaml matches all', async () => {
+    const { appendixC, appendixCChecks, SPEC_PATH } = await import('../scripts/lib/appendix-c.ts');
+    const { readFileSync } = await import('node:fs');
+    expect(appendixC(readFileSync(SPEC_PATH, 'utf8')).size).toBe(67);
+    expect(appendixCChecks(scratch().dir + '/redocly.yaml')).toEqual([]);
+  });
+});

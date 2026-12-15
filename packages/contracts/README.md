@@ -65,6 +65,11 @@ but covers nothing: the gate fails exactly as if it were absent. L-1 and L-2 wer
 request-header parameters. L-2 carries a `scope` naming its two operation / status / media-type pairs
 (`GET /events` 200 `text/event-stream`, `GET /webhooks/{provider}` 200 `text/plain`); a third non-JSON `2xx` body,
 or any non-JSON request body, still fails. A `response-2xx-non-json` entry without a `scope` is rejected.
+Locations are classified from their containers, whatever the schema is: a non-JSON media type, a media type or
+parameter without a `schema`, and a parameter outside path/query/header are found whether the schema is inline, a
+`$ref` or absent. A JSON media type whose schema is a `$ref` is validated where the referenced schema is defined.
+`contracts:lint` also checks `redocly.yaml` against Appendix C of the spec statically, so a rule set to `off` or
+`warn` fails even when the contract gives it nothing to report.
 
 ## Locked configuration (D-3)
 

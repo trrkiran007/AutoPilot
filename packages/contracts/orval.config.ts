@@ -3,8 +3,8 @@
 // docs/03-build-pack/evidence/arc-001-b0-round2/orval.config.candidate.mjs (the round-1 configuration
 // docs/03-build-pack/evidence/arc-001-b0/orval.config.mjs plus `exactOptional` and the two `schemaExtension`
 // refinements), with the input and output passed in by scripts/generate.ts instead of read from the environment.
-// test/orval-config.test.ts proves the equality, refinement source text included. Changing anything here reopens
-// D-3: do not, without a new owner ruling.
+// test/generate.test.ts ("D-3 lock fidelity") proves the equality, refinement source text included. Changing
+// anything here reopens D-3: do not, without a new owner ruling.
 //
 // The two refinements (spec §2.11, round 2 F1 and F2; register unsupported-constructs.yaml R-1, R-2):
 //   - `minProperties`, which orval does not validate ("is not validated"), checked with a refine;

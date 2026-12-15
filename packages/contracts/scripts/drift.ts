@@ -91,7 +91,7 @@ export async function drift(argv: string[]): Promise<{ code: number; log: string
     log.push(
       diffs.length
         ? `contracts:drift: FAILED (${diffs.length})`
-        : 'contracts:drift: OK (two runs identical, identical to the committed directory, and tracked by git)',
+        : 'contracts:drift: OK (two runs identical, identical to the generated directory in the working tree, which has no untracked or git-ignored files)',
     );
     return { code: diffs.length ? 1 : 0, log };
   } finally {

@@ -290,3 +290,38 @@ describe('contracts:check and contracts:drift (AC-33 to AC-36, AC-10)', () => {
     expect(YAML.parse(readFileSync(s.input, 'utf8')).info.title).toBe('SYNTHETIC');
   });
 });
+
+describe('round 4 B-1 through contracts:generate', () => {
+  it('a non-JSON request body with a $ref schema stops generation before anything is written', () => {
+    const s = scratch();
+    node(s.doc, '#/paths/~1auth~1otp~1start/post/requestBody/content')['text/plain'] = {
+      schema: { $ref: '#/components/schemas/Error' },
+    };
+    s.save();
+    const out = join(tmp('gen-b1'), 'out');
+    const r = cli('generate.ts', ['--input', s.input, '--out', out, '--base', 'HEAD']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      'FAIL [unsupported-static] #/paths/~1auth~1otp~1start/post/requestBody/content/text~1plain/schema',
+    );
+    expect(existsSync(out)).toBe(false);
+  });
+});
+
+describe('round 4 nits', () => {
+  it('N-1: drift says what it compares (the working-tree directory), not "the committed directory"', () => {
+    const r = cli('drift.ts', ['--base', 'HEAD']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      'contracts:drift: OK (two runs identical, identical to the generated directory in the working tree, which has no untracked or git-ignored files)',
+    );
+    expect(r.out).not.toContain('committed directory');
+  });
+
+  it('N-2: every test file orval.config.ts cites exists', () => {
+    const text = readFileSync(join(PKG, 'orval.config.ts'), 'utf8');
+    const cited = [...text.matchAll(/\btest\/[\w.-]+\.ts\b/g)].map((m) => m[0]);
+    expect(cited.length).toBeGreaterThan(0);
+    for (const f of cited) expect(existsSync(join(PKG, f)), f).toBe(true);
+  });
+});

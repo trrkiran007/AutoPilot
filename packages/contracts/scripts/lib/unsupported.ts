@@ -199,7 +199,13 @@ export function locationClass(doc: unknown, ptr: string): string {
     `^#/paths/[^/]+/(?:${METHOD_RE})/requestBody/content/([^/]+)/schema(?:/|$)`,
   ).exec(ptr);
   if (body) return body[1] === JSON_MT ? 'request-body-json' : 'request-body-non-json';
-  if (/\/headers\/[^/]+\/(schema|content)(\/|$)/.test(ptr)) return 'response-header';
+  if (
+    new RegExp(
+      `^(?:#/paths/[^/]+/(?:${METHOD_RE})/responses/[^/]+|#/components/responses/[^/]+)/headers/[^/]+/(?:schema|content)(?:/|$)`,
+    ).test(ptr) ||
+    /^#\/components\/headers\/[^/]+\/(?:schema|content)(?:\/|$)/.test(ptr)
+  )
+    return 'response-header';
   const resp = new RegExp(
     `^#/paths/[^/]+/(?:${METHOD_RE})/responses/([^/]+)/content/([^/]+)/schema(?:/|$)`,
   ).exec(ptr);
@@ -213,6 +219,90 @@ export function locationClass(doc: unknown, ptr: string): string {
 }
 
 const ANNOTATION_ONLY = new Set(['$ref', 'description', 'summary']);
+
+/** A request/response media type or parameter location, classified whatever its schema is (inline, `$ref`, none). */
+interface Location {
+  ptr: string;
+  cls: string;
+}
+
+/**
+ * Every location whose class does not depend on the schema's content: non-JSON media types, media types and
+ * parameters without a `schema`, and parameters outside path/query/header. Found from the containers, so a `$ref`
+ * schema or a missing one is classified like an inline one (bp-reviewer B-1, round 4). A `$ref` container (a
+ * response, request body or parameter by reference) is classified where it is defined, under `#/components`.
+ * `ptr` is the media type's or parameter's `/schema` pointer, or the media type / parameter itself when it has none.
+ */
+export function fixedLocations(doc: unknown): Location[] {
+  const out: Location[] = [];
+  if (!isObj(doc)) return out;
+  const own = (v: unknown): v is Obj => isObj(v) && v.$ref === undefined;
+  const media = (container: string, node: unknown, kind: (mt: string) => string): void => {
+    if (!own(node) || !isObj(node.content)) return;
+    for (const [mt, mo] of Object.entries(node.content)) {
+      const base = `${container}/content/${esc(mt)}`;
+      const hasSchema = isObj(mo) && mo.schema !== undefined;
+      const json = mt === 'application/json';
+      if (json && hasSchema) continue; // classified per node by the walker, as before
+      const cls = json ? `${kind(mt)}-without-schema` : kind(mt);
+      out.push({ ptr: hasSchema ? `${base}/schema` : base, cls });
+    }
+  };
+  const params = (container: string, list: unknown): void => {
+    if (!Array.isArray(list)) return;
+    list.forEach((p, i) => param(`${container}/parameters/${i}`, p));
+  };
+  const param = (ptr: string, p: unknown): void => {
+    if (!own(p)) return;
+    const where = p.in;
+    if (where !== 'path' && where !== 'query' && where !== 'header')
+      out.push({
+        ptr: p.schema !== undefined ? `${ptr}/schema` : ptr,
+        cls: `parameter-in-${String(where)}`,
+      });
+    else if (p.schema === undefined) out.push({ ptr, cls: 'parameter-without-schema' });
+  };
+  const paths = isObj(doc.paths) ? doc.paths : {};
+  for (const [path, item] of Object.entries(paths)) {
+    if (!isObj(item)) continue;
+    const pp = `#/paths/${esc(path)}`;
+    params(pp, item.parameters);
+    for (const m of METHODS) {
+      const op = item[m];
+      if (!isObj(op)) continue;
+      const opp = `${pp}/${m}`;
+      params(opp, op.parameters);
+      media(`${opp}/requestBody`, op.requestBody, (mt) =>
+        mt === 'application/json' ? 'request-body-json' : 'request-body-non-json',
+      );
+      if (isObj(op.responses))
+        for (const [code, r] of Object.entries(op.responses)) {
+          const ok = /^2/.test(code);
+          media(`${opp}/responses/${esc(code)}`, r, (mt) =>
+            mt === 'application/json'
+              ? ok
+                ? 'response-2xx-json'
+                : 'response-non-2xx-json'
+              : ok
+                ? 'response-2xx-non-json'
+                : 'response-non-2xx-body',
+          );
+        }
+    }
+  }
+  const comp = isObj(doc.components) ? doc.components : {};
+  for (const [n, b] of Object.entries(isObj(comp.requestBodies) ? comp.requestBodies : {}))
+    media(`#/components/requestBodies/${esc(n)}`, b, (mt) =>
+      mt === 'application/json' ? 'request-body-json' : 'request-body-non-json',
+    );
+  for (const [n, r] of Object.entries(isObj(comp.responses) ? comp.responses : {}))
+    media(`#/components/responses/${esc(n)}`, r, (mt) =>
+      mt === 'application/json' ? 'component-response-json' : 'component-response-non-json',
+    );
+  for (const [n, p] of Object.entries(isObj(comp.parameters) ? comp.parameters : {}))
+    param(`#/components/parameters/${esc(n)}`, p);
+  return out;
+}
 
 /**
  * Part 1 (contracts:lint). `extensions` are the `schemaExtension` entries of the locked orval configuration: each
@@ -274,22 +364,32 @@ export function unsupportedStatic(
   const fail = (where: string, message: string): void => {
     out.push({ check: STATIC_CHECK, where, message });
   };
+  const location = (cls: string, ptr: string): void => {
+    if (!covered(cls, ptr))
+      fail(
+        ptr,
+        pending.has(cls)
+          ? `schema in a location the zod pipeline does not validate (${cls}); register entry ${pending.get(cls)} is pending owner approval and covers nothing until approved`
+          : approved.some((l) => l.class === cls)
+            ? `schema in a location the zod pipeline does not validate (${cls}); the approved entry for this class names its operations, and this is not one of them`
+            : `schema in a location the zod pipeline does not validate (${cls}); add a reviewed not_validated_locations entry or move it`,
+      );
+  };
+  // First the locations themselves, whatever their schema is (inline, `$ref` or absent): bp-reviewer B-1.
+  const handled = fixedLocations(doc);
+  for (const l of handled) location(l.cls, l.ptr);
+  const under = (ptr: string): boolean =>
+    handled.some((l) => ptr === l.ptr || ptr.startsWith(`${l.ptr}/`));
   walkDocument(doc, (s, ptr) => {
-    // A bare reference (plus annotations) is checked where its target is defined.
-    if (Object.keys(s).every((k) => ANNOTATION_ONLY.has(k))) return;
+    if (under(ptr)) return; // the location as a whole was classified above
     const cls = locationClass(doc, ptr);
     if (!ZOD_CLASSES.has(cls)) {
-      if (!covered(cls, ptr))
-        fail(
-          ptr,
-          pending.has(cls)
-            ? `schema in a location the zod pipeline does not validate (${cls}); register entry ${pending.get(cls)} is pending owner approval and covers nothing until approved`
-            : approved.some((l) => l.class === cls)
-              ? `schema in a location the zod pipeline does not validate (${cls}); the approved entry for this class names its operations, and this is not one of them`
-              : `schema in a location the zod pipeline does not validate (${cls}); add a reviewed not_validated_locations entry or move it`,
-        );
+      // A JSON media type or a component response by `$ref` is validated where the target schema is defined.
+      if (!Object.keys(s).every((k) => ANNOTATION_ONLY.has(k))) location(cls, ptr);
       return;
     }
+    // A bare reference (plus annotations) in a validated class is checked where its target is defined.
+    if (Object.keys(s).every((k) => ANNOTATION_ONLY.has(k))) return;
     for (const k of Object.keys(s)) {
       if (k.startsWith('x-')) continue; // vendor extensions: orval ignores them (B0 T11)
       if (!kws.has(k))

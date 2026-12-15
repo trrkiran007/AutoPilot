@@ -12,7 +12,15 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
-import { UsageError, fmtFinding, parseArgs, REPO_ROOT, type Finding } from './lib/common.ts';
+import { appendixCChecks } from './lib/appendix-c.ts';
+import {
+  UsageError,
+  configPath,
+  fmtFinding,
+  parseArgs,
+  REPO_ROOT,
+  type Finding,
+} from './lib/common.ts';
 import { runRedoclyLint } from './lib/redocly.ts';
 import {
   baselineAtRef,
@@ -78,6 +86,13 @@ export function lint(argv: string[]): LintResult {
         message: `runs at severity ${p.severity}; Appendix C requires every rule that runs to be error`,
       });
   }
+  // Appendix C, statically: a rule turned off or down to warn finds nothing to report on a clean contract, so the
+  // per-finding check above cannot see it (bp-reviewer S-3).
+  const reported = new Set(
+    findings.filter((f) => f.check === 'redocly-config-severity').map((f) => f.where),
+  );
+  for (const f of appendixCChecks(configPath(args.input, 'redocly.yaml')))
+    if (!reported.has(f.where)) findings.push(f);
   if (!gate.error && gate.status !== 0 && gate.problems.length === 0)
     findings.push({
       check: 'redocly-gate',
