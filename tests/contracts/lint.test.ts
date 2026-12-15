@@ -887,10 +887,15 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
       a,
     ]);
     expect(withCfg.status, withCfg.out.slice(0, 400)).toBe(0);
-    const noCfg = pnpm(
-      ['--filter', '@brandpilot/contract-tests', 'exec', 'openapi-typescript', CONTRACT, '-o', b],
-      { cwd: join(s.dir) },
-    );
+    const noCfg = pnpm([
+      '--filter',
+      '@brandpilot/contract-tests',
+      'exec',
+      'openapi-typescript',
+      CONTRACT,
+      '-o',
+      b,
+    ]);
     // run from a directory with no redocly config: pnpm --filter changes cwd to the package, so pass an explicit empty config
     const emptyCfg = join(s.dir, 'empty.yaml');
     writeFileSync(emptyCfg, 'extends: [minimal]\n');
@@ -925,12 +930,31 @@ describe('AC-64 the lint gate runs first; generation cannot re-trigger or bypass
       join(scratchContract().dir, 'canary.ts'),
     ]);
     expect(
-      /ERR_PNPM|not found/.test(r.out)
+      /Command "openapi-typescript" not found|ERR_PNPM_NO_SCRIPT/.test(r.out)
         ? `openapi-typescript is not installed: ${r.out.slice(0, 200)}`
         : 'ok',
     ).toBe('ok');
     expect(r.status).toBe(1);
     expect(r.out).toMatch(/oauth|operation-2xx-response/);
+  });
+});
+
+describe('AC-64 (6b) canary, observed behaviour (round 2)', () => {
+  it('AC-64 (6b): the strict redocly.yaml makes openapi-typescript exit 1 with a Redocly problem (it stops at the FIRST error, which on the current contract is the unused component ValidationFailedDetails, not oauthCallback)', () => {
+    const r = pnpm([
+      '--filter',
+      '@brandpilot/contract-tests',
+      'exec',
+      'openapi-typescript',
+      CONTRACT,
+      '--redocly',
+      join(CONTRACTS_DIR, 'redocly.yaml'),
+      '-o',
+      join(scratchContract().dir, 'canary-b.ts'),
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/Error: .* at #\//);
+    expect(r.out).toContain('openapi-typescript');
   });
 });
 
