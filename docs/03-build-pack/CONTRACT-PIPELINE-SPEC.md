@@ -1161,11 +1161,16 @@ AC-55(c) distinguishes two boundaries (owner, ARC-001-B1 round 2, F4):
 - **A request head over the HTTP parser's limit is rejected at the transport boundary**, before NestJS or the
   application sees it, and gets no envelope: Node answers `431 Request Header Fields Too Large` with an empty body,
   or resets the connection while the client is still sending. A 1 MB query, path or header value is always this
-  case. The limit is **16,384 bytes for the whole request head** (request line plus headers): Node 24.18.0's
-  default `http.maxHeaderSize`, which `apps/api/src/main.ts` does not override (NestJS 12.6.3, Express 5.3.0).
-  Runtime check (2026-12-15, the built `apps/api` on Node 24.18.0, raw sockets): a 16,200-byte query or header value
-  gets `200`; 16,384 and 17,000 bytes get `431` with an empty body; 64 KiB and 1 MiB get a connection reset within
-  1 ms. The limit is not raised.
+  case. The configured limit is Node 24.18.0's default `http.maxHeaderSize`, **16,384**, which
+  `apps/api/src/main.ts` does not override (NestJS 12.6.3, Express 5.3.0). This spec does not state a byte-exact
+  head limit: what Node's parser counts against that setting was not established, and the measured effective limit
+  is slightly above it. Measurements on Node 24.18.0, 2026-12-15:
+  - QA's node-limits probe: the largest accepted request head was about **16,406 bytes**.
+  - bp-architect's check (the built `apps/api`, raw sockets), which measured the size of one query or header
+    **value**, not the whole head: a 16,200-byte value gets `200`; 16,384-byte and 17,000-byte values get `431` with
+    an empty body; 64 KiB and 1 MiB values get a connection reset within 1 ms.
+
+  The limit is not raised.
 
 Pattern sites (C-1 contract, 16):
 
@@ -1430,7 +1435,8 @@ tests). Removed or weakened: none.
 - **Changed (F3):** AC-55 counted 14 patterns, the C0 count of §2.10 item 4. The C-1 contract has 16 pattern sites
   (9 distinct); the inventory is listed under AC-55. No pattern is removed or changed.
 - **Changed (F4):** AC-55(c) separates application validation failures (envelope) from request heads over Node's
-  16,384-byte parser limit (`431` or a reset, no envelope), with the runtime check. The limit is not raised.
+  parser limit (`http.maxHeaderSize` 16,384; effective accepted head measured at about 16,406 bytes; `431` or a
+  reset, no envelope), with the runtime measurements. The limit is not raised.
 - **Changed:** `conformance-exceptions.yaml` holds exactly V1–V5 (D-3), not "starts empty".
 
 Removed or weakened: AC-55(c) no longer expects an error envelope for a 1 MB query, path or header value, because such
