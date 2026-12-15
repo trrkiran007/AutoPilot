@@ -2,7 +2,7 @@
 // ARC-001 spec §2.13 (D-13): verify the exact pinned toolchain. Run from anywhere; it resolves the repo root itself.
 //
 //   Node        .nvmrc (exact patch)                       vs process.version; engines.node still allows only 24.x
-//   pnpm        packageManager                              vs engines.pnpm and the running pnpm
+//   pnpm        packageManager                              vs engines.pnpm, the running pnpm and `pnpm --version` in the repo
 //   TypeScript  exact in every workspace package.json       each equal; lockfile resolves exactly one; node_modules and
 //                                                           `tsc --version` equal
 //   Generators  exact in packages/contracts/package.json    lockfile specifier + resolution; installed package.json;
@@ -132,11 +132,38 @@ function checkPnpm(rootPkg) {
       'pnpm',
       `packageManager pins ${pinned} but package.json engines.pnpm is "${eng}" (the two must name the same exact version)`,
     );
-  // The running pnpm, when this script was started through pnpm (`pnpm exec`, a package script, CI). `pnpm --version`
-  // is not used: a corepack shim outside the project resolves to the newest pnpm, and inside it to the pinned one.
+  // The running pnpm. Started through pnpm (`pnpm toolchain:verify`, `pnpm exec node ...`) the user agent names it. In CI
+  // the script must be started that way: without a user agent the check would silently not run.
   const ua = /^pnpm\/(\S+)/.exec(process.env.npm_config_user_agent ?? '')?.[1];
+  if (ua === undefined && process.env.CI === 'true')
+    bad(
+      'pnpm',
+      'CI=true but the script was not started through pnpm (run `pnpm toolchain:verify`); the running pnpm cannot be checked',
+    );
   if (ua !== undefined && ua !== pinned)
     bad('pnpm', `packageManager pins ${pinned} but the running pnpm is ${ua}`);
+  // `pnpm --version` from the repository root: corepack and pnpm/action-setup resolve to the pinned version there.
+  try {
+    const actual = execFileSync('pnpm', ['--version'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    if (actual !== pinned)
+      bad(
+        'pnpm',
+        `packageManager pins ${pinned} but \`pnpm --version\` (run in the repository) is ${actual}`,
+      );
+  } catch (e) {
+    bad(
+      'pnpm',
+      `could not run \`pnpm --version\` in the repository (packageManager pins ${pinned}): ${
+        String(e.stderr || e.message)
+          .trim()
+          .split('\n')[0]
+      }`,
+    );
+  }
 }
 
 // --- TypeScript ----------------------------------------------------------------------------------------------------

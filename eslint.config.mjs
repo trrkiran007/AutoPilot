@@ -22,7 +22,7 @@ export default tseslint.config(
   {
     // AC-37 (spec 2.6): consumers import the contract through the package exports, never by path into the generated
     // folder, so a generated file's location can change without touching a consumer.
-    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/api/src/**/*.ts'],
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/api/src/**/*.ts', 'apps/worker/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

@@ -4,7 +4,7 @@
 #   BP_NODE_IMAGE=<image@sha256:digest> scripts/fresh-checkout.sh [repo-path]
 #
 # Clones the COMMITTED state of the repo (uncommitted work is not tested) into a temporary directory, then:
-#   phase 1 (network: the npm registry only): corepack enable, pnpm install --frozen-lockfile, contracts:lint,
+#   phase 1 (bridge network; the registry is the only host used, but the network is NOT restricted to it): corepack enable, pnpm install --frozen-lockfile, contracts:lint,
 #           contracts:generate, `git status --porcelain` empty, contracts:check, typecheck, pnpm test        (AC-44)
 #   phase 2 (--network none):                  contracts:generate and contracts:check, then `git status` empty  (AC-46)
 #   phase 3 (--network none, PATH reduced to the image's node, pnpm and coreutils): contracts:generate         (AC-45)
@@ -31,6 +31,11 @@ run() { # run <network> <script>
     "$IMAGE" bash -euo pipefail -c "$@"
 }
 
+# The image must be the Node the repository pins: its `node -v` must equal .nvmrc.
+want="v$(tr -d '[:space:]' < "$WORK/repo/.nvmrc")"
+got="$(docker run --rm "$IMAGE" node -v)"
+[ "$got" = "$want" ] || { echo "image node is $got but .nvmrc pins $want"; exit 1; }
+
 echo "== phase 1: install, lint, generate, check, typecheck, test (network) =="
 run bridge '
   corepack enable --install-directory /home/bin
@@ -50,9 +55,16 @@ run none '
   pnpm contracts:check
   test -z "$(git status --porcelain)" || { git status --porcelain; echo "generate changed the tree"; exit 1; }
 '
-echo "== phase 3: generate with PATH reduced to node, pnpm and coreutils, no network =="
+echo "== phase 3: generate with PATH holding only node, pnpm and coreutils, no network =="
 run none '
-  env -i HOME=/home/bp pnpm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/bin:/usr/local/bin:/usr/bin:/bin pnpm contracts:generate
+  # A directory that links only node, the pnpm shim and a fixed list of coreutils (and sh/bash), nothing else.
+  mkdir -p /home/minbin && rm -f /home/minbin/*
+  ln -s "$(command -v node)" /home/minbin/node
+  ln -s /home/bin/pnpm /home/minbin/pnpm
+  for t in sh bash env cat cp mv rm mkdir rmdir ls dirname basename sed grep tr head tail sort uniq wc chmod ln readlink mktemp uname cut tee touch date id; do
+    p="$(command -v "$t" || true)"; [ -n "$p" ] && ln -s "$p" "/home/minbin/$t"
+  done
+  env -i HOME=/home/bp pnpm_config_store_dir=/home/bp/pnpm-store COREPACK_HOME=/home/bp/corepack PATH=/home/minbin /home/minbin/pnpm contracts:generate
   test -z "$(git status --porcelain)" || { git status --porcelain; echo "generate changed the tree"; exit 1; }
 '
 echo "fresh-checkout: all phases passed"

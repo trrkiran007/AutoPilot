@@ -37,7 +37,10 @@ export function globToRegExp(glob) {
   }
   return new RegExp(`^${re}(/.*)?$`);
 }
-const literalLength = (glob) => glob.replace(/\*/g, '').length;
+// Specificity: more path segments first (so `apps/*/test` beats `apps/worker` for apps/worker/test/x.ts), then more
+// literal characters.
+const specificity = (glob) =>
+  glob.replace(/\/+$/, '').split('/').length * 100000 + glob.replace(/\*/g, '').length;
 
 /** The parsed map: [{ glob, owners: [primary, ...co-owners], re, weight }]. */
 export function loadOwnership(text) {
@@ -46,7 +49,7 @@ export function loadOwnership(text) {
   return Object.entries(m).map(([glob, v]) => {
     const owners =
       typeof v === 'string' ? [v] : [v.owner ?? v.agent, ...(v.also ?? [])].filter(Boolean);
-    return { glob, owners, re: globToRegExp(glob), weight: literalLength(glob) };
+    return { glob, owners, re: globToRegExp(glob), weight: specificity(glob) };
   });
 }
 
@@ -58,7 +61,9 @@ export function ownersOf(map, path) {
 }
 
 export function parseBody(body) {
-  const author = /^Owner agent:\s*(\S+)/im.exec(body)?.[1]?.replace(/[`*.,;]+$/g, '');
+  // The first non-empty line must be `Owner agent: bp-<seat>` (the PR template's first line).
+  const first = body.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const author = /^Owner agent:\s*(\S+)/i.exec(first.trim())?.[1]?.replace(/[`*.,;]+$/g, '');
   const handoffs = [];
   for (const line of body.split(/\r?\n/)) {
     const m =
@@ -74,7 +79,7 @@ export function check({ map, body, changed }) {
   const notes = [];
   const { author, handoffs } = parseBody(body);
   if (!author) {
-    failures.push('the PR body has no `Owner agent: bp-<seat>` line (it must be the first line)');
+    failures.push('the first non-empty line of the PR body is not `Owner agent: bp-<seat>`');
     return { failures, notes };
   }
   notes.push(`PR owner agent: ${author}`);
@@ -112,7 +117,32 @@ function arg(name, def) {
   return i >= 0 ? process.argv[i + 1] : def;
 }
 
+/** Every tracked path must match a key (spec 2.14: the map is complete). Owners may be any name. */
+export function unmatched(map, files) {
+  return files.filter((f) => !ownersOf(map, f));
+}
+
+function mainComplete() {
+  const map = loadOwnership(readFileSync(join(ROOT, '.github/ownership.yaml'), 'utf8'));
+  const files = execFileSync('git', ['ls-files', '-z'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+  })
+    .split('\0')
+    .filter(Boolean);
+  const bad = unmatched(map, files);
+  console.log(`ownership map: ${files.length} tracked path(s), ${bad.length} match no key`);
+  if (bad.length > 0) {
+    console.error('ownership map is INCOMPLETE; no key matches:');
+    for (const f of bad) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log('ownership map is complete');
+}
+
 function main() {
+  if (process.argv.includes('--complete')) return mainComplete();
   const base = arg('--base');
   const head = arg('--head', 'HEAD');
   const bodyEnv = arg('--body-env', 'PR_BODY');
@@ -125,7 +155,21 @@ function main() {
   const changed = git('diff', '--name-only', '--no-renames', '-z', `${base}...${head}`)
     .split('\0')
     .filter(Boolean);
-  const map = loadOwnership(readFileSync(join(ROOT, '.github/ownership.yaml'), 'utf8'));
+  // The map and this script come from the BASE commit, so a PR cannot grant itself ownership. When the base has no
+  // map yet (the PR that introduces it), the head's map is used. Touching either file is flagged for the reviewer.
+  let mapText;
+  try {
+    mapText = git('show', `${base}:.github/ownership.yaml`);
+  } catch {
+    mapText = readFileSync(join(ROOT, '.github/ownership.yaml'), 'utf8');
+    console.log("ownership: base has no .github/ownership.yaml; using the PR head's map");
+  }
+  const map = loadOwnership(mapText);
+  for (const guarded of ['.github/ownership.yaml', 'scripts/check-ownership.mjs'])
+    if (changed.includes(guarded))
+      console.log(
+        `::warning::this PR changes ${guarded}, which defines the ownership rules. The rules applied are the BASE commit's; review this change by hand.`,
+      );
   const { failures, notes } = check({ map, body: process.env[bodyEnv] ?? '', changed });
   console.log(`ownership: ${changed.length} changed path(s) between ${base} and ${head}`);
   for (const n of notes) console.log(`  ${n}`);
