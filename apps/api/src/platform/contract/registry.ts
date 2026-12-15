@@ -94,7 +94,9 @@ export class ContractRegistry implements OnModuleInit {
     const instance = this.adapterHost.httpAdapter?.getInstance?.() as
       { router?: { stack?: unknown[] }; _router?: { stack?: unknown[] } } | undefined;
     const stack = (instance?.router ?? instance?._router)?.stack;
-    if (!stack) return [];
+    // Fail closed: a route table the registry cannot read is a route table it cannot vouch for.
+    if (!stack)
+      return ['the Express route table could not be read, so the served routes cannot be checked'];
     const expected = new Set(this.bound.map((b) => `${b.method} ${expressForm(b.path)}`));
     const problems: string[] = [];
     for (const layer of stack as { route?: { path: string; methods: Record<string, boolean> } }[]) {

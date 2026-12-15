@@ -19,3 +19,10 @@ export const JSON_BODY_LIMIT = '100kb';
  */
 export const SAFE_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 export const REDACTED_KEY = '<redacted-key>';
+
+/**
+ * Node HTTP server timeouts (explicit, not Node's defaults of 60 s and 300 s): the whole request head must arrive within
+ * `headersTimeout`, and the whole request within `requestTimeout`. OPS may tune them per environment.
+ */
+export const HEADERS_TIMEOUT_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 30_000;

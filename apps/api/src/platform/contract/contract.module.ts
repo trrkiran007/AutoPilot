@@ -3,15 +3,18 @@ import { APP_FILTER, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { ContractExceptionFilter } from './contract-exception.filter';
 import { ContractInterceptor } from './contract.interceptor';
 import { ContractRegistry } from './registry';
+import { UnmatchedRouteHandler } from './unmatched-route';
 
 /**
- * The contract boundary (spec §2.5): the route registry, and the global interceptor and exception filter. Import it
+ * The contract boundary (spec §2.5): the route registry, the global interceptor and exception filter, and the
+ * not_found envelope for every unmatched request. Import it
  * once, in the root module.
  */
 @Module({
   imports: [DiscoveryModule],
   providers: [
     ContractRegistry,
+    UnmatchedRouteHandler,
     { provide: APP_INTERCEPTOR, useClass: ContractInterceptor },
     { provide: APP_FILTER, useClass: ContractExceptionFilter },
   ],

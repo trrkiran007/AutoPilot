@@ -32,6 +32,28 @@ interface Res {
   setHeader(name: string, value: string): void;
 }
 
+/**
+ * A boundary fault that ends in the generic 500 without a response to validate: one allow-listed record (fixed reason,
+ * no request data) and one count under `code: custom`.
+ */
+function boundaryFault(
+  id: string,
+  reason: 'unbound_handler' | 'missing_body_schema',
+  operationId: string,
+  op?: OperationSpec,
+): void {
+  writeRecord({
+    event: 'contract.boundary_fault',
+    level: 'error',
+    correlation_id: id,
+    reason,
+    operation_id: operationId,
+    ...(op ? { method: op.method, route: op.path } : {}),
+    release: RELEASE,
+  });
+  countViolation(operationId, 'custom');
+}
+
 /** Media type of the request body, or undefined when the request has no body. */
 function mediaTypeOf(req: Req): string | null | undefined {
   const type = req.headers['content-type'];
@@ -61,10 +83,13 @@ export class ContractInterceptor implements NestInterceptor {
 
     const handler = context.getHandler();
     const op = this.registry.operationFor(handler);
-    // Unreachable: the registry refuses to start with an unbound route. Fail closed all the same.
-    if (!op) return throwError(() => new ResponseContractViolation());
+    // Unreachable: the registry refuses to start with an unbound route. Fail closed all the same, and say so.
+    if (!op) {
+      boundaryFault(id, 'unbound_handler', 'unknown');
+      return throwError(() => new ResponseContractViolation());
+    }
 
-    const restoreHeaders = this.validateRequest(op, req);
+    const restoreHeaders = this.validateRequest(op, req, id);
     const status = this.statusOf(handler, req.method);
     return next.handle().pipe(
       map((body) => {
@@ -80,7 +105,7 @@ export class ContractInterceptor implements NestInterceptor {
   }
 
   /** Validate and replace the request parts. Returns a function that gives the platform back the raw headers. */
-  private validateRequest(op: OperationSpec, req: Req): () => void {
+  private validateRequest(op: OperationSpec, req: Req, id: string): () => void {
     const decoded = decodeParameters(op.parameters, {
       path: req.params ?? {},
       query: parseQuery(req.originalUrl ?? req.url),
@@ -102,7 +127,11 @@ export class ContractInterceptor implements NestInterceptor {
         throw new UnsupportedMediaTypeError();
       const schema = op.schemas.body;
       const r = schema?.safeParse(media === undefined ? undefined : req.body);
-      if (!r) throw new ResponseContractViolation(); // a JSON body with no generated schema: refuse
+      if (!r) {
+        // A JSON body with no generated schema: refuse, and say so.
+        boundaryFault(id, 'missing_body_schema', op.id, op);
+        throw new ResponseContractViolation();
+      }
       if (r.success) parsed.body = r.data;
       else errors.push(...fieldErrors('body', r.error.issues));
     }
