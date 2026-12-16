@@ -286,3 +286,211 @@ describe('B4 web client: a typed GET /health compiles and runs (spec §2.8 last 
     expect(wrongUse).toBeTypeOf('function');
   });
 });
+
+// ---- Round 2 (reviewer findings on PR #28 at 4d9d8ed). Assumptions A8 to A12 are listed in PR #27's body.
+//   A8   A streamed response (`text/event-stream`, called with parseAs: 'stream') is never body-read or body-validated
+//        by the client, in development and tests; the caller gets the unread stream.
+//   A9   A 2xx with an empty body and no content type is validated as `undefined` (so a `void` operation passes);
+//        a 2xx with a JSON body for a `void` operation breaks the contract.
+//   A10  The correlation id of a synthesised `internal_error` is the server's echoed `X-Correlation-Id` when it sends a
+//        UUID, else the id the request was sent with.
+//   A11  A 2xx status the operation does not declare (for example 201 for GET /health) is `internal_error` carrying
+//        that status, in development and tests.
+//   A12  A call that matches no contract operation (unknown route, or a method the path does not declare) is not passed
+//        through in development and tests: it rejects as `internal_error` (status of the response).
+//   A13  The message of every client-synthesised `internal_error` is one fixed string: no parser text (a SyntaxError
+//        message, a zod issue) and no part of the body.
+const SERVER_ID = '11111111-2222-4333-8444-555555555555';
+const WORKSPACE = '99999999-8888-4777-8666-555555555555';
+
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`still pending after ${ms} ms`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+describe('B4 web client: streamed and bodiless responses (A8, A9)', () => {
+  it('GET /events with parseAs "stream" resolves promptly, without reading or validating the open stream', async () => {
+    const encoder = new TextEncoder();
+    let cancelled = false;
+    const { mod } = await load(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            // One frame, then the stream stays open, as a real SSE connection does.
+            start(controller) {
+              controller.enqueue(encoder.encode('id: 1\nevent: ping\ndata: {}\n\n'));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const result = await within(
+      mod.api.GET('/events', {
+        params: { query: { workspace_id: WORKSPACE } },
+        parseAs: 'stream',
+      }),
+      1500,
+    );
+    expect(result.response.bodyUsed).toBe(false);
+    expect(result.data).toBeInstanceOf(ReadableStream);
+    const reader = (result.data as unknown as ReadableStream<Uint8Array>).getReader();
+    const first = await within(reader.read(), 1500);
+    expect(new TextDecoder().decode(first.value)).toContain('event: ping');
+    await reader.cancel();
+    expect(cancelled).toBe(true);
+  });
+
+  it('a text/event-stream 200 is not rejected for having no JSON body', async () => {
+    const { mod } = await load(
+      () =>
+        new Response('id: 1\nevent: ping\ndata: {}\n\n', {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+    );
+    await expect(
+      within(
+        mod.api.GET('/events', {
+          params: { query: { workspace_id: WORKSPACE } },
+          parseAs: 'stream',
+        }),
+        1500,
+      ),
+    ).resolves.toMatchObject({ response: { status: 200 } });
+  });
+
+  it('a 202 with an empty body and no content type is valid for a void operation (POST /auth/otp/start)', async () => {
+    const { mod } = await load(() => new Response(null, { status: 202 }));
+    const result = await mod.api.POST('/auth/otp/start', { body: { email: 'qa@example.invalid' } });
+    expect(result.response.status).toBe(202);
+    expect(result.error).toBeUndefined();
+  });
+
+  it('a 202 carrying a JSON body breaks the void contract of POST /auth/otp/start', async () => {
+    const { mod } = await load(() => json({ sent: true }, 202));
+    const error = await rejection(
+      mod.api.POST('/auth/otp/start', { body: { email: 'qa@example.invalid' } }),
+    );
+    expect(error).toBeInstanceOf(mod.ApiError);
+    expect(error).toMatchObject({ code: 'internal_error', status: 202 });
+  });
+
+  it('a 204 with no content type is valid for DELETE /auth/session (signOut)', async () => {
+    const { mod } = await load(() => new Response(null, { status: 204 }));
+    const result = await mod.api.DELETE('/auth/session', {
+      params: { header: { 'X-CSRF-Token': 'SYNTHETIC-csrf' } },
+    });
+    expect(result.response.status).toBe(204);
+  });
+});
+
+describe('B4 web client: correlation id of a synthesised error (A10)', () => {
+  it('uses the id the server echoed in X-Correlation-Id', async () => {
+    const { mod } = await load(
+      () =>
+        new Response('<html>nope</html>', {
+          status: 502,
+          headers: { 'X-Correlation-Id': SERVER_ID },
+        }),
+    );
+    expect(await rejection(mod.api.GET('/health'))).toMatchObject({
+      code: 'internal_error',
+      correlation_id: SERVER_ID,
+    });
+  });
+
+  it('uses the echoed id for an invalid 2xx body too', async () => {
+    const { mod } = await load(
+      () =>
+        new Response(JSON.stringify({ status: 'degraded' }), {
+          status: 200,
+          headers: { ...JSON_HEADERS, 'X-Correlation-Id': SERVER_ID },
+        }),
+    );
+    expect(await rejection(mod.api.GET('/health'))).toMatchObject({ correlation_id: SERVER_ID });
+  });
+
+  it('falls back to the id the request was sent with when the server echoes none', async () => {
+    const { fetchMock, mod } = await load(() => new Response('<html>nope</html>', { status: 502 }));
+    const error = await rejection(mod.api.GET('/health'));
+    const sent = fetchMock.mock.calls[0]![0].headers.get('X-Correlation-Id');
+    expect(sent).toMatch(UUID);
+    expect(error).toMatchObject({ correlation_id: sent });
+  });
+});
+
+describe('B4 web client: success responses that break the contract (A11, A12)', () => {
+  it.each([201, 202, 204])(
+    'an undeclared 2xx status (%i for GET /health) is internal_error',
+    async (status) => {
+      const { mod } = await load(() =>
+        status === 204 ? new Response(null, { status }) : json({ status: 'ok' }, status),
+      );
+      const error = await rejection(mod.api.GET('/health'));
+      expect(error).toBeInstanceOf(mod.ApiError);
+      expect(error).toMatchObject({ code: 'internal_error', category: 'internal', status });
+    },
+  );
+
+  it('an unknown route is not silently passed', async () => {
+    const { mod } = await load(() => json({ status: 'ok' }));
+    // @ts-expect-error  not a contract path
+    const error = await rejection(mod.api.GET('/no-such-route'));
+    expect(error).toBeInstanceOf(mod.ApiError);
+    expect(error).toMatchObject({ code: 'internal_error', status: 200 });
+  });
+
+  it('a method the path does not declare is not silently passed', async () => {
+    const { mod } = await load(() => json({ status: 'ok' }));
+    // @ts-expect-error  /health declares GET only
+    const error = await rejection(mod.api.POST('/health'));
+    expect(error).toBeInstanceOf(mod.ApiError);
+    expect(error).toMatchObject({ code: 'internal_error', status: 200 });
+  });
+});
+
+describe('B4 web client: the message of a synthesised internal_error is fixed (A13)', () => {
+  const MARKER = 'SYNTHETIC-LEAK-MARKER';
+  const causes: [string, () => Response][] = [
+    [
+      'a body that is not JSON (SyntaxError)',
+      () => new Response(`{ not json ${MARKER}`, { status: 500 }),
+    ],
+    ['an empty body', () => new Response(null, { status: 502 })],
+    ['JSON of the wrong shape', () => json({ error: { code: MARKER } }, 400)],
+    ['a valid envelope with an unknown code', () => json(envelope({ code: MARKER }), 400)],
+    ['a success body that breaks the schema', () => json({ status: MARKER }, 200)],
+    ['an undeclared success status', () => json({ status: 'ok' }, 201)],
+  ];
+
+  it.each(causes)('%s: no parser text, no body', async (_name, makeResponse) => {
+    const { mod } = await load(makeResponse);
+    const { message } = (await rejection(mod.api.GET('/health'))) as Error;
+    expect(message).not.toContain(MARKER);
+    expect(message).not.toMatch(/unexpected token|JSON|position|expected|invalid|zod|issue/i);
+  });
+
+  it('is the same string whatever went wrong', async () => {
+    const messages = new Set<string>();
+    for (const [, makeResponse] of causes) {
+      const { mod } = await load(makeResponse);
+      messages.add(((await rejection(mod.api.GET('/health'))) as Error).message);
+    }
+    expect(messages.size).toBe(1);
+    expect([...messages][0]!.length).toBeGreaterThan(0);
+  });
+});
