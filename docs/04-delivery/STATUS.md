@@ -17,8 +17,8 @@ through PR #25 (`88dd860`), B3 (API runtime contract boundary) through PR #20 (`
 required checks through PR #26 (`e7a9317`), and B4 (web API client) through PR #28 (`4da624b`) after its blind QA tests
 (PR #27). **ARC-001 B1 to B4 are merged.** Next: the first product journey (I-3), as a proposal to the owner first.
 **Owner checks:** `DECISIONS.md` Q13 records branch protection as owner-reported applied, but on 2026-12-16 the GitHub
-API (admin token) reports `main` as not protected, with no rulesets. The repository also reports as **public**, while
-D-012 records it as private. Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
+API (admin token) reports `main` as not protected, with no rulesets. The repository is **public for the time being**, by the
+owner's choice (confirmed 2026-12-16), and will be made private again later; D-012 records it as private. Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
 `OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (adopted when this PR merges).
 
 ### Sprint 0 authorisation (history)
@@ -33,7 +33,7 @@ scaffolding.
 | ~~Go on Governed v1 and delivery option D~~ **Decided** 2026-12-14 | B-01, B-04 → D-018, D-019 | — |
 | ~~Human tech lead named, with time committed~~ **Decided:** founder and product owner, 0.5 FTE | D-01 → D-020 | — |
 | Product name, before Meta verification is filed | B-02 | Product owner + counsel |
-| ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private). **Check, 2026-12-16:** GitHub reports the repository as public; the owner to confirm | D-03 → D-012 | — |
+| ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private). **2026-12-16:** public for the time being, by the owner's choice; to be made private again later | D-03 → D-012 | — |
 | ~~Backend language~~ **Decided:** TypeScript / NestJS | B-12 → D-013 | — |
 | ~~Runtime validation, test runner, job payloads~~ **Decided:** zod, Vitest, ID-only job payloads (does not unblock scaffolding) | B-13, B-14, B-15 → D-014, D-015, D-016 | — |
 | ~~Agent model assignments~~ **Decided:** Opus for architect, security, reviewer; Sonnet for the rest | D-017 | — |
