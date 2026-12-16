@@ -377,6 +377,44 @@ confirmation. The required-checks list (Q13) came in the same review message.
 | A-13c | In-process totals | `readContractViolations()` is a test and read seam, not operational telemetry. The OpenTelemetry counter is the production metric once OPS-004 registers the SDK. Totals counted before registration are not replayed to the new provider; only later increments are exported | Decided (owner, 2026-12-16) | `telemetry.ts` doc comments |
 | Q13 | Required checks on `main` | Six checks are required: `toolchain`, `contracts`, `ownership`, `lint, typecheck, test, build, audit`, `database suite` and `secret scan`. `fresh checkout` runs but is not required. Also: require a pull request before merging, and require conversation resolution. Merge commits stay allowed, with no linear-history rule | Decided (owner, 2026-12-16). Owner-reported as applied in GitHub settings; not independently verified because the GitHub integration receives HTTP 403 when reading branch protection | GitHub branch protection |
 
+### I-3 first journey: owner decision register (PR #29), PENDING
+
+**Every row below is pending. None has been decided.** The delivery lead prepared this register from the I-3 planning
+proposal, `docs/04-delivery/plans/I-3-FIRST-JOURNEY-PROPOSAL.md` §9, PR #29 at `7745816` (revision 3.1). Options,
+trade-offs and consequences are in that section; this table gives the summary and the delivery lead's
+recommendation, which is only a recommendation.
+
+**How a row becomes decided:** the owner writes the ruling in the *Ruling* column, in this PR or a later one, and sets
+*Status* to "Decided (owner, date)". A row still marked Pending when this PR merges stays pending. **What is enforced**
+today: nothing. Each decision takes effect only in the stories and files the *Where it takes effect* column names,
+once those are merged.
+
+**Wave 0 gate.** No I-3 implementation is dispatched until PR #29 has merged and these rows are decided on `main`:
+I3-D1, I3-D5, I3-D9, I3-D11, I3-D12a, I3-D14 and I3-D18. Branch protection (Q13) is already active (verified
+2026-12-16). Every other row must be decided before the first story the *Needed by* column names.
+
+| ID | Subject | Options (proposal §9) | Delivery lead's recommendation | Ruling | Status | Needed by | Where it takes effect |
+|---|---|---|---|---|---|---|---|
+| I3-D1 | Scope and shape of I-3 | A: all at once. B: three milestones (M1 governed loop, M2 AI drafts with quota and pause, M3 URL ingestion and extraction). C: without extraction (amends `SPRINT-RESET-2026-12-15.md` §4) | B | — | **Pending** | Any dispatch (Wave 0 gate) | Proposal §3–§5 |
+| I3-D2 | Sign-in for I-3 | (a) Email one-time code as the contract defines, dev capture sink. (b) Wait for the IdP vendor (SEC-11). (c) Passwords (contradicts ADR-0018) | (a), with BE-002's "password" wording marked superseded for I-3 | — | **Pending** | BE-002a (W1) | BE-002a, P-03a, P-04 |
+| I3-D3 | Roles while G-A01 is open | Editor creates and submits; a named reviewer with the approver or owner role approves; pause roles per I3-D15; replaced when BE-005 lands | Accept | — | **Pending** | BE-016-I3 (W2) | BE-016-I3, POL-001a.1 |
+| I3-D4 | Policy stub in I-3 | No `policy_decisions` row in I-3; nothing can publish; pause control in M2 | Accept, tracked as POL-001 | — | **Pending** | BE-016-I3 (W2) | BE-016-I3 |
+| I3-D5 | "Done" before staging exists | "Done (local)": CI plus local Docker; DoD D7 met when OPS-002a lands | Accept | — | **Pending** | BE-004 (Wave 0 gate) | Every I-3 story |
+| I3-D6 | Direction of the M2 and M3 contract and schema slices | C-I3a (generation operation, pause semantics), M-I3a (ledger and prompt tables), C-I3b (extraction); each still its own PR, D-4 review and owner merge. C-I3p is not under I3-D6 | Approve the direction; rule on each PR | — | **Pending** | C-I3a (W1) | C-I3a, M-I3a, C-I3b |
+| I3-D7 | Model provider in dev and CI | Mock provider only in CI; real calls only in the owner's dev environment with the owner's key; agents never handle the key | Accept | — | **Pending** | AI-001a (W2) | AI-001a, CI |
+| I3-D8 | B-10 and the eval gate | (a) Interim SYNTHETIC golden set, DoD A4 marked interim. (b) Hold AI stories until B-10 and a private repository | (a) | — | **Pending** | AI-011s (W3) | AI-011s, every AI story's DoD A4 |
+| I3-D9 | Network failures on the web client | Map to a typed offline error (S-I3n spec amendment, P-NET), or let screens handle `TypeError` | Typed offline error | — | **Pending** | S-I3n (Wave 0 gate) | S-I3n, P-NET, C-02a |
+| I3-D10 | Size of the generated plan in I-3 | Full 30-item plan, or a small plan (for example 3 items) with S04.1 kept as a G2 gate | Small plan | — | **Pending** | AI-006a (W3) | AI-006a |
+| I3-D11 | Backlog bookkeeping | Delivery lead adds the NEW IDs, the §4.5 traceability and M1–M3 to `BACKLOG.md` and `STATUS.md` in a docs PR; one lead session dispatches I-3 | Accept | — | **Pending** | Any dispatch (Wave 0 gate) | `BACKLOG.md`, `STATUS.md` |
+| I3-D12a | M1 brand profile fields (G-FE-06, first half) | (a) The seven fields `openapi.yaml:3674` names. (b) A smaller set. (c) A larger set now | (a); exact types ruled on C-I3p's PR | — | **Pending** | C-I3p (Wave 0 gate) | C-I3p, BE-011a, P-11a |
+| I3-D12b | Extraction trigger and the G-FE-21 milestone | How extraction starts, which optional fields it adds, whether the first-run milestone is M3 | AI seat proposes; C-I3b carries it; milestone at M3 | — | **Pending** | C-I3b (W3) | C-I3b, AI-004a, P-12a |
+| I3-D13 | Ownership gaps | (a) Split AI-003a and POL-001a by module owner; BE-013a in `modules/brands`. (b) Move `metering` and `policy` to the AI seat. (c) Handoff on every such PR | (a) | — | **Pending** | AI-003a.1, BE-013a (W3) | `CLAUDE.md` §3 (only if b), the split stories |
+| I3-D14 | Tests first without a red `main` | (a) Frozen QA part, joint green merge (amends `SPRINT-PLAYBOOK.md` §2 in PR #29). (b) Quarantine on `main`. (c) Red `main` | (a), with (b) only for later E2E steps | — | **Pending** | BE-004 (Wave 0 gate) | `SPRINT-PLAYBOOK.md` §2.1, every QA part |
+| I3-D15 | What a pause is in I-3 | (a) One automation pause: stops automated actions (generation now, publishing later); workspace and campaign scopes; contract roles; human actions continue. (b) Two kinds of pause (`applies_to`). (c) As (a), also blocking submit and approve | (a) | — | **Pending** | C-I3a (W1) | C-I3a, POL-001a.1/.2, C-PAUSE |
+| I3-D16 | AI-001a's scope in I-3 | (a) All of AI-001a. (b) Reduced: mock, one real adapter with the model configurable, timeouts, ledger, no automatic fallback; fallback is AI-001c. (c) Mock only | (b) | — | **Pending** | AI-001a (W2) | AI-001a, AI-001c |
+| I3-D17 | Approval scope in I-3 | (a) Submit and approve, plus version binding. (b) Also reject and request changes. Self-approval is decided by I3-D18, not here | (b) if the M1 demo should show a "no"; otherwise (a) | — | **Pending** | BE-016-I3 (W2) | BE-016-I3, C-19 |
+| I3-D18 | Self-approval in I-3 | (a) Refuse: approver ≠ submitter and ≠ author of the approved version, `403 forbidden`; a one-member workspace cannot complete an approval. (b) Allow, as an explicit owner risk acceptance; S05.6 not claimed and the demos say so | (a) | — | **Pending** | C-I3p (Wave 0 gate) | C-I3p, BE-016-I3, Q-I3-3 |
+
 ## Open questions
 
 | ID | Question | Owner | Status |
