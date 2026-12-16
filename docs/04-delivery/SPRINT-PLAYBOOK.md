@@ -145,3 +145,75 @@ coordination, only in a session where the owner enabled them, and never to excee
 | An agent proposes changing a test to make code pass | Refuse unless `bp-qa` agrees and the PR explains why |
 | Another live session or worktree already holds the story's branch | Don't dispatch a writer. Coordinate through the owner, or do read-only review only |
 | A gate is red because an owner decision is pending | Leave it red and name the decision. Never green it with a fixture, skip or unapproved exception |
+
+## 8. Weekly engineering report (velocity and Claude usage)
+
+**Why.** The objective is the most **accepted, reliable** engineering output per hour of the owner's review time and
+per unit of Claude usage. It is not the number of agents running or PRs opened. This report shows whether that is
+improving, from evidence. It feeds the sprint metrics (operating model §9) and the G-CAL table (§5); it does not
+replace them.
+
+**When and where.** Every Monday, covering the previous Monday to Sunday. The delivery lead writes it as
+`docs/04-delivery/reports/weekly/<YYYY>-W<ww>.md` in a docs PR, and adds a one-line summary to `STATUS.md`. One page.
+
+**Every value carries its class:**
+- **M, measured:** read from GitHub, CI or Git, with the command or link that produced it.
+- **I, manual input:** supplied by the owner (review hours, Claude usage). Quoted as given, with the date.
+- **E, estimate:** the delivery lead's judgement, with its basis in one line.
+- A value that was not collected is written "not measured", never filled in.
+
+### 8.1 What it reports
+
+| # | Metric | Definition | Class | Source |
+|---|---|---|---|---|
+| 1 | Accepted output | Stories merged to `main` this week whose story Definition of Done is met; milestones the owner accepted. Count, and the sum of their backlog sizes in ideal days | M (merged, sizes); I (milestone acceptance) | `gh pr list --state merged --search "merged:<from>..<to>"`; `BACKLOG.md` sizes |
+| 2 | Delivery cycle time | Per merged PR: dispatch to merge, and PR ready to first human review, and first human review to merge. Median and slowest | M; dispatch time is I if the dispatch record lacks it | `gh pr view <n> --json createdAt,mergedAt,reviews,timelineItems`; dispatch record in `STATUS.md` |
+| 3 | First-pass CI | Share of merged PRs whose **first pushed head** passed all six required checks | M | `gh api repos/<repo>/commits/<first head SHA>/check-runs` |
+| 4 | QA rework | Per story: `bp-qa` changes after the QA freeze SHA (§2.1), each with its cause (test defect, spec ambiguity, contract change); and removed or weakened assertions (expected: none) | M (count, from `git log <freeze SHA>..<merge> -- <QA paths>`); E (cause) | Git; the PR's disclosure |
+| 5 | Escaped defects | Defects found after merge in work merged in any week, by class: contract, tenant isolation, security, publishing, other | M when an issue or fix PR records it; otherwise "not measured" | GitHub issues and fix PRs that name the merge they correct |
+| 6 | Human review hours | Hours the owner spent reviewing and merging | **I only.** Never inferred from PR timestamps | The owner |
+| 7 | Review-queue health | PRs awaiting human review at each daily check (most and median); days the throttle (§4) was on; age of the oldest waiting PR; PRs needing more than one revision round | M (from the daily checks; a day not checked is "not sampled") | `gh pr list --state open` at each daily status |
+| 8 | Parallel-work collisions | Two writers on one file or branch; merge conflicts between concurrent PRs; ownership-check failures; and the rework each caused | M (events); E (rework) | Ownership check runs; merge-conflict records; the dispatch record |
+| 9 | Claude Max usage | Usage as Claude's own usage reporting shows it: share of the session and weekly limits used, rate-limit or limit-reached events, and which sessions used most | I (the owner reads the account's usage page or `/usage` and pastes it); M only for figures Claude Code itself reports in this repository's sessions | The account's usage reporting |
+
+**Derived ratios** (each labelled with the classes it combines):
+- accepted stories per human review hour (M ÷ I);
+- accepted ideal days per week (M);
+- share of the weekly Claude limit used per accepted story (I ÷ M). This is a usage ratio, not a cost.
+
+### 8.2 Rules
+
+- **No invented costs.** Do not convert tokens to money, and do not infer spend from the share of a plan allowance
+  used: the plan is a flat subscription. If a money figure is ever needed, the owner supplies it as I.
+- **No targets for agents.** These numbers are for the owner's decisions about WIP, scope and process. They are
+  never given to agents as goals, and never improved by splitting PRs, skipping checks or weakening tests.
+- **Evidence or nothing.** Each M value links to its query, run or commit. Each E value says what it is based on.
+- **Compare like with like.** Report the trend against the previous weeks; note anything that changes the comparison
+  (a holiday, a gate closed, a milestone demo).
+- **Cost of the report:** under about 30 minutes of the delivery lead's time and no extra agent runs. If it costs more,
+  drop metrics rather than estimate them.
+
+### 8.3 Template
+
+```markdown
+# Weekly engineering report, <YYYY>-W<ww> (<from> to <to>)
+
+Classes: M measured · I manual input · E estimate · "not measured" where not collected.
+
+| # | Metric | This week | Previous week | Class | Evidence |
+|---|---|---|---|---|---|
+| 1 | Accepted output | | | | |
+| 2 | Cycle time (median / slowest) | | | | |
+| 3 | First-pass CI | | | | |
+| 4 | QA rework (changes after freeze; weakened assertions) | | | | |
+| 5 | Escaped defects (by class) | | | | |
+| 6 | Human review hours | | | I | owner, <date> |
+| 7 | Review queue (max / median waiting; throttle days) | | | | |
+| 8 | Parallel-work collisions | | | | |
+| 9 | Claude Max usage (session / weekly limit used; limit events) | | | I | owner, <date> |
+
+Derived: accepted stories per review hour · accepted ideal days · weekly-limit share per accepted story.
+
+**What changed and why (three lines at most).**
+**One proposal for next week**, if any (WIP, scope or process), for the owner to decide.
+```
