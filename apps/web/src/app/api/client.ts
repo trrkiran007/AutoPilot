@@ -65,3 +65,5 @@ export function createWebApiClient(options: { baseUrl?: string } = {}): ApiClien
 
 /** The app's one API client. */
 export const api: ApiClient = createWebApiClient();
+
+export { ApiError } from './api-error';

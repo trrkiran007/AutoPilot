@@ -16,33 +16,38 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string | null | undefined): value is string =>
   typeof value === 'string' && UUID.test(value);
 
-/** A non-2xx response, or a response that broke the contract, as a typed error. */
+type Envelope = ErrorOutput['error'];
+
+/**
+ * A non-2xx response, or a response that broke the contract, as a typed error. It carries the envelope's `error` fields
+ * under their contract (snake_case) names, plus the response's `status`; `body` is the whole validated envelope.
+ */
 export class ApiError extends globalThis.Error {
   override readonly name = 'ApiError';
   /** The HTTP status of the response. */
   readonly status: number;
   /** The full envelope, valid against the generated `Error` schema. */
   readonly body: ErrorOutput;
+  readonly code: ErrorCodeOutput;
+  readonly category: Envelope['category'];
+  readonly retryable: boolean;
+  readonly retry_after_seconds?: Envelope['retry_after_seconds'];
+  readonly correlation_id: string;
+  readonly details?: Envelope['details'];
+  readonly docs_url?: Envelope['docs_url'];
 
   constructor(status: number, body: ErrorOutput, options?: { cause?: unknown }) {
     super(body.error.message, options);
+    const e = body.error;
     this.status = status;
     this.body = body;
-  }
-
-  /** The envelope's stable snake_case code. */
-  get code(): ErrorCodeOutput {
-    return this.body.error.code;
-  }
-
-  /** The correlation id to quote to support. */
-  get correlationId(): string {
-    return this.body.error.correlation_id;
-  }
-
-  /** Whether the server says the request may be retried. */
-  get retryable(): boolean {
-    return this.body.error.retryable;
+    this.code = e.code;
+    this.category = e.category;
+    this.retryable = e.retryable;
+    this.correlation_id = e.correlation_id;
+    if (e.retry_after_seconds !== undefined) this.retry_after_seconds = e.retry_after_seconds;
+    if (e.details !== undefined) this.details = e.details;
+    if (e.docs_url !== undefined) this.docs_url = e.docs_url;
   }
 }
 

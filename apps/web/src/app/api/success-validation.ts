@@ -14,18 +14,25 @@ const isSchema = (v: unknown): v is Schema =>
 const schemas = generated as unknown as Record<string, unknown>;
 const pascal = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
-/** `METHOD /path/template` → the operation's success status and its generated response schema. */
-const SUCCESS = new Map<string, { status: string; schema: Schema }>(
-  Object.entries(contractOperations as unknown as Record<string, ContractOperation>).flatMap(
-    ([id, op]) => {
-      const status = op.responses.find((r) => /^2[0-9]{2}$/.test(r));
-      const schema = schemas[`${pascal(id)}Response`];
-      return status && isSchema(schema)
-        ? [[`${op.method.toUpperCase()} ${op.path}`, { status, schema }] as const]
-        : [];
-    },
-  ),
-);
+/**
+ * `METHOD /path/template` → the operation's success status and its generated response schema. Built on first use, not
+ * at module load, so a production build (which never calls `checkSuccess`) keeps none of it.
+ */
+let successTable: Map<string, { status: string; schema: Schema }> | undefined;
+function successFor(key: string): { status: string; schema: Schema } | undefined {
+  successTable ??= new Map(
+    Object.entries(contractOperations as unknown as Record<string, ContractOperation>).flatMap(
+      ([id, op]) => {
+        const status = op.responses.find((r) => /^2[0-9]{2}$/.test(r));
+        const schema = schemas[`${pascal(id)}Response`];
+        return status && isSchema(schema)
+          ? [[`${op.method.toUpperCase()} ${op.path}`, { status, schema }] as const]
+          : [];
+      },
+    ),
+  );
+  return successTable.get(key);
+}
 
 /** Why a success response broke the contract; `undefined` if it did not. */
 export type SuccessViolation =
@@ -43,7 +50,7 @@ export async function checkSuccess(
   schemaPath: string,
   response: Response,
 ): Promise<SuccessViolation | undefined> {
-  const entry = SUCCESS.get(`${method.toUpperCase()} ${schemaPath}`);
+  const entry = successFor(`${method.toUpperCase()} ${schemaPath}`);
   if (!entry) return { reason: 'unknown_operation' };
   if (String(response.status) !== entry.status)
     return { reason: 'unexpected_status', expected: entry.status };
