@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "pnpm --filter @brandpilot/contracts run build && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "pnpm --filter @brandpilot/contracts run build && vitest run"
   },
   "dependencies": {
+    "@brandpilot/contracts": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
