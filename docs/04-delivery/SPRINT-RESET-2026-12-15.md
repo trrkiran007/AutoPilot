@@ -158,7 +158,7 @@ Streams A and B on these branches. B1-r2 also has uncommitted edits in that sess
 `lint-exceptions.yaml`, `DECISIONS.md`, `packages/contracts/README.md` and `scripts/lib/unsupported.ts`. This session
 therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING-MODEL.md` §3.1).
 
-## 2. Task and dependency board (current at 2026-12-16, `main` = `4301ae6`)
+## 2. Task and dependency board (current at 2026-12-16, `main` = `4da624b`)
 
 | ID | Work | Owner | Mode | Branch / PR | State | Depends on |
 |---|---|---|---|---|---|---|
@@ -169,16 +169,16 @@ therefore **did not dispatch any writer** to #12, #14 or #15 (`AI-TEAM-OPERATING
 | T4 | Independent review of #15 at `7160fe2` | bp-reviewer + bp-security | **read-only** | #15 | **Done 2026-12-15: reviewer "request changes", security "no blocking issues"**. The findings went to the owner for routing to #15's author. Re-checked at `4cfb7da`: see §1.1a | — |
 | T5 | B2 readiness | bp-devops | **read-only** | `plans/ARC-001-B2-READINESS.md` | **Done** (plan) | — |
 | T6 | B2 implementation | bp-devops (other session) | writer | #19 | **Done**, merged `8d21d5b` (merge commit) | — |
-| T7 | B3 API runtime contract boundary | bp-backend (other session); tests merged in #16 | writer | draft PR #20 at `0892188` (B2 merged in) | Building: bp-security notes fixed; full CI and final code review next | — |
-| T8 | B4: web API client (last ARC-001 piece) | bp-frontend-platform; bp-qa tests first | writer | not started | Prepared on paper only | B3 merged |
+| T7 | B3 API runtime contract boundary | bp-backend (other session); tests merged in #16 | writer | #20 | **Done**, merged `4c467f0`; ruling recorded by #26 (`e7a9317`) | — |
+| T8 | B4: web API client (last ARC-001 piece) | bp-frontend-platform; bp-qa tests first (#27) | writer | #28 | **Done**, merged `4da624b` | — |
 | T9 | Ownership rows for `CLAUDE.md` §3 | delivery lead (other session); owner ruling | writer (docs) | #23 | **Done**, merged `ee36bc2` (merge commit) | — |
 | T10 | Record the #23 ruling in `DECISIONS.md` | delivery lead (other session) | writer (docs) | #24 | **Done**, merged `4301ae6` | — |
-| T11 | First product journey (I-3) | see §4 | writers ≤ 3–4 | new | Proposal to the owner first; no code | B2, B3, B4 merged |
+| T11 | First product journey (I-3) | see §4 | writers ≤ 3–4 | new | **Next:** proposal to the owner first; no code | ARC-001 B1–B4 merged (done) |
 
-**Merge order, current:** #20 (B3) → B4. #17 is docs only and does not block it. After B2: a human applies branch
-protection (Q13). (History: #16, #19, #23 and #24 merged with merge commits; #14 and #15 were squash-merged; #12 and #13 were closed.)
+**Merge order, current:** ARC-001 is merged. #17 is docs only. Q13 needs the owner to confirm in GitHub that branch
+protection is applied (the API reports it is not). (History: #16, #19, #20, #23–#28 merged with merge commits; #14 and #15 were squash-merged; #12 and #13 were closed.)
 
-**Writer count today:** 0 from this session (docs only). The other session leads B3: 1 implementer, within D-019's 3–4.
+**Writer count today:** 0 from this session (docs only); no implementer is running on ARC-001.
 
 ## 3. Gates
 
@@ -194,7 +194,7 @@ protection (Q13). (History: #16, #19, #23 and #24 merged with merge commits; #14
 | Increment | Goal | Writers (≤ 3–4) | Entry condition |
 |---|---|---|---|
 | I-1 | Close B1 and QA-1 | other session (architect, QA); reviewers read-only | **Done** 2026-12-15 (#14, #15, #16 merged; Q1–Q7, Q9, Q10 settled) |
-| I-2 | B2 CI/toolchain, then B3 runtime boundary, then B4 web client | bp-devops (B2), bp-backend (B3), bp-frontend-platform (B4), bp-qa | B2 **done** (#19). Q8, Q11, Q12 decided by merging #19. Q13 (branch protection) still open, a human step |
+| I-2 | B2 CI/toolchain, then B3 runtime boundary, then B4 web client | bp-devops (B2), bp-backend (B3), bp-frontend-platform (B4), bp-qa | **Done** 2026-12-16 (#19, #20, #27, #28 merged; Q8, Q11–Q13 decided) |
 | I-3 | First customer journey: sign in → one workspace → brand profile → campaign brief → AI draft (Instagram/Facebook) → edit → submit for human approval | bp-backend, bp-ai-engineer, bp-frontend-platform or -content (by slice), bp-qa; bp-ux specifies first | B1–B4 merged; journey proposal approved by the owner; API contract slices agreed; no overlapping paths |
 
 I-3 is "done" only when a SYNTHETIC user can complete the journey end to end through the governed model gateway,
@@ -205,5 +205,5 @@ inbox, video and WhatsApp stay out of Governed v1.
 ## 5. Capacity
 
 - Human review is 0.5 FTE (D-020). Throttle at more than 5 PRs awaiting review (operating model §8). On 2026-12-16,
-  2 PRs are open: #17 (this PR) awaiting the owner, and draft #20 (B3) in agent review. Below the throttle.
+  1 PR is open: #17 (this PR), awaiting the owner. Below the throttle.
 - More agents do not raise review throughput. G-CAL records the metrics in operating model §9.

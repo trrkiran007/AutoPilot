@@ -6,15 +6,19 @@ a time and records every story's state.
 **States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
 (see `SPRINT-PLAYBOOK.md` §2).
 
-## Current state (verified 2026-12-16, `main` = `4301ae6`)
+## Current state (verified 2026-12-16, `main` = `4da624b`)
 
 Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. In ARC-001 (the contract
 pipeline), B1 and QA-1 are **done**: B1 merged through PR #15 (`c4ab7c7`), carrying QA-1's tests (PR #12 was closed);
 the spec corrections merged through PR #14 (`5cb67da`); B3's test-first HTTP tests merged through PR #16 (`50e7896`).
 The `CLAUDE.md` §3 ownership rows merged through PR #23 (`ee36bc2`), and PR #24 recorded that ruling in `DECISIONS.md`
-(`4301ae6`). B2 (CI and toolchain gates) merged through PR #19 (`8d21d5b`).
-**Active:** B3 (API runtime contract boundary) in draft PR #20, which has merged B2. Branch protection on `main` is not
-yet applied (Q13, a human step). Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
+(`4301ae6`). B2 (CI and toolchain gates) merged through PR #19 (`8d21d5b`). The spec's `not_found` change merged
+through PR #25 (`88dd860`), B3 (API runtime contract boundary) through PR #20 (`4c467f0`), the B3 counter ruling and
+required checks through PR #26 (`e7a9317`), and B4 (web API client) through PR #28 (`4da624b`) after its blind QA tests
+(PR #27). **ARC-001 B1 to B4 are merged.** Next: the first product journey (I-3), as a proposal to the owner first.
+**Owner checks:** `DECISIONS.md` Q13 records branch protection as owner-reported applied, but on 2026-12-16 the GitHub
+API (admin token) reports `main` as not protected, with no rulesets. The repository also reports as **public**, while
+D-012 records it as private. Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
 `OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (adopted when this PR merges).
 
 ### Sprint 0 authorisation (history)
@@ -29,7 +33,7 @@ scaffolding.
 | ~~Go on Governed v1 and delivery option D~~ **Decided** 2026-12-14 | B-01, B-04 → D-018, D-019 | — |
 | ~~Human tech lead named, with time committed~~ **Decided:** founder and product owner, 0.5 FTE | D-01 → D-020 | — |
 | Product name, before Meta verification is filed | B-02 | Product owner + counsel |
-| ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private) | D-03 → D-012 | — |
+| ~~Private GitHub repo~~ **Done:** `trrkiran007/AutoPilot` (private). **Check, 2026-12-16:** GitHub reports the repository as public; the owner to confirm | D-03 → D-012 | — |
 | ~~Backend language~~ **Decided:** TypeScript / NestJS | B-12 → D-013 | — |
 | ~~Runtime validation, test runner, job payloads~~ **Decided:** zod, Vitest, ID-only job payloads (does not unblock scaffolding) | B-13, B-14, B-15 → D-014, D-015, D-016 | — |
 | ~~Agent model assignments~~ **Decided:** Opus for architect, security, reviewer; Sonnet for the rest | D-017 | — |
@@ -52,7 +56,8 @@ scaffolding.
 | ARC-001-B1 contract pipeline | bp-architect | **Done** | PR #15, squash-merged 2026-12-15 (`c4ab7c7`). E-2 option (a) and transitive `$ref` fingerprints recorded (`DECISIONS.md` B1-E2a, B1-REF); L-1/L-2 test obligations tracked in `BACKLOG.md`. Re-run on `8c68b31`: every gate exits 0; `qa:test` 13 failed, 226 passed (239), all 13 owed by B2 |
 | CLAUDE.md §3 ownership rows (all tracked paths) | delivery lead, owner ruling | **Done** | PR #23 merged 2026-12-15 (`ee36bc2`); ruling recorded in `DECISIONS.md` by PR #24 (`4301ae6`). Test files and test configs to bp-qa; history docs to delivery-lead, read-only (not enforced by a checker); agent definitions, `CLAUDE.md`, `README.md`, `DECISIONS.md` to the owner |
 | ARC-001-B2 CI and toolchain gates | bp-devops | **Done** | PR #19 merged 2026-12-15 (`8d21d5b`, merge commit). CI now has `toolchain`, `contracts`, `ownership`, `verify`, `database suite`, `secret scan`, `fresh checkout`; root `pnpm test` runs QA's suite; `.nvmrc` = `24.18.0`. Branch protection still to be applied by a human (Q13) |
-| ARC-001-B3 API runtime contract boundary | bp-backend (other session) | Building | Draft PR #20 at `0892188`, B2 merged in; bp-security approved with notes, fixes in `c4be089`. Waits for its full CI run and final code review. Open review question: internal faults counted on the contract-violation counter |
+| ARC-001-B3 API runtime contract boundary | bp-backend | **Done** | PR #20 merged 2026-12-16 (`4c467f0`). Counter ruling A-13a–c and Q13 recorded by PR #26 (`e7a9317`); boundary faults have their own counter `contract_boundary_faults_total`. AC-49 now checks real imports and `dependencies`, with planted-file negatives |
+| ARC-001-B4 web API client | bp-frontend-platform; bp-qa tests first | **Done** | QA tests PR #27 (blind), implementation PR #28 merged 2026-12-16 (`4da624b`) |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
 | Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |

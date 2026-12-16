@@ -5,7 +5,7 @@ ruling, recorded in `docs/DECISIONS.md`, changes anything. No contract, spec, ex
 edited because of this file. The questions were first raised on 2026-12-15 with nothing decided; the table below is
 their **current** status. The sections after it are the original analysis, kept as history.
 
-### Current status (2026-12-16, `main` = `4301ae6`)
+### Current status (2026-12-16, `main` = `4da624b`)
 
 | Q | Status | Where it was settled |
 |---|---|---|
@@ -18,7 +18,7 @@ their **current** status. The sections after it are the original analysis, kept 
 | Q10 | **Settled** | #18 (`8c68b31`), extended by #23 (`ee36bc2`), recorded by #24 (`4301ae6`) |
 | Q11 | **Decided** by merging #19 (`.nvmrc` = `24.18.0`) | #19 (`8d21d5b`) |
 | Q12 | **Decided** by merging #19 (fresh checkout nightly plus trigger paths) | #19 (`8d21d5b`) |
-| Q13 | **Open:** branch protection is not applied to `main` (checked 2026-12-16). Required checks proposed in #19: `toolchain`, `contracts`, `ownership`, `verify`, `database suite`, `secret scan`, `fresh checkout` | a human, in GitHub settings |
+| Q13 | **Decided** (six required checks; `fresh checkout` not required; PR and conversation resolution required; merge commits allowed). **Not yet in effect:** on 2026-12-16 the GitHub API (admin token) reports `main` as not protected and finds no rulesets. The owner to confirm in GitHub settings | `DECISIONS.md` Q13 via #26 (`e7a9317`) |
 
 Evidence for the original analysis was read at these SHAs. `main` was `f9defd2`. PR #15 (`bp/ARC-001-B1-r2`) was at `49928f4`. PR #14
 (`bp/ARC-001-spec-corrections`) was at `9ff5651`. PR #12 (`bp/ARC-001-qa`) was at `1c96c6d` on GitHub, and had
