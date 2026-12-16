@@ -347,7 +347,7 @@ describe('B4 web client: streamed and bodiless responses (A8, A9)', () => {
     );
     expect(result.response.bodyUsed).toBe(false);
     expect(result.data).toBeInstanceOf(ReadableStream);
-    const reader = (result.data as ReadableStream<Uint8Array>).getReader();
+    const reader = (result.data as unknown as ReadableStream<Uint8Array>).getReader();
     const first = await within(reader.read(), 1500);
     expect(new TextDecoder().decode(first.value)).toContain('event: ping');
     await reader.cancel();
