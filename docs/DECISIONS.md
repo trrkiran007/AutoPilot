@@ -366,16 +366,16 @@ session; all three were made before the merge. Exact row text: `CLAUDE.md` §3.
 
 ### ARC-001-B3: contract-violation counter and required checks, decided 2026-12-16
 
-The owner set the counter rules in a review of PR #20 and accepted them by merging #20 at `07078dd` (merge commit
-`4c467f0`). The owner's own words were "my preliminary decision on A-13". The required-checks list (Q13) came in the
-same message. Merging this PR is the owner's confirmation of the wording below.
+The owner gave a preliminary direction on A-13 during the B3 review. B3 implements that proposed model and merged at
+`4c467f0`. This PR asks the owner to confirm the final wording of A-13a through A-13c. Merging this PR records that
+confirmation. The required-checks list (Q13) came in the same review message.
 
 | ID | Subject | Decision | Status | Where |
 |---|---|---|---|---|
 | A-13a | Unit of the counter | `contract_response_violations_total` goes up by one for each response that fails response validation, labelled with the first violation's code. It counts failed responses, not invalid fields. The structured log keeps the full violation list and total | Decided (owner, 2026-12-16) | `apps/api/src/platform/contract/telemetry.ts`, `interceptor.ts` |
 | A-13b | Boundary faults | Boundary faults are not response-schema failures and do not touch that counter. They go to their own counter, `contract_boundary_faults_total{reason}`. A fault still writes its redacted `contract.boundary_fault` log record | Decided (owner, 2026-12-16). Implemented in `1435ded`. PR #20's final review added a third reason, `invalid_envelope`, for an error body that fails its own schema (`14474de`) | `telemetry.ts`, `send.ts` |
 | A-13c | In-process totals | `readContractViolations()` is a test and read seam, not operational telemetry. The OpenTelemetry counter is the production metric once OPS-004 registers the SDK. Totals counted before registration are not replayed to the new provider; only later increments are exported | Decided (owner, 2026-12-16) | `telemetry.ts` doc comments |
-| Q13 | Required checks on `main` | Six checks are required: `toolchain`, `contracts`, `ownership`, `lint, typecheck, test, build, audit`, `database suite` and `secret scan`. `fresh checkout` runs but is not required. Also: require a pull request before merging, and require conversation resolution. Merge commits stay allowed, with no linear-history rule | Decided (owner, 2026-12-16). Applied by the owner in GitHub settings. Agents cannot read branch protection (HTTP 403), so this file does not confirm it is in force | GitHub branch protection |
+| Q13 | Required checks on `main` | Six checks are required: `toolchain`, `contracts`, `ownership`, `lint, typecheck, test, build, audit`, `database suite` and `secret scan`. `fresh checkout` runs but is not required. Also: require a pull request before merging, and require conversation resolution. Merge commits stay allowed, with no linear-history rule | Decided (owner, 2026-12-16). Owner-reported as applied in GitHub settings; not independently verified because the GitHub integration receives HTTP 403 when reading branch protection | GitHub branch protection |
 
 ## Open questions
 
