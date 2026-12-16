@@ -324,6 +324,29 @@ They are tracked here at the owner's request. ARC-004 and ARC-005 fail closed (t
 | ARC-007 | `jsonSchemaDialect` is neither in the fingerprint nor rejected by the gate (reviewer N-2; no effect on generated output today) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | A non-default `jsonSchemaDialect` fails `contracts:lint` with a clear message. A test covers it. |
 | ARC-008 | The review-trigger message names only "<scope> or a component it references", even when an implicit input changed (`lint-baseline.ts` message and comment) (reviewer N-3) | bp-architect | S | 1 | after B1 | ARC-001 B1 merged | — | Proposed | The message names what changed (scope, a referenced component or an implicit input). The test asserts the text. |
 
+**ARC-001 B2 follow-ups (bp-reviewer, final review of PR #19, 2026-12-16).** None blocked the merge. ARC-009 and ARC-010 are cases the ownership checker accepts but should reject (fail open).
+
+| ID | Story | Owner | Size | Days | Weeks | Depends on | Ruling | Status | Acceptance |
+|---|---|---|---|---:|---|---|---|---|---|
+| ARC-009 | `check-ownership` does not validate owner names: `bp-qa/bp-architect` is accepted as one owner | bp-devops | S | 1 | after B2 | ARC-001 B2 merged | — | Proposed | An owner value that is not a known `bp-*` agent, `owner` or `delivery-lead` fails the check with the key named. A test covers a slash-joined name. |
+| ARC-010 | A directory key that loses its trailing `/` silently becomes a file key and stops matching the files under it | bp-devops | S | 1 | after B2 | ARC-001 B2 merged | — | Proposed | A key without `/` that names a tracked directory fails the check with a "did you mean `<key>/`" message. |
+| ARC-011 | AC-45's wording omits that phase 3 of the fresh-checkout script needs `git` | bp-architect | S | 0.5 | after B2 | ARC-001 B2 merged | — | Proposed | The spec's AC-45 text lists every tool each phase needs. Docs only. |
+| ARC-012 | Fresh checkout: phase 1's network access is not limited to the npm registry | bp-devops | S | 1 | after B2 | ARC-001 B2 merged | — | Proposed | Phase 1 can reach only the registry. A test or a CI log shows another host refused. |
+| ARC-013 | "History read-only" (`docs/00-inputs/`, `01-discovery/`, `02-report/`) and "`evidence/` new files only" are `CLAUDE.md` rules that no checker enforces (`DECISIONS.md` O-DOCS) | bp-devops | S | 1 | after B2 | ARC-001 B2 merged | — | Proposed | The ownership job fails a PR that modifies or deletes an existing file under those paths, unless the PR carries an owner-approved exception line. |
+
+**ARC-001 B3 follow-ups (bp-reviewer and bp-security, reviews of PR #20, 2026-12-16).** None blocked the merge. ARC-014 is a narrow evasion that the old word-search missed too.
+
+| ID | Story | Owner | Size | Days | Weeks | Depends on | Ruling | Status | Acceptance |
+|---|---|---|---|---:|---|---|---|---|---|
+| ARC-014 | AC-49 does not catch a dynamic `import()` whose module name is built at run time (`import('orv'+'al')`); `require` already has this check | bp-qa | S | 0.5 | after B3 | ARC-001 B3 merged | — | Proposed | A non-literal `import(` argument in a server build fails AC-49. The minified web bundle's own `import()` calls stay allowed, by a stated rule. A planted negative test covers it. |
+| ARC-015 | `boundary-faults.spec.ts` checks that the violations counter did not move, but not that `contract_boundary_faults_total{reason}` went up by one; `invalid_envelope` has no test | bp-qa | S | 0.5 | after B3 | ARC-001 B3 merged | DECISIONS A-13b | Proposed | Each of the three reasons has a test that the faults counter rises by exactly one with that label. |
+| ARC-016 | `send.ts` sends the generic 500 without checking it against `Error`, so a future contract change could make it invalid unnoticed | bp-qa | S | 0.5 | after B3 | ARC-001 B3 merged | — | Proposed | A test asserts the generic 500 body conforms to the generated `Error` schema. |
+| ARC-017 | Express parses the body before routing: malformed JSON or bad percent-encoding sent to an unknown route gets 422, not 404 (no input is echoed) | bp-backend | S | 1 | after B3 | ARC-001 B3 merged | — | Proposed | An unknown route returns 404 `not_found` whatever its body or encoding, or the spec records 422 as the intended order. |
+| ARC-018 | The registry's startup check sees only route layers; a future `app.use('/path', …)` mount would bypass it | bp-backend | S | 1 | after B3 | ARC-001 B3 merged | — | Proposed | Startup fails closed when any mounted handler under `/api/v1` is not a bound operation. A test mounts one. |
+| ARC-019 | The release value in boundary logs depends on deployment setting `BP_RELEASE_SHA` | bp-devops | S | 0.5 | with OPS-004 | OPS-004 | — | Proposed | Every deployed environment sets `BP_RELEASE_SHA`; a deploy without it fails. |
+| ARC-020 | The API's server timeouts (`headersTimeout` 10 s, `requestTimeout` 30 s) must be aligned with the deployment proxy's | bp-devops | S | 0.5 | with OPS-004 | OPS-004 | — | Proposed | The proxy's timeouts are recorded next to the API's, and each is at most the API's. |
+| ARC-021 | Redaction writes map keys as `*` (B3 ambiguity #6). This is stricter than §2.5.3, which mentions only array indexes | bp-architect | S | 0.5 | after B3 | ARC-001 B3 merged | — | Proposed | §2.5.3 states the map-key rule. Docs only. |
+
 ---
 
 ## 4. Frontend reconciliation with the FE breakdown
