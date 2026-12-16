@@ -34,8 +34,8 @@ The delivery lead then does four things:
 
 1. Selects the stories whose dependencies are merged and puts them in order:
    - contract changes first
-   - then the `bp-qa` tests for `risk:high` stories
-   - then the implementations
+   - then the `bp-qa` tests for `risk:high` stories, written and frozen on their own branch (§2.1)
+   - then the implementations, each started from its tests' freeze SHA
 2. Checks file ownership (`CLAUDE.md` §3) so that no two concurrent agents write the same module.
 3. Writes the sprint section in `docs/04-delivery/STATUS.md`: each story, its agent, its state and
    its dependencies.
@@ -48,8 +48,8 @@ stateDiagram-v2
   [*] --> Ready: DoR met (DEFINITION-OF-DONE.md)
   Ready --> TestsFirst: risk:high
   Ready --> Building: other
-  TestsFirst --> Building: bp-qa tests merged (failing)
-  Building --> AgentReview: PR opened, CI green
+  TestsFirst --> Building: bp-qa tests frozen and reviewed (QA freeze SHA), not merged
+  Building --> AgentReview: PR opened from the freeze SHA, CI green
   AgentReview --> Building: bp-reviewer / bp-security request changes
   AgentReview --> HumanReview: approved by agents
   HumanReview --> Building: human requests changes
@@ -57,6 +57,30 @@ stateDiagram-v2
   Building --> Blocked: agent needs a product or design decision
   Blocked --> Ready: decision recorded in DECISIONS.md
 ```
+
+### 2.1 Tests first, `main` green
+
+`bp-qa`'s tests for a `risk:high` story are written and reviewed **before** the implementation starts, but they
+never merge to `main` on their own while they fail: a red `main` stops all dispatch (§7). The procedure (adopted
+with the I-3 plan, PR #29, decision I3-D14; it replaces the earlier "bp-qa tests merged (failing)" transition):
+
+1. `bp-qa` writes the story's tests from the acceptance criteria and the contract, blind to the implementation, in
+   its own worktree on `bp/<story>-qa`, branched from `main`. It opens a **draft** PR that says it does not merge on
+   its own.
+2. `bp-reviewer` reviews the tests: each assertion traces to an acceptance ID, and each test fails for the right
+   reason on `main` (correctly red, red because of a test defect, or unexpectedly green). The delivery lead records
+   the reviewed head as the story's **QA freeze SHA** in the dispatch.
+3. The implementer's branch starts from the QA freeze SHA. The implementer never edits QA paths.
+4. A wrong test is changed only by `bp-qa`, on its QA branch, with the reason and each affected assertion. The
+   implementer merges the new QA head, and the implementation PR lists the change.
+5. The implementation PR carries the QA commits unchanged, is green on every required check, and is the only merge
+   to `main`. The QA draft PR then shows as merged.
+6. The implementation PR states the QA freeze SHA and shows that `git diff <freeze SHA> <head> -- <QA paths>` is
+   empty, or contains only `bp-qa` commits listed by SHA.
+
+A test suite that spans several stories (for example an end-to-end journey extended milestone by milestone) may
+instead merge to `main` outside the required checks and be switched on by the PR that makes it pass. That PR says so,
+and switching it on is reviewed as a test change.
 
 **Dispatch.** The delivery lead starts each implementer with the Agent tool. The
 `subagent_type` is `bp-<seat>` and `isolation` is `worktree`. The prompt is a full work package
