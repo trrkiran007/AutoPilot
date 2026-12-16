@@ -11,31 +11,32 @@ import { CORRELATION_HEADER, internalError, isUuid, toApiError } from './api-err
 import { checkSuccess } from './success-validation';
 
 /** openapi-fetch's middleware type, as `@brandpilot/contracts/client` exposes it. */
-export type Middleware = Parameters<ApiClient['use']>[0];
+type Middleware = Parameters<ApiClient['use']>[0];
 
-/** The base path of every contract operation. */
-export const API_BASE_URL = '/api/v1';
-
-/** The id this request was sent with, preferring the server's echo when it is a UUID (spec §2.5.4). */
+/**
+ * The correlation id for an `ApiError`: the server's echo when it is a UUID (spec §2.5.4), else the id this request was
+ * sent with, else a fresh UUID. Always a UUID, so a synthesised envelope is never invalid.
+ */
 function correlationIdOf(request: Request, response: Response): string {
   const echoed = response.headers.get(CORRELATION_HEADER);
   if (isUuid(echoed)) return echoed;
-  return request.headers.get(CORRELATION_HEADER) ?? '';
+  const sent = request.headers.get(CORRELATION_HEADER);
+  return isUuid(sent) ? sent : crypto.randomUUID();
 }
 
 /** Sends a fresh `X-Correlation-Id` (UUID v4) on every request. */
-export const correlationIdMiddleware: Middleware = {
+const correlationIdMiddleware: Middleware = {
   onRequest({ request }) {
     request.headers.set(CORRELATION_HEADER, crypto.randomUUID());
     // SEAM(X-CSRF-Token): when auth lands (ADR-0011 / ADR-0018), unsafe methods (POST, PUT, PATCH, DELETE) on the cookie
     // session send `X-CSRF-Token` with the token the server returns at sign-in. Add it here or in a sibling
-    // middleware registered in `createWebApiClient`. Not implemented in ARC-001 B4.
+    // middleware registered on `api` below. Not implemented in ARC-001 B4.
     return request;
   },
 };
 
 /** Turns every non-2xx response into a rejected `ApiError`, and (outside production) checks 2xx bodies. */
-export const contractMiddleware: Middleware = {
+const contractMiddleware: Middleware = {
   async onResponse({ request, response, schemaPath }) {
     const correlationId = correlationIdOf(request, response);
     if (!response.ok) {
@@ -50,20 +51,13 @@ export const contractMiddleware: Middleware = {
 };
 
 /**
- * Creates a client with the web app's middleware. The app uses the single `api` below; this factory exists so a test
- * can point a client at a different base URL. `fetch` is looked up on each call, so a test may stub `globalThis.fetch`
- * after this module is loaded.
+ * The app's one API client. `fetch` is looked up on each call rather than captured here, so whatever
+ * `globalThis.fetch` is at call time is used.
  */
-export function createWebApiClient(options: { baseUrl?: string } = {}): ApiClient {
-  const client = createApiClient({
-    baseUrl: options.baseUrl ?? API_BASE_URL,
-    fetch: (input: Request) => globalThis.fetch(input),
-  });
-  client.use(correlationIdMiddleware, contractMiddleware);
-  return client;
-}
-
-/** The app's one API client. */
-export const api: ApiClient = createWebApiClient();
+export const api: ApiClient = createApiClient({
+  baseUrl: '/api/v1',
+  fetch: (input: Request) => globalThis.fetch(input),
+});
+api.use(correlationIdMiddleware, contractMiddleware);
 
 export { ApiError } from './api-error';

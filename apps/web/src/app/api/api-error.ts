@@ -30,9 +30,9 @@ export class ApiError extends globalThis.Error {
   readonly body: ErrorOutput;
   readonly code: ErrorCodeOutput;
   readonly category: Envelope['category'];
-  readonly retryable: boolean;
+  readonly retryable: Envelope['retryable'];
   readonly retry_after_seconds?: Envelope['retry_after_seconds'];
-  readonly correlation_id: string;
+  readonly correlation_id: Envelope['correlation_id'];
   readonly details?: Envelope['details'];
   readonly docs_url?: Envelope['docs_url'];
 

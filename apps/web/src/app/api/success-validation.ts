@@ -43,7 +43,8 @@ export type SuccessViolation =
 
 /**
  * Checks a 2xx response against the contract. The body is read from a clone, so the caller's response is untouched.
- * A non-JSON body (for example `text/event-stream`) is not checked: the zod schemas describe JSON only.
+ * A body with a non-JSON content type (for example `text/event-stream`, which never ends) is not checked and never
+ * read: the zod schemas describe JSON only. A response with no body (202, 204) is checked as `undefined`.
  */
 export async function checkSuccess(
   method: string,
@@ -54,11 +55,14 @@ export async function checkSuccess(
   if (!entry) return { reason: 'unknown_operation' };
   if (String(response.status) !== entry.status)
     return { reason: 'unexpected_status', expected: entry.status };
-  const type = response.headers.get('Content-Type') ?? '';
-  const raw = await response.clone().text();
+  const type = response.headers.get('Content-Type');
+  const json = type !== null && /[/+]json\b/i.test(type);
+  // Decided from the headers alone, before any read: reading a stream body would wait for it to end.
+  if (type !== null && !json) return undefined;
+  const raw = response.body === null ? '' : await response.clone().text();
   let body: unknown;
   if (raw !== '') {
-    if (!/[/+]json\b/i.test(type)) return undefined;
+    if (!json) return undefined;
     try {
       body = JSON.parse(raw);
     } catch (error) {
