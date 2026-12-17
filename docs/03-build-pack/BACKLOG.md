@@ -67,7 +67,7 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | OPS-013 | Feature-flag configuration and release checklist | OPS | S | 2 | 2-3 | OPS-001 | NFR-AVL-01 | Proposed | Incomplete capabilities off by default; checklist used at G1. |
 | OPS-009 | Penetration test: select vendor, book for weeks 14-15, budget approval (B-08); remediation support later | OPS | S | 2 | 2-3 (and 14-16) | B-08 | NFR-SEC-01, NFR-SEC-02 | Gap (G-R5 cost) | Vendor booked by week 3; findings triage in week 16 (G5). |
 | BE-001 | Service skeleton: /api/v1, error envelope, correlation IDs, OpenAPI 3.1 published from CI | BE | S | 2 | 1 | B-12 language decision (decided, D-013: NestJS); scaffolding gate closed 2026-12-14 (D-018 to D-020) | FR-122, NFR-OBS-01 | Decided | OpenAPI published from CI; every error code documented (G-FE-09). |
-| BE-002 | Auth: sign-up, email verification, password policy, login, cookie session, logout-all, failed-login rate limit | BE | M | 4 | 1-2 | G-FE-03 session ADR (wk1) | FR-001, FR-002, FR-006 | Proposed | S01.1 and S01.6 pass. MFA scope is Gap G-A02 (FR-006). |
+| BE-002 | Auth: sign-up, email verification, password policy, login, cookie session, logout-all, failed-login rate limit | BE | M | 4 | 1-2 | G-FE-03 session ADR (wk1) | FR-001, FR-002, FR-006 | Proposed. I-3: sign-in cut to BE-002a (I3-D2) (see "I-3 first product journey") | S01.1 and S01.6 pass. MFA scope is Gap G-A02 (FR-006). |
 | BE-004 | Tenancy and RLS: tenants, workspaces, memberships; FORCE RLS on every tenant table; tenant context per transaction | BE | M | 4 | 1-3 | OPS-002a | FR-009, NFR-ISO-01 | Decided | G1: RLS forced on all tenant tables; cross-tenant read and write return zero rows or denial (S09.1 layers L2-L3). |
 | BE-003 | Invitations: single-use, 7-day expiry, bound to invitee email, no tenant name on invalid link | BE | M | 4 | 2-3 | BE-002, BE-004 | FR-003 | Decided | S01.2, S01.4 and S01.5 pass. |
 | BE-005 | Authorisation matrix engine; denied attempts written to audit | BE | M | 4 | 2-3 | G-A01 role set (wk2) | FR-004 | Gap (G-A01) | S01.3 and S05.7 pass against the confirmed matrix. |
@@ -75,19 +75,19 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | BE-010 | Event stream: SSE endpoint and versioned event schema; polling contract for job states | BE | M | 4 | 2-3 | OPS-002b | FR-081 | Gap (api-contracts A2 says no SSE in v1) | Stream reconnects; polling returns the same states as the stream. |
 | P-01 | Scaffold web app: Vite, React, TypeScript strict, Tailwind, shadcn; lint, typecheck, unit test in CI | FE#2 | S | 2 | 1 | None | NFR-PERF-02 | Decided | CI green on the empty app (blueprint stack). |
 | P-02 | App shell: routing, layouts, route guards, 404 and 500 pages, workspace-scoped URLs | FE#2 | M | 4 | 1-2 | P-01 | FR-009 | Decided | Unauthenticated access redirects to login; unknown routes show 404. |
-| P-03 | Auth screens: sign up, log in, verify email, forgot and reset password | FE#2 | M | 4 | 1-2 | BE-002 | FR-001, FR-002 | Decided | S01.1 and S01.6 visible in the UI. |
+| P-03 | Auth screens: sign up, log in, verify email, forgot and reset password | FE#2 | M | 4 | 1-2 | BE-002 | FR-001, FR-002 | Decided. I-3: cut to P-03a (see "I-3 first product journey") | S01.1 and S01.6 visible in the UI. |
 | P-04 | Session handling: cookie session, 401 and 403 handling, CSRF header, logout clears all cached state | FE#2 | M | 4 | 2 | BE-002 | FR-009 | Gap (G-FE-03) | Logout clears every cached query (test). |
 | P-05 | Invitation acceptance page /invite/:token | FE#2 | S | 2 | 2-3 | BE-003 | FR-003 | Decided | S01.2, S01.4 and S01.5 shown as the right states. |
 | P-06 | i18n scaffold (English, ICU keys); en-IN number and date formats; INR and IST | FE#2 | S | 2 | 2 | None | NFR-TIME-01 | Decided | Amounts use lakh grouping; times show IST. |
 | P-07 | Tenant and workspace context: membership-checked scope, scoped query keys, cache reset | FE#2 | M | 4 | 2 | BE-004 | FR-009 | Decided | Cache-leak canary test passes (S09.1 layer L4). |
 | P-25 | CI gates: bundle budget, Lighthouse CI, axe on shared primitives | FE#2 | S | 2 | 2-3 | C-02 | NFR-PERF-02, NFR-A11Y-01 | Decided | Build fails above 180 KB gzip app shell JS (frontend-architecture section 12). |
 | C-01 | Design tokens (CSS custom properties), shadcn primitives customised, Storybook | FE#1 | M | 4 | 1-2 | G-FE-18 tokens (wk2) | NFR-A11Y-01 | Gap (G-FE-18) | Tokens consumed by every primitive; contrast checked. |
-| C-02 | Shared state primitives: ResourceState with Loading, Success, Empty, Error, Offline | FE#1 | M | 4 | 2 | C-01 | NFR-A11Y-01 | Decided | Every screen uses these five states (five-state rule). |
+| C-02 | Shared state primitives: ResourceState with Loading, Success, Empty, Error, Offline | FE#1 | M | 4 | 2 | C-01 | NFR-A11Y-01 | Decided. I-3: cut to C-02a (see "I-3 first product journey") | Every screen uses these five states (five-state rule). |
 | C-03 | Typed API client: OpenAPI to openapi-typescript and openapi-fetch; drift check in CI | FE#1 | S | 2 | 1-2 | BE-001 OpenAPI (G-FE-09) | NFR-AVL-01 | Decided | CI fails when the spec and client disagree. |
 | C-04 | MSW mock handlers and persona fixtures for every resource | FE#1 | S | 2 | 2 | C-03 | NFR-A11Y-01 | Decided | Each screen runs offline against fixtures. |
 | UX-001 | Visual spec for tokens and the five-state primitives (copy, colour, focus, motion) | UX | M | 4 | 1-2 | None | NFR-A11Y-01 | Decided | Spec reviewed by QA for WCAG 2.2 AA contrast; feeds C-01. |
-| QA-001 | Test strategy and harness: Playwright, persona fixtures, canary secrets | QA | M | 4 | 1-2 | OPS-001 | NFR-ISO-01 | Decided | Canary secrets seeded; a sample test runs on merge. |
-| QA-002 | Isolation suite skeleton: layers L1-L10 entries; CI fails a new tenant-scoped resource with no suite entry (S13.1) | QA | M | 4 | 2-3 | BE-004 | NFR-ISO-01 | Decided | Suite runs on every PR that touches a tenant-scoped table, route, worker or cache. |
+| QA-001 | Test strategy and harness: Playwright, persona fixtures, canary secrets | QA | M | 4 | 1-2 | OPS-001 | NFR-ISO-01 | Decided. I-3: I-3 harness cut to QA-001a (see "I-3 first product journey") | Canary secrets seeded; a sample test runs on merge. |
+| QA-002 | Isolation suite skeleton: layers L1-L10 entries; CI fails a new tenant-scoped resource with no suite entry (S13.1) | QA | M | 4 | 2-3 | BE-004 | NFR-ISO-01 | Decided. I-3: I-3 entries cut to QA-002a (see "I-3 first product journey") | Suite runs on every PR that touches a tenant-scoped table, route, worker or cache. |
 | QA-007a | Acceptance automation: S01 registration, invitations, roles | QA | S | 2 | 2-3 | BE-002, BE-003 | FR-001, FR-003, FR-004 | Decided | S01.1 to S01.5 automated. |
 | | **Epic total** | | | **100** | | | | | |
 
@@ -95,33 +95,33 @@ Week windows are planning windows. Where a story's window ends later than its ph
 
 | ID | Story | Owner | Size | Days | Weeks | Depends on | FR / NFR | Status | Acceptance |
 |---|---|---|---|---:|---|---|---|---|---|
-| BE-006 | Audit: append-only audit_events; REVOKE UPDATE and DELETE plus trigger; per-tenant hash chain; writer and filtered read API | BE | M | 4 | 3-5 | BE-004 | FR-046, FR-047 | Decided | S05.5 and S05.8 pass. |
+| BE-006 | Audit: append-only audit_events; REVOKE UPDATE and DELETE plus trigger; per-tenant hash chain; writer and filtered read API | BE | M | 4 | 3-5 | BE-004 | FR-046, FR-047 | Decided. I-3: audit writer cut to BE-006a (see "I-3 first product journey") | S05.5 and S05.8 pass. |
 | BE-008 | Onboarding progress resource and first-run milestone | BE | S | 2 | 3-4 | G-FE-20, G-FE-21 (D-FE-03) | FR-017 | Gap (G-FE-21) | Resume after refresh returns the last completed step. |
-| BE-011 | Brand profile model: structured fields, provenance references, versions, restore as new version, ETag and If-Match | BE | M | 4 | 3-4 | G-FE-06 shape (wk3) | FR-010, FR-012 | Decided | S02.2, S02.3 and S02.7 pass. |
+| BE-011 | Brand profile model: structured fields, provenance references, versions, restore as new version, ETag and If-Match | BE | M | 4 | 3-4 | G-FE-06 shape (wk3) | FR-010, FR-012 | Decided. I-3: M1 part cut to BE-011a (see "I-3 first product journey") | S02.2, S02.3 and S02.7 pass. |
 | BE-012 | Brand rules and prohibited-claims API (versioned) | BE | S | 2 | 4 | BE-011 | FR-013 | Decided | A rule edit creates a new version; the old version stays readable. |
-| BE-013 | Knowledge sources: file and URL registration; SSRF guard; robots.txt honoured; ingestion status | BE | M | 4 | 3-4 | BE-004 | FR-014, FR-016 | Decided | S02.6 passes (private and metadata addresses refused). |
+| BE-013 | Knowledge sources: file and URL registration; SSRF guard; robots.txt honoured; ingestion status | BE | M | 4 | 3-4 | BE-004 | FR-014, FR-016 | Decided. I-3: URL part cut to BE-013a (see "I-3 first product journey") | S02.6 passes (private and metadata addresses refused). |
 | BE-014 | Media: signed upload URLs (expiring, tenant-namespaced), MIME and size checks, SHA-256, provenance tag required at attach | BE | M | 4 | 4-6 | OPS-002b (S3) | FR-029, FR-030 | Decided | An upload with no provenance tag cannot attach (422). |
-| AI-001a | Model gateway core: Haiku and Sonnet adapters, fallback, timeouts, cost ledger per call in INR | AI | M | 4 | 2-4 | BE-001 | NFR-AI-02, FR-107 | Decided | Every call writes one llm_calls row with cost (gate: week 5). |
+| AI-001a | Model gateway core: Haiku and Sonnet adapters, fallback, timeouts, cost ledger per call in INR | AI | M | 4 | 2-4 | BE-001 | NFR-AI-02, FR-107 | Decided. I-3: reduced for I-3; fallback moved to AI-001c (see "I-3 first product journey") | Every call writes one llm_calls row with cost (gate: week 5). |
 | AI-001b | Prompt registry: versioned prompts; prompt version stored on every call | AI | M | 4 | 3-5 | AI-001a | FR-025 | Decided | A prompt change creates a new version; the call ledger stores it. |
-| AI-003a | Usage metering: reserve, commit, release; idempotent usage events; quota check before any provider call | AI | M | 4 | 4-5 | AI-001a, BE-004 | FR-101, FR-104, FR-105, FR-106, FR-107 | Decided | S08.1, S08.4, S08.5, S08.6 and S15.1 pass; mock provider count is zero after exhaustion. |
+| AI-003a | Usage metering: reserve, commit, release; idempotent usage events; quota check before any provider call | AI | M | 4 | 4-5 | AI-001a, BE-004 | FR-101, FR-104, FR-105, FR-106, FR-107 | Decided. I-3: delivered by AI-003a.1 and AI-003a.2 (see "I-3 first product journey") | S08.1, S08.4, S08.5, S08.6 and S15.1 pass; mock provider count is zero after exhaustion. |
 | AI-002 | Prompt caching in the gateway (batching deferred to Later) | AI | S | 2 | 5 | AI-001a | NFR-AI-02 | Proposed | Cached prompts show lower input cost in the ledger. |
-| AI-011 | Eval harness and golden set: ZenStudios fixture brand, seeded-error set; week-4 baseline for R1-R11 | AI | M | 4 | 3-4 | B-10 real brand material (wk3) | NFR-AI-01 | Gap (B-10) | Baseline recorded in week 4; CI runs the eval on prompt changes. |
-| AI-004a | Brand extraction job: user URLs and typed input to structured fields with excerpt references | AI | M | 4 | 3-4 | BE-013, G-FE-06 | FR-010 | Proposed | S02.1 passes on fixtures; field F1 at or above 0.85 (R8). |
+| AI-011 | Eval harness and golden set: ZenStudios fixture brand, seeded-error set; week-4 baseline for R1-R11 | AI | M | 4 | 3-4 | B-10 real brand material (wk3) | NFR-AI-01 | Gap (B-10). I-3: interim set cut to AI-011s (see "I-3 first product journey") | Baseline recorded in week 4; CI runs the eval on prompt changes. |
+| AI-004a | Brand extraction job: user URLs and typed input to structured fields with excerpt references | AI | M | 4 | 3-4 | BE-013, G-FE-06 | FR-010 | Proposed. I-3: in I-3 (M3) (see "I-3 first product journey") | S02.1 passes on fixtures; field F1 at or above 0.85 (R8). |
 | AI-004b | Provenance enforcement: a field without a source is stored as needs-confirmation, not fact | AI | M | 4 | 4-5 | AI-004a | FR-011 | Decided | S02.4 passes against the fixture site without the claimed fact. |
-| AI-005 | Untrusted-content isolation: delimited prompt inputs, instruction-like text detector, flag on the source | AI | M | 4 | 4-5 | AI-001b | FR-015 | Proposed | S02.5 passes; flagged page has no effect on output. |
+| AI-005 | Untrusted-content isolation: delimited prompt inputs, instruction-like text detector, flag on the source | AI | M | 4 | 4-5 | AI-001b | FR-015 | Proposed. I-3: page isolation cut to AI-005a (see "I-3 first product journey") | S02.5 passes; flagged page has no effect on output. |
 | AI-010 | Quality Agent output schema: check names, status, reasons (G-FE-31) | AI | S | 2 | 4-5 | AI-001b | FR-027 | Gap (G-FE-31) | Schema validated in contract tests (H1). |
-| POL-001 | Policy tables: policy_modes, policy_rules, pause_flags (versioned); policy_decisions (append-only, prev_hash) | AI | M | 4 | 4-5 | BE-004, BE-006 | FR-061, FR-062 | Decided | Decision and pause rows cannot be updated or deleted by the app role (policy-engine POL-001). |
-| UX-002 | Brand profile and onboarding designs (steps 1-3; review and provenance markers) | UX | M | 4 | 2-4 | UX-001 | FR-010, FR-011, FR-017 | Decided | G-FE-18 brand and onboarding designs by week 4. |
-| UX-004 | Calendar, draft editor and platform preview designs | UX | M | 4 | 4-5 | UX-002 | FR-022, FR-023, FR-028 | Decided | Designs for each state signed off before C-10 and C-11 start. |
+| POL-001 | Policy tables: policy_modes, policy_rules, pause_flags (versioned); policy_decisions (append-only, prev_hash) | AI | M | 4 | 4-5 | BE-004, BE-006 | FR-061, FR-062 | Decided. I-3: pause part cut to POL-001a.1 and POL-001a.2 (see "I-3 first product journey") | Decision and pause rows cannot be updated or deleted by the app role (policy-engine POL-001). |
+| UX-002 | Brand profile and onboarding designs (steps 1-3; review and provenance markers) | UX | M | 4 | 2-4 | UX-001 | FR-010, FR-011, FR-017 | Decided. I-3: I-3 screens cut to UX-I3 (see "I-3 first product journey") | G-FE-18 brand and onboarding designs by week 4. |
+| UX-004 | Calendar, draft editor and platform preview designs | UX | M | 4 | 4-5 | UX-002 | FR-022, FR-023, FR-028 | Decided. I-3: I-3 screens cut to UX-I3 (see "I-3 first product journey") | Designs for each state signed off before C-10 and C-11 start. |
 | UX-014 | Design QA: reviews of built screens each phase | UX | M | 4 | 3-15 | All design stories | NFR-A11Y-01 | Decided | Each phase exit has a signed design review. |
 | P-09 | Realtime client: SSE with polling fallback, reconnect, shared across tabs | FE#2 | M | 4 | 3 | BE-010 | FR-081 | Gap (SSE vs api-contracts) | Status updates appear without reload; polling fallback when SSE fails. |
 | P-10 | Onboarding wizard shell with stepper, resume, save per step; steps 1-2 | FE#2 | M | 4 | 3 | BE-008 | FR-017 | Decided | Resume after refresh lands on the last step. |
-| P-11 | Brand overview: profile completeness and next action (single brand, no list; reduced from M) | FE#2 | S | 2 | 3 | BE-011 | FR-010 | Decided | Shows completeness and one next action. |
-| P-12a | Brand profile review and edit: AI-extracted fields (split from P-12) | FE#2 | M | 4 | 3-4 | AI-004a, BE-011 | FR-010, FR-012 | Gap (G-FE-06) | S02.1 fields shown; S02.2 edit creates a version. |
+| P-11 | Brand overview: profile completeness and next action (single brand, no list; reduced from M) | FE#2 | S | 2 | 3 | BE-011 | FR-010 | Decided. I-3: cut to P-11a (see "I-3 first product journey") | Shows completeness and one next action. |
+| P-12a | Brand profile review and edit: AI-extracted fields (split from P-12) | FE#2 | M | 4 | 3-4 | AI-004a, BE-011 | FR-010, FR-012 | Gap (G-FE-06). I-3: in I-3 (M3) (see "I-3 first product journey") | S02.1 fields shown; S02.2 edit creates a version. |
 | P-12b | Source and needs-confirmation markers on each field (split from P-12) | FE#2 | M | 4 | 4 | P-12a, AI-004b | FR-011 | Decided | S02.4: unsourced field shows needs confirmation. |
 | P-13 | Brand profile version history and restore | FE#2 | M | 4 | 4 | BE-011 | FR-012 | Decided | S02.2 and S02.3 shown in the UI. |
 | P-14 | Brand rules editor: do and don't, prohibited claims, examples | FE#2 | M | 4 | 4 | BE-012 | FR-013 | Decided | A prohibited claim saved here is applied in S04.5. |
-| P-15 | Knowledge sources: file and URL add with status (reduced from M) | FE#2 | S | 2 | 4 | BE-013 | FR-014 | Decided | S02.6 error shown in plain words. |
+| P-15 | Knowledge sources: file and URL add with status (reduced from M) | FE#2 | S | 2 | 4 | BE-013 | FR-014 | Decided. I-3: URL part cut to P-15a (see "I-3 first product journey") | S02.6 error shown in plain words. |
 | P-16 | Onboarding step 3: brand import with live progress | FE#2 | M | 4 | 4 | P-09, AI-004a | FR-010, FR-017 | Decided | S02.1 progress visible. |
 | | **Epic total** | | | **100** | | | | | |
 
@@ -133,15 +133,15 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | BE-009 | Dashboard summary endpoint for the Command Centre (G-FE-10) | BE | S | 2 | 5 | BE-006 | FR-018 | Gap (G-FE-10) | Returns counts for drafts to review, approvals waiting, failed items, next action. |
 | BE-015a | Campaigns, content items and immutable content versions (content_hash, unique version) | BE | M | 4 | 5 | BE-004 | FR-020, FR-023 | Decided | An edit creates a new version; the prior version is unchanged. |
 | BE-015b | Calendar API in tenant timezone; posting windows configuration | BE | M | 4 | 5-6 | BE-015a | FR-022, FR-032, FR-067 | Decided | S16.1 passes. |
-| BE-016a | Approval requests and decisions: submit, approve, reject, request changes; state machine | BE | M | 4 | 5-6 | BE-015a, BE-005 | FR-040 | Decided | S05.1 to S05.3 pass. |
-| BE-016b | Version binding (version_seen), stale-approval reset, self-approval refusal, policy snapshot in approval event | BE | M | 4 | 6-7 | BE-016a, POL-001 | FR-041, FR-042 | Decided | S05.2, S05.4 and S05.6 pass. |
+| BE-016a | Approval requests and decisions: submit, approve, reject, request changes; state machine | BE | M | 4 | 5-6 | BE-015a, BE-005 | FR-040 | Decided. I-3: partly delivered by BE-016-I3 (see "I-3 first product journey") | S05.1 to S05.3 pass. |
+| BE-016b | Version binding (version_seen), stale-approval reset, self-approval refusal, policy snapshot in approval event | BE | M | 4 | 6-7 | BE-016a, POL-001 | FR-041, FR-042 | Decided. I-3: version binding and the fixed self-approval rule delivered by BE-016-I3 (see "I-3 first product journey") | S05.2, S05.4 and S05.6 pass. |
 | BE-019 | Pause API at tenant, workspace, channel and campaign scope; DB source of truth; Redis cache fails closed | BE | M | 4 | 6-7 | POL-001, BE-006 | FR-062, FR-064, FR-065, NFR-PAUSE-01, NFR-PAUSE-02 | Decided | S11.1 to S11.3, S11.5 and S11.6 pass; dispatch stops within 5 s (G-FE-12 wk7). |
-| BE-023 | Members API: list, invite, remove, change role | BE | S | 2 | 5-6 | BE-003, BE-005 | FR-005, FR-008 | Decided | Removal revokes API access within 60 s (S01.7). |
+| BE-023 | Members API: list, invite, remove, change role | BE | S | 2 | 5-6 | BE-003, BE-005 | FR-005, FR-008 | Decided. I-3: `listMembers` cut to BE-023a (see "I-3 first product journey") | Removal revokes API access within 60 s (S01.7). |
 | BE-024 | Roles read endpoint: the authorisation matrix as data | BE | S | 2 | 6 | BE-005 | FR-004 | Gap (G-A01) | Matrix served; matches the BE-005 table. |
 | BE-017 | Notifications by email: approval requests, failures, pause events | BE | M | 4 | 6-8 | BE-016a, BE-019 | FR-040, FR-085, FR-062 | Gap (G-FE-19) | Approver is notified; delivery and failure are logged without personal data. |
 | BE-025 | Audit export: CSV with filters, admin only (pulled forward from week 15 for G2) | BE | S | 2 | 7-8 | BE-006 | FR-048 | Decided | Audit trail exports to CSV by week 8 (report section 5 G2). |
 | BE-018 | External approver links: one approval request, expiring, rate limited, audited, one-tap decision, no login | BE | M | 4 | 8-9 | BE-016a, G-FE-13 | FR-044 | Gap (G-FE-13) | Link works once; expired or reused link is refused and audited. |
-| AI-006a | Campaign brief and 30-day plan: pillars, calendar of 30 or more items in tenant timezone, bounded retries, generation_failed | AI | M | 4 | 5-6 | AI-001b, BE-015a | FR-020, FR-025, NFR-ISO-02 | Decided | S04.1 and S04.4 pass; canary strings from other tenants absent (H5). |
+| AI-006a | Campaign brief and 30-day plan: pillars, calendar of 30 or more items in tenant timezone, bounded retries, generation_failed | AI | M | 4 | 5-6 | AI-001b, BE-015a | FR-020, FR-025, NFR-ISO-02 | Decided. I-3: in I-3, reduced per I3-D10 (see "I-3 first product journey") | S04.1 and S04.4 pass; canary strings from other tenants absent (H5). |
 | AI-006b | Draft variants for Instagram and Facebook: platform constraints, schema validation, bounded retries | AI | M | 4 | 6-7 | AI-006a | FR-023, FR-025, NFR-PERF-03 | Decided | S04.2 and S04.4 pass; batch p95 under 30 s. |
 | AI-007 | Draft provenance: brand rules and knowledge chunks used, stored per draft | AI | S | 2 | 6-7 | AI-006b | FR-024 | Decided | S04.3 passes. |
 | AI-008 | Rule-based checks: prohibited phrases, price not in offers, testimonial and name detection, PII patterns | AI | M | 4 | 6-7 | AI-006b, BE-012 | FR-026 | Decided | S04.5 (exact phrase), S04.7 and S04.8 pass; S04.6 rule part passes. |
@@ -161,12 +161,12 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | P-33 | Roles: read-only permission matrix | FE#2 | S | 2 | 7 | BE-024 | FR-004 | Gap (G-FE-05) | Matrix shown as the server returns it. |
 | C-05 | Command Centre shell with next-best-action card | FE#1 | M | 4 | 5 | BE-009 | FR-018 | Decided | Pending approvals are listed first. |
 | C-06 | Command Centre widgets: upcoming posts and drafts to review | FE#1 | S | 2 | 6 | BE-015b | FR-018 | Decided | Both widgets show all five states. |
-| C-07 | Campaign list and create wizard: goal, audience, offers, dates | FE#1 | M | 4 | 5 | BE-015a | FR-020 | Decided | S04.1 inputs captured. |
+| C-07 | Campaign list and create wizard: goal, audience, offers, dates | FE#1 | M | 4 | 5 | BE-015a | FR-020 | Decided. I-3: brief form cut to C-07a (see "I-3 first product journey") | S04.1 inputs captured. |
 | C-08 | Content pillars editor | FE#1 | S | 2 | 5 | BE-015a | FR-021 | Decided | Two pillars minimum enforced in the UI. |
 | C-09 | Campaign detail: brief, pillars, linked content, calendar slice | FE#1 | M | 4 | 6 | C-07 | FR-020 | Decided | Brief shows objective, audience, pillars and offers used. |
 | C-10a | Calendar: month and list views, read-only, filters (split from C-10) | FE#1 | M | 4 | 5-6 | BE-015b, UX-004 | FR-022 | Decided | Dates display in IST for the tenant timezone. |
 | C-10b | Calendar: week view and keyboard navigation (split from C-10) | FE#1 | M | 4 | 6 | C-10a | FR-022 | Proposed | Week view has keyboard navigation to each item. |
-| C-11a | Draft editor: per-platform variants, autosave (1.5 s debounce) (split from C-11) | FE#1 | M | 4 | 5-6 | BE-015a, UX-004 | FR-023 | Decided | Autosave shows 'Saved' with time; never autosaves approvals. |
+| C-11a | Draft editor: per-platform variants, autosave (1.5 s debounce) (split from C-11) | FE#1 | M | 4 | 5-6 | BE-015a, UX-004 | FR-023 | Decided. I-3: cut to C-11s (see "I-3 first product journey") | Autosave shows 'Saved' with time; never autosaves approvals. |
 | C-11b | Draft editor: character limits, hashtags, validation messages (split from C-11) | FE#1 | M | 4 | 6 | C-11a, AI-006b | FR-023 | Decided | S04.2 limits enforced before save. |
 | C-12 | Platform previews: Instagram feed and Facebook post, labelled illustrative | FE#1 | M | 4 | 6 | C-11a | FR-028 | Decided | Preview labelled illustrative on every view. |
 | C-13 | Save conflict handling: version check and reload prompt | FE#1 | S | 2 | 6 | BE-015a | FR-023 | Decided | A stale save shows reload prompt, never silent overwrite. |
@@ -176,7 +176,7 @@ Week windows are planning windows. Where a story's window ends later than its ph
 | C-18 | Emergency pause: global and scoped control, banner | FE#1 | M | 4 | 7-8 | BE-019 | FR-062 | Decided | S11.1 pause control visible at each scope. |
 | C-19 | Minimal approval gate: approve or reject a single post (pulled forward from weeks 10-11) | FE#1 | M | 4 | 8-9 | BE-016a | FR-040 | Decided | G2: approve a single post end to end. |
 | UX-003 | Command Centre, pause and audit designs | UX | M | 4 | 6-8 | UX-004 | FR-018, FR-062, FR-046 | Decided | Designs signed before C-05 and C-18 build. |
-| UX-005 | Approval designs, phone first, and external approver page | UX | M | 4 | 6-8 | UX-003 | FR-043, FR-044 | Decided | Approval completes in one tap on a phone (J1, P5). |
+| UX-005 | Approval designs, phone first, and external approver page | UX | M | 4 | 6-8 | UX-003 | FR-043, FR-044 | Decided. I-3: I-3 screens cut to UX-I3 (see "I-3 first product journey") | Approval completes in one tap on a phone (J1, P5). |
 | UX-006 | Capability and workspace-mode plain-language copy (Draft only, Ask before posting) | UX | S | 2 | 5-6 | UX-001 | FR-060, FR-071 | Proposed | Copy reviewed against autonomy-and-trust-ux section 1 (D-FE-08). |
 | QA-007c | Acceptance automation: S05 approvals and S06 publish (started in E3) | QA | M | 4 | 7-10 | BE-016b, INT-005a | FR-040, FR-041, FR-075 | Decided | S05.1 to S05.8 automated. |
 | | **Epic total** | | | **170** | | | | | |
@@ -348,6 +348,144 @@ They are tracked here at the owner's request. ARC-004 and ARC-005 fail closed (t
 | ARC-021 | Redaction writes map keys as `*` (B3 ambiguity #6). This is stricter than §2.5.3, which mentions only array indexes | bp-architect | S | 0.5 | after B3 | ARC-001 B3 merged | — | Proposed | §2.5.3 states the map-key rule. Docs only. |
 
 ---
+
+### I-3 first product journey (owner rulings I3-D1 and I3-D11, 2026-12-17)
+
+Added 2026-12-17 by the delivery lead under I3-D11. Source: the approved plan,
+`docs/04-delivery/plans/I-3-FIRST-JOURNEY-PROPOSAL.md` (PR #29, `96040ee`), §4 to §6 and §10; the owner's rulings are in
+`docs/DECISIONS.md`, "I-3 first journey: owner decision register" (PR #30, `927cb65`). Where a ruling and the plan
+differ, the ruling wins.
+
+**Rules for these rows.**
+- **Seat** is the single writer; every story's write set is inside that seat's `CLAUDE.md` §3 paths (plan §7.2).
+- **Depends on** lists what must be **merged** first, and the owner decisions the story needs: ✔ decided,
+  **(pending)** not yet decided. A story with a pending decision is not Ready (DoR DR1). A story's QA part is not a
+  dependency: under I3-D14 it is frozen first and lands in the same merge (`SPRINT-PLAYBOOK.md` §2.1).
+- **Risk H** means `CLAUDE.md` §5 (security review and line-by-line human review).
+- **Sizes are estimates** (S = 2, M = 4 ideal days, §1): planning hypotheses, not commitments, recalibrated at G-CAL
+  (I3-D1 ruling).
+- **Existing rows** (BE-004, BE-007, BE-015a, P-02, P-04, P-07, C-19, AI-001a, AI-001b, AI-004a, AI-006a, AI-006b, P-12a)
+  keep their place in their epic; they are listed here so the journey is complete, and are not counted twice.
+- **Status after merge (I3-D5 ruling).** A story whose required CI checks and Docker-backed local integration and
+  acceptance tests pass is **"Locally complete (staging pending)"**. That is not Done under `DEFINITION-OF-DONE.md`
+  §2: D7 (deployed to staging through the pipeline and demonstrated against the gate checklist) stays outstanding until
+  OPS-002a provides staging **and** the staging checks actually pass. Only then is the story Done.
+
+#### Shared foundations
+
+| ID | Story | Seat | Size | Days | Milestone · wave | Risk | Depends on (merged first; decisions) | Parent | FR / NFR | Acceptance | Status |
+|---|---|---|---|---:|---|---|---|---|---|---|---|
+| UX-I3 | Screens for the whole I-3 journey, including the pause control: five states, copy, desktop and 375 px. Functional styling only (no tokens, G-FE-18) | bp-ux | M | 4 | Shared · W0 | — | — | Cut of UX-002, UX-004, UX-005 | FR-010, FR-022, FR-023, FR-040, FR-061 | Files under `design/` cover every I-3 screen in all five states at desktop and 375 px (DoR DR8) | Not started |
+| QA-001a | Playwright harness, Docker Postgres with migrations, SYNTHETIC seed of **2 tenants with 2 users each** (one editor and one distinct approver per tenant, I3-D18), canary strings. Test infrastructure only: no test in it is red on `main` | bp-qa | M | 4 | Shared · before OPS-e2e (W2) | — | — | Cut of QA-001 | NFR-ISO-01 | A sample test runs in CI; the seed has two tenants and two distinct users in each; canary strings are seeded | Not started |
+| QA-002a | Isolation-suite entries for every new I-3 route and table, delivered as QA parts: the first lands with BE-004, each later story's part carries its own entries. Written from the contract and migrations, not from code | bp-qa | S | 2 | Shared · from W0 | H | — (first part lands with BE-004) | Cut of QA-002 | NFR-ISO-01 | A second SYNTHETIC tenant gets 404 on every new id; every new I-3 route and table has an entry | Not started |
+
+#### M1: the governed loop without AI generation
+
+Sign in → workspace → typed brand profile → campaign brief → draft editing → submit → human approval by a distinct
+person. M1 does not include AI generation (I3-D1).
+
+| ID | Story | Seat | Size | Days | Milestone · wave | Risk | Depends on (merged first; decisions) | Parent | FR / NFR | Acceptance | Status |
+|---|---|---|---|---:|---|---|---|---|---|---|---|
+| C-I3p | M1 contract PR: (1) closes the brand profile `content` (`openapi.yaml:3674, 3691`) as a closed schema with exactly the seven I3-D12a fields, proposing each field's type, length limit and required/optional semantics for the owner's ruling on this PR; `field_provenance` keys limited to those fields. (2) `approveRequest` refuses self-approval with `403 forbidden` (I3-D18). D-4 structural review | bp-architect | M | 4 | M1 · W0 | H | I3-D12a ✔, I3-D18 ✔ | New | FR-010, FR-012, FR-042 | Contract tests (Q-I3-3): an unrecognised profile field is refused 422; exactly the seven fields; the 403 is documented on `approveRequest`. D-4 review; owner rules on the field details and merges | Not started |
+| S-I3n | Spec amendment, `CONTRACT-PIPELINE-SPEC.md` §2.8 (`:632`): the typed offline error the web client raises for a genuine transport failure, and what `client.ts` exports | bp-architect | S | 2 | M1 · W0 | — | I3-D9 ✔ | New (B4 follow-up, PR #28) | NFR-A11Y-01 | The spec defines the error and its export; HTTP 4xx/5xx responses, validation failures and intentional cancellation are explicitly **not** offline (I3-D9) | Not started |
+| BE-004 | Existing row (E1): `pg` pool; each request a transaction with `app.tenant_id`; cross-tenant ids 404 | bp-backend | M | 4 | M1 · W0 | H | ARC-001 B3 (merged). OPS-002a waived for local Postgres only: staging remains pending (I3-D5) | Existing | FR-009, NFR-ISO-01 | The existing row's acceptance, plus Q-I3-1 and QA-002a's first part | Not started |
+| BE-007 | Existing row (E1): `Idempotency-Key` replay and `409 idempotency_conflict` | bp-backend | M | 4 | M1 · W0 | — | BE-004 | Existing | NFR-IDEM-02 | Same key and body replays; different body 409; missing key 422 (Q-I3-1) | Not started |
+| BE-006a | Audit writer only (DoD B3) | bp-backend | S | 2 | M1 · W1 | H | BE-004 | Split of BE-006 | FR-046 | One audit row per mutation with actor, tenant and correlation id (Q-I3-1) | Not started |
+| BE-002a | Sign-in per I3-D2; cookie session, CSRF, `getMe`, `signOut` | bp-backend | M | 4 | M1 · W1 | H | BE-004; **I3-D2 (pending)** | Split of BE-002 | FR-001, FR-002, FR-006 | Q-I3-2 as I3-D2 is ruled; QA-019 cookie attributes | Not started |
+| BE-011a | `createBrand`, profile versions with `If-Match`/ETag against the closed M1 schema; provenance stored as sent | bp-backend | M | 4 | M1 · W1 | — | BE-004, BE-007, C-I3p | Cut of BE-011 | FR-010, FR-012 | S02.2, S02.3; a field outside the M1 schema 422; stale `If-Match` 409; QA-018 `ETag` (Q-I3-3) | Not started |
+| BE-023a | `listMembers` only, so a reviewer can be named | bp-backend | S | 2 | M1 · W2 | — | BE-004 | Cut of BE-023 | FR-005 | Lists only the caller's workspace members; a second-tenant caller gets 404 | Not started |
+| BE-015a | Existing row (E3): campaigns (brief stored), content items, immutable versions with `content_hash` | bp-backend | M | 4 | M1 · W2 | — | BE-004, BE-007, BE-006a | Existing | FR-020, FR-023 | The existing row's acceptance; `content_hash` = sha256; caption over 2,200 characters 422 (Q-I3-3) | Not started |
+| BE-016-I3 | Submit, list, get, approve; approval bound to the exact version (`version_seen`); I3-D3 interim role rule; self-approval refused as a fixed I-3 rule (I3-D18); scope per I3-D17 | bp-backend | M | 4 | M1 · W2 | H | BE-015a, BE-023a, C-I3p; I3-D18 ✔; **I3-D3, I3-D4, I3-D17 (pending)** | Cut of BE-016a and BE-016b (§4.5 below) | FR-040, FR-041, FR-042 | S05.1 (submit, approve), S05.2, S05.6 as the fixed rule: the submitter and the author of the approved version each get `403 forbidden` even with the approver or owner role, the request stays pending and no decision row is written; wrong `version_seen` 409. **Not claimed:** S05.3, S05.4 | Not started |
+| P-02 | Existing row (E1): router, layouts, auth guard, 404 and 500 pages | bp-frontend-platform | M | 4 | M1 · W1 | — | ARC-001 B4 (merged) | Existing | FR-009 | The existing row's acceptance | Not started |
+| P-NET | `apps/web/src/app/api/`: map genuine `fetch` transport failures to S-I3n's typed offline error, so no raw `TypeError` reaches a screen | bp-frontend-platform | S | 2 | M1 · W1 | — | S-I3n | New (B4 follow-up) | NFR-A11Y-01 | Q-I3-4: a genuine network failure gives the typed offline error; HTTP 4xx/5xx, validation failures and intentional cancellation do not (I3-D9) | Not started |
+| P-03a | Sign-in screen for I3-D2 | bp-frontend-platform | S | 2 | M1 · W1 | H | P-02; **I3-D2 (pending)** | Cut of P-03 | FR-001 | Q-I3-2 (UI part) | Not started |
+| P-04 | Existing row (E1): CSRF from `verifyOtp`; 401 to sign-in; logout clears every cache | bp-frontend-platform | M | 4 | M1 · W1 | H | P-03a | Existing | FR-009 | Logout clears every cached query (Q-I3-4) | Not started |
+| P-07 | Existing row (E1): workspace from `/me`; workspace-scoped query keys | bp-frontend-platform | M | 4 | M1 · W1 | — | P-04 | Existing | FR-009 | Query keys carry the workspace (Q-I3-4) | Not started |
+| P-11a | Brand profile: create and edit the seven M1 fields; save makes a version | bp-frontend-platform | M | 4 | M1 · W2 | — | P-07, C-I3p | Cut of P-11 and P-12a | FR-010, FR-012 | S02.2 edit creates a version; five states | Not started |
+| C-02a | `ResourceState` with the five states, without tokens; Offline driven only by P-NET's typed error | bp-frontend-content | S | 2 | M1 · W2 | — | UX-I3, P-NET | Split of C-02 | NFR-A11Y-01 | Five states on every I-3 screen; Offline shown for the typed error and not for server or application errors (Q-I3-4) | Not started |
+| C-07a | Campaign brief form (goal, audience, offers, dates) | bp-frontend-content | S | 2 | M1 · W2 | — | C-02a, P-07 | Cut of C-07 | FR-020 | Brief fields captured and saved; five states | Not started |
+| C-11s | Draft editor (2,200-character caption), "My posts", "Send for approval" with a reviewer picker | bp-frontend-content | M | 4 | M1 · W2 | — | C-02a, P-07 | Cut of C-11a | FR-023, FR-040 | Caption limit enforced; sending names a distinct reviewer; five states | Not started |
+| C-19 | Existing row (E3): approver's pending list and the exact version; one-tap Approve at 375 px | bp-frontend-content | M | 4 | M1 · W2 | H | C-02a, P-07 | Existing | FR-040 | One-tap approve at 375×812; Approve sends the displayed version id; axe clean (Q-I3-4) | Not started |
+| OPS-e2e | CI job that runs the journey test | bp-devops | S | 2 | M1 · W2 | — | QA-001a | New | — | Q-I3-E2E's M1 part runs in CI against the real API and database | Not started |
+
+#### M2: AI drafts through the governed gateway, with quota and a working pause
+
+| ID | Story | Seat | Size | Days | Milestone · wave | Risk | Depends on (merged first; decisions) | Parent | FR / NFR | Acceptance | Status |
+|---|---|---|---|---:|---|---|---|---|---|---|---|
+| C-I3a | M2 contract PR: generation operation (202 + job), its `Job.kind`, typed `generation_failed`, `409 paused` and `quota_exceeded` refusals; pause semantics per I3-D15 in `createPause`, `resumePause`, `Pause` (unsupported scopes `409 capability_unavailable`). D-4 review | bp-architect | M | 4 | M2 · W1 | H | **I3-D6, I3-D15 (pending)** | New | FR-020, FR-061, FR-104 | Contract tests (Q-I3-6); D-4 review; owner merge | Not started |
+| M-I3a | Migration: model-call ledger and prompt registry tables, RLS forced | bp-architect | S | 2 | M2 · W1 | H | **I3-D6 (pending)** | New | NFR-AI-02, FR-025 | Tables exist with RLS forced; `database suite` passes; isolation entries (QA-002a) | Not started |
+| AI-001a | Existing row (E2), **reduced for I-3 (I3-D16):** provider interface, deterministic mock provider for CI, one real adapter with the model configurable, timeouts, one ledger row per call in INR. No automatic fallback: moved to AI-001c | bp-ai-engineer | M | 4 | M2 · W2 | H | M-I3a; **I3-D7, I3-D16 (pending)** | Existing, reduced | NFR-AI-02, FR-107 | One ledger row per call with model, prompt version, tokens and INR (DoD A1); a provider failure is a typed failure (Q-I3-5) | Not started |
+| AI-001b | Existing row (E2): prompt registry; prompt version on every call | bp-ai-engineer | M | 4 | M2 · W2 | H | AI-001a | Existing | FR-025 | The existing row's acceptance | Not started |
+| AI-003a.1 | `modules/metering`: reserve, commit, release over `usage_ledger` and `usage_counters`; idempotent usage events; typed quota refusal; one service interface | bp-backend | M | 4 | M2 · W3 | H | BE-004, BE-007; **I3-D13 (pending)** | Split of AI-003a | FR-101, FR-104, FR-105, FR-106 | S08.1, S08.4, S08.5, S15.1 (with AI-003a.2) | Not started |
+| AI-003a.2 | `modules/gateway`: reserve before any provider call, commit or release after | bp-ai-engineer | S | 2 | M2 · W3 | H | AI-001a, AI-003a.1 | Split of AI-003a | FR-107 | S08.6: the mock provider's call count stays 0 when the quota is exhausted (DoD A3) | Not started |
+| POL-001a.1 | `modules/policy`: `createPause`, `listPauses`, `resumePause` for the I3-D15 scopes; reason required; audit rows for set and lift; one read interface "is this scope paused" | bp-backend | M | 4 | M2 · W3 | H | BE-004, BE-007, BE-006a, C-I3a; **I3-D13, I3-D15 (pending)** | Cut of POL-001 | FR-061 | Q-I3-5: reason required; audit rows for set and lift; only the I3-D15 roles can set or lift; unsupported scopes 409 `capability_unavailable` | Not started |
+| POL-001a.2 | `modules/generation`: pause check before generation; a paused scope gets the typed refusal and no provider call | bp-ai-engineer | S | 2 | M2 · W3 | H | AI-001a, POL-001a.1, C-I3a | Cut of POL-001 | FR-061 | A paused scope makes no provider call and gets `409 paused`; submit and approve still work (Q-I3-5) | Not started |
+| C-PAUSE | `features/pause`: pause and resume with a reason, active-pause banner, refusal in plain words | bp-frontend-content | S | 2 | M2 · W3 | H | POL-001a.1, C-02a | Cut of UX-I3's pause screens | FR-061 | Set and lift from the UI with a reason; banner shown; five states | Not started |
+| AI-006a | Existing row (E3), reduced per I3-D10: brief to a small plan | bp-ai-engineer | M | 4 | M2 · W3 | H | C-I3a, AI-001b, AI-003a.2, POL-001a.2, BE-015a; **I3-D10 (pending)** | Existing, reduced | FR-020, FR-025 | S04.4; plan size as I3-D10 rules (S04.1's 30 items stays a G2 gate if the plan is small) | Not started |
+| AI-006b | Existing row (E3): Instagram and Facebook variants, schema-validated, bounded retries | bp-ai-engineer | M | 4 | M2 · W3 | H | AI-006a | Existing | FR-023, FR-025 | S04.2, S04.4; each draft is a new version with `generated_by: agent` (Q-I3-6) | Not started |
+| AI-011s | Interim SYNTHETIC golden set and eval run in CI, labelled interim | bp-ai-engineer | S | 2 | M2 · W3 | — | AI-001b; **I3-D8 (pending)** | Interim cut of AI-011 | NFR-AI-01 | Eval runs in CI on prompt changes; DoD A4 marked interim on each AI story | Not started |
+| C-11g | "Generate drafts" in the brief; job progress by polling `getJob`; drafts open in the editor | bp-frontend-content | M | 4 | M2 · W3 | — | C-I3a, C-11s | New | FR-020, FR-023 | Drafts appear in the editor after the job; `paused` and `quota_exceeded` shown in plain words; five states | Not started |
+
+#### M3: URL knowledge source and AI brand-profile extraction (completes I-3)
+
+| ID | Story | Seat | Size | Days | Milestone · wave | Risk | Depends on (merged first; decisions) | Parent | FR / NFR | Acceptance | Status |
+|---|---|---|---|---:|---|---|---|---|---|---|---|
+| C-I3b | Contract PR completing G-FE-06: extraction job kind and trigger, and any further profile fields I3-D12b adds, all optional (§7.1). D-4 review | bp-architect | M | 4 | M3 · W3 | H | C-I3p; **I3-D6, I3-D12b (pending)** | New | FR-010 | Additive optional only; an M1 profile version still validates (Q-I3-7); D-4 review; owner merge | Not started |
+| BE-013a | Knowledge sources for **URLs only**: SSRF guard (public addresses, redirects re-checked), `robots.txt`, ingestion status | bp-backend | M | 4 | M3 · W3 | H | BE-004, BE-007; **I3-D13 (pending)** | Cut of BE-013 | FR-014, FR-016 | S02.6 (private and metadata addresses, and redirects to them, refused); `robots.txt` honoured | Not started |
+| INT-ING | `knowledge_ingest` worker: claim by job id (D-016), fetch through BE-013a's guard, chunk, store | bp-integrations | M | 4 | M3 · W4 | H | BE-013a | New | FR-014 | Chunks stored per tenant; isolation entries (QA-002a) | Not started |
+| AI-005a | Untrusted-content isolation for fetched pages (DoD A6) | bp-ai-engineer | M | 4 | M3 · W4 | H | AI-001b | Cut of AI-005 | FR-015 | S02.5: injected instructions in a page have no effect | Not started |
+| AI-004a | Existing row (E2): extraction from URL content and typed input to profile fields, with excerpt references and `FieldProvenance` | bp-ai-engineer | M | 4 | M3 · W4 | H | C-I3b, INT-ING, AI-005a | Existing | FR-010 | S02.1 (every field has `FieldProvenance`); S02.4 (unsourced field marked needs-confirmation) | Not started |
+| P-12a | Existing row (E2): review AI-extracted fields with source and needs-confirmation markers; edit saves a version | bp-frontend-platform | M | 4 | M3 · W4 | — | AI-004a, P-11a | Existing | FR-010, FR-012 | S02.1 fields shown; S02.2 edit creates a version | Not started |
+| P-15a | Add a website URL and see ingestion status | bp-frontend-platform | S | 2 | M3 · W4 | — | BE-013a | Cut of P-15 | FR-014 | S02.6 error shown in plain words | Not started |
+
+File uploads (BE-014, S3 via OPS-002b) stay out of I-3.
+
+**Deferred out of I-3:**
+
+| ID | Story | Seat | Size | Days | Depends on | Status |
+|---|---|---|---|---:|---|---|
+| AI-001c | Automatic provider fallback, moved out of AI-001a (I3-D16). The one record of the deferred fallback | bp-ai-engineer | S | 2 | AI-001a | Not in I-3 |
+
+#### I-3 totals (estimated story size, plan §4.4)
+
+| | M1 | M2 | M3 | Shared | Total |
+|---|---:|---:|---:|---:|---:|
+| Stories | 21 | 13 | 7 | 3 | **44** |
+| Estimated size, ideal days | 68 | 42 | 26 | 10 | **146** |
+| Risk H stories | 8 | 11 | 5 | 1 | **25** |
+
+QA parts (about 21 ideal days) are on top and land inside their stories' merges. These I-3 rows are not yet folded
+into the §2 totals: the new IDs replace parts of existing rows, and the reconciliation is done at G-CAL.
+
+#### Milestones and their dependencies
+
+| Milestone | Stories | Needs before it can finish | Decisions still pending for it (needed by) | Exit (plan §10.3) |
+|---|---|---|---|---|
+| **M1** | Shared, plus the M1 table | Waves W0 to W2 merged | I3-D2 (BE-002a, P-03a, W1); I3-D3, I3-D4, I3-D17 (BE-016-I3, W2) | Q-I3-E2E's M1 part passes in CI against the real API and database; a field outside the M1 schema is refused; a submitter cannot approve their own post; with the network off, screens show Offline; the owner clicks through it once and accepts it |
+| **M2** | The M2 table | M1 accepted; W3 merged | I3-D6, I3-D15 (C-I3a, M-I3a, W1); I3-D7, I3-D16 (AI-001a, W2); I3-D13 (AI-003a.1, POL-001a.1, W3); I3-D8, I3-D10 (AI-011s, AI-006a, W3) | Drafts go through the gateway (mock in CI, a real provider in the owner's dev environment); ledger, usage and audit rows exist; a workspace pause set from the UI refuses generation with no provider call while approval still works, and lifting it with a reason restores generation; an exhausted quota refuses with no provider call |
+| **M3 (I-3 complete)** | The M3 table | M2 accepted; W4 merged | I3-D12b (C-I3b, W3); I3-D13 (BE-013a, W3) | The adopted I-3 definition (plan §1) is met, including S02.1, S02.4, S02.5 and S02.6; an M1 profile version still validates; the owner accepts. An M1 or M2 demonstration is **not** completion of I-3 (I3-D1) |
+
+#### Traceability of split and cut stories (plan §4.5)
+
+Each child keeps its parent's ID. The parent rows in the epics above carry an "I-3:" note pointing here.
+
+| Child | Takes from the parent | Stays with the parent (deferred out of I-3) |
+|---|---|---|
+| BE-016-I3 | BE-016a (FR-040): submit, list, get, approve. BE-016b (FR-041): version binding by `version_seen`. BE-016b (FR-042): self-approval refusal as a **fixed** I-3 rule (I3-D18 ✔), not yet a policy setting. Its own interim role check (I3-D3) in place of BE-005. **Acceptance in I-3:** S05.1 for submit and approve only; S05.2; S05.6 for the fixed rule. S05.3 and S05.4 are not claimed | BE-016a: reject and request changes unless I3-D17 brings them in; the full state machine. BE-016b: stale-approval reset (S05.4), the policy-driven separate-approver rule, the policy snapshot (needs POL-001). When BE-005 lands, BE-016-I3's interim check is replaced, not extended |
+| AI-001a | Provider interface, mock provider, one real adapter with the model configurable, timeouts, per-call ledger (DoD A1) | Automatic provider fallback, moved to **AI-001c** (above) |
+| AI-003a.1, AI-003a.2 | All of AI-003a (S08.1, S08.4, S08.5, S08.6, S15.1), split by module owner | Nothing: both children together close AI-003a |
+| POL-001a.1, POL-001a.2 | From POL-001: the `pauses` table in use, the pause read path, set and lift through the contract's operations, for the I3-D15 scopes | `policy_modes`, `policy_rules`, versioned pause flags, append-only `policy_decisions` with `prev_hash` (I3-D4). Tenant and channel scopes, and the pause's effect on publishing, arrive with publishing (E3) |
+| BE-011a | BE-011 for the seven M1 fields: versions, ETag, If-Match (S02.2, S02.3) | Restore as a new version (S02.7), and the M3 fields |
+| BE-013a | BE-013 for URLs | Files (S3) |
+| BE-006a | BE-006's audit writer (DoD B3) | The per-tenant hash chain and the filtered read API (S05.5, S05.8) |
+| BE-002a | BE-002's sign-in, cookie session and sign-out, in the form I3-D2 rules | Sign-up, email verification, logout-all, failed-login rate limit; the password wording is superseded for I-3 only if I3-D2 (a) |
+| BE-023a | `listMembers` | Invite, remove, change role (S01.7) |
+| P-03a, P-11a, P-15a | The I-3 sign-in screen; create and edit the M1 profile; add a URL with status | Sign-up and password screens; completeness and next action; file upload |
+| C-02a, C-07a, C-11s | `ResourceState` without tokens; the brief form; the editor with a 2,200-character caption and send-for-approval | Token styling (G-FE-18); campaign list and wizard; per-platform variants and autosave |
+| UX-I3, C-PAUSE | Functional journey and pause screens | Brand and onboarding design, calendar and preview designs, external approver page |
+| QA-001a, QA-002a | The harness and seed; the I-3 isolation entries | Persona fixtures beyond the seed; the CI guard that fails a new tenant resource with no entry (S13.1) |
+| AI-005a, AI-011s | Untrusted-content isolation for fetched pages; an interim SYNTHETIC golden set | The instruction-like text detector beyond pages; the real ZenStudios golden set (B-10) |
+| S-I3n, P-NET | The B4 review's open item: network failures not mapped to `ApiError` (PR #28) | — |
 
 ## 4. Frontend reconciliation with the FE breakdown
 
