@@ -1,25 +1,62 @@
 # Delivery status
 
 The delivery lead (the main Claude Code session) keeps this file current. It shows one sprint at
-a time and records every story's state.
+a time and records every story's state. States are defined under "Current state".
 
-**States:** Ready → TestsFirst → Building → AgentReview → HumanReview → Done, or Blocked
-(see `SPRINT-PLAYBOOK.md` §2).
+## Current state (verified 2026-12-17, `main` = `8650e19`)
 
-## Current state (verified 2026-12-16, `main` = `4da624b`)
+ARC-001 B1 to B4 are merged (history below). On 2026-12-17 the owner merged the **I-3 plan** (PR #29, `96040ee`), the
+**I-3 decision register** with the seven Wave 0 rulings (PR #30, `927cb65`) and the weekly engineering report
+(`SPRINT-PLAYBOOK.md` §8, PR #31, `8650e19`). Branch protection on `main` is active with the six Q13 checks (verified
+by the API, 2026-12-16). The repository is **public for the time being**, by the owner's choice; D-012 records it as
+private. **No I-3 story has been dispatched.** Dispatch waits for this I3-D11 bookkeeping PR to merge and for each
+story's Definition of Ready (below).
 
-Sprint 0 is under way. The gates PR (#4), the schema (#3) and the scaffold (#5) are merged. In ARC-001 (the contract
-pipeline), B1 and QA-1 are **done**: B1 merged through PR #15 (`c4ab7c7`), carrying QA-1's tests (PR #12 was closed);
-the spec corrections merged through PR #14 (`5cb67da`); B3's test-first HTTP tests merged through PR #16 (`50e7896`).
-The `CLAUDE.md` §3 ownership rows merged through PR #23 (`ee36bc2`), and PR #24 recorded that ruling in `DECISIONS.md`
-(`4301ae6`). B2 (CI and toolchain gates) merged through PR #19 (`8d21d5b`). The spec's `not_found` change merged
-through PR #25 (`88dd860`), B3 (API runtime contract boundary) through PR #20 (`4c467f0`), the B3 counter ruling and
-required checks through PR #26 (`e7a9317`), and B4 (web API client) through PR #28 (`4da624b`) after its blind QA tests
-(PR #27). **ARC-001 B1 to B4 are merged.** Next: the first product journey (I-3), as a proposal to the owner first.
-**Owner checks:** `DECISIONS.md` Q13 records branch protection as owner-reported applied, but on 2026-12-16 the GitHub
-API (admin token) reports `main` as not protected, with no rulesets. The repository is **public for the time being**, by the
-owner's choice (confirmed 2026-12-16), and will be made private again later; D-012 records it as private. Detail and the dependency board: `SPRINT-RESET-2026-12-15.md`. Decisions still open for the owner:
-`OWNER-DECISION-QUEUE-2026-12-15.md`. Operating rules: `AI-TEAM-OPERATING-MODEL.md` (adopted when this PR merges).
+**Orchestration (I3-D11).** Exactly one delivery-lead session plans and dispatches I-3 and keeps this file: the main
+Claude Code session that wrote the plan. No other lead session plans or dispatches I-3 work. Up to three
+implementation writers run at once in their own worktrees, with `bp-qa` and read-only reviewers beside them; a fourth
+only under plan §5.2's conditions. Agents never merge, deploy or make owner decisions; the owner merges.
+
+**States:** Ready → TestsFirst (QA part written, reviewed and frozen; `SPRINT-PLAYBOOK.md` §2.1) → Building →
+AgentReview → HumanReview → **Locally complete (staging pending)** → Done, or Blocked. Under I3-D5, "Locally complete
+(staging pending)" means merged with the required CI checks and the Docker-backed local integration and acceptance
+tests passing. It is **not** Done: D7 (staging deployment and demonstration) is outstanding until OPS-002a provides
+staging and the staging checks actually pass.
+
+## I-3 first product journey
+
+Plan: `plans/I-3-FIRST-JOURNEY-PROPOSAL.md`. Stories, sizes, dependencies, milestones and traceability:
+`docs/03-build-pack/BACKLOG.md`, "I-3 first product journey". Rulings: `docs/DECISIONS.md`, "I-3 first journey: owner
+decision register".
+
+| Milestone | Stories | Estimated size (ideal days) | State | Owner decisions still pending for it |
+|---|---:|---:|---|---|
+| Shared foundations | 3 | 10 | Not started | — |
+| M1: governed loop, no AI generation | 21 | 68 | Not started | I3-D2 (W1); I3-D3, I3-D4, I3-D17 (W2) |
+| M2: AI drafts, quota, pause | 13 | 42 | Not started | I3-D6, I3-D15 (W1); I3-D7, I3-D16 (W2); I3-D8, I3-D10, I3-D13 (W3) |
+| M3: URL knowledge, extraction (I-3 complete) | 7 | 26 | Not started | I3-D12b, I3-D13 (W3) |
+
+Sizes are estimates, recalibrated at G-CAL (I3-D1). An M1 or M2 demonstration is not completion of I-3.
+
+### Wave 0 readiness (checked 2026-12-17)
+
+Wave 0 lanes (plan §5.2): backend BE-004 (with QA-002a's first part) → BE-007; design UX-I3; contract C-I3p → S-I3n.
+Each story's QA part is written and frozen before its implementer starts (§2.1).
+
+| Check (plan §10.1) | BE-004 | BE-007 | UX-I3 | C-I3p | S-I3n |
+|---|---|---|---|---|---|
+| DR1 plan approved; story's decisions decided on `main` | Met (I3-D1, I3-D5, I3-D14) | Met | Met | Met (I3-D12a, I3-D18) | Met (I3-D9) |
+| DR2 branch protection active | Met | Met | Met | Met | Met |
+| DR3 backlog ID, seat, size, acceptance, §4.5 row | When this PR merges | When this PR merges | When this PR merges | When this PR merges | When this PR merges |
+| DR4 dependencies merged | Met (B3) | Waits for BE-004 | Met | Met | Met (sequenced after C-I3p in its lane) |
+| DR5 QA part frozen and reviewed | Not yet (Q-I3-1 and QA-002a part) | Not yet | No QA part (design files) | Not yet (Q-I3-3 contract tests) | No QA part (spec text); reviewed by `bp-reviewer` |
+| DR6 one writer, own worktree, no other session on the branch | At dispatch | At dispatch | At dispatch | At dispatch | At dispatch |
+| DR7 fewer than 5 PRs awaiting review; at most 3 writers | Met today (0 open PRs) | — | — | — | — |
+| DR9 `main` green on the six required checks | Post-merge run on `8650e19` in progress at writing | | | | |
+
+**First dispatch, once this PR merges:** `bp-qa` writes the frozen QA parts for BE-004 (Q-I3-1 with QA-002a's first
+part) and C-I3p (Q-I3-3 contract tests), and `bp-ux` starts UX-I3 (no QA part). BE-004 and C-I3p start from their QA
+freeze SHAs after `bp-reviewer` has reviewed those parts.
 
 ### Sprint 0 authorisation (history)
 
@@ -59,7 +96,7 @@ scaffolding.
 | ARC-001-B3 API runtime contract boundary | bp-backend | **Done** | PR #20 merged 2026-12-16 (`4c467f0`). Counter ruling A-13a–c and Q13 recorded by PR #26 (`e7a9317`); boundary faults have their own counter `contract_boundary_faults_total`. AC-49 now checks real imports and `dependencies`, with planted-file negatives |
 | ARC-001-B4 web API client | bp-frontend-platform; bp-qa tests first | **Done** | QA tests PR #27 (blind), implementation PR #28 merged 2026-12-16 (`4da624b`) |
 | Isolation suite skeleton (tests first) | bp-qa | Not started | The `db/tests` RLS cases exist (PR #3); the API-level suite waits for B3 |
-| Delivery operating model (docs) | delivery lead | HumanReview | This PR: `bp/DEL-001-ai-team-operating-model` |
+| Delivery operating model (docs) | delivery lead | **Done** | PR #17 merged (`95a62a0`) |
 | Meta business verification, app, test accounts | **Human** | Not started | B-02 |
 
 ## G-CAL measurements (filled in at the end of week 2)

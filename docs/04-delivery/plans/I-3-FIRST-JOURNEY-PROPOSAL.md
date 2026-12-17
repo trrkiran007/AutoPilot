@@ -1,8 +1,11 @@
 # I-3 first product journey: planning proposal
 
 **From:** delivery lead (I-3 planning lead) · **Date:** 2026-12-16 · **Revision:** 3.1, after the independent reviews of
-revision 1 (`b094fd1`), revision 2 (`738c1ac`) and revision 3 (`3476c14`); §13 maps each finding to its fix · **Status:** Proposal for the owner's review. It decides
-nothing. Each decision in §9 is the owner's; the recommendations are only recommendations.
+revision 1 (`b094fd1`), revision 2 (`738c1ac`) and revision 3 (`3476c14`); §13 maps each finding to its fix · **Status:** **Approved plan** (merged by the owner as PR #29,
+`96040ee`, 2026-12-17; I3-D1 Option B decided the same day). The proposal itself decides nothing: every decision in §9 is the owner's, and
+the owner's rulings are in `docs/DECISIONS.md`, "I-3 first journey: owner decision register" (PR #30, `927cb65`). Where
+a ruling differs from this text, the ruling wins. Seven rows are decided (I3-D1, I3-D5, I3-D9, I3-D11, I3-D12a, I3-D14,
+I3-D18); the others are pending.
 **Baseline:** `main` = `95a62a0de66f22d4cbc510c2b530ae529e4bf153` (PR #17 merged). `openapi.yaml` sha256
 `749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d`. Line numbers below are at that commit.
 **Supersedes:** the earlier chat-only draft `FIRST-JOURNEY-PROPOSAL.md` (2026-12-15, read at `50e7896`; never
@@ -33,7 +36,7 @@ for the owner (Option B, milestone M1), because the conflict is the owner's to r
 | Check | Result |
 |---|---|
 | `main` | `95a62a0`, matches the baseline. The only open PR is this one (#29). |
-| Branch protection (Q13) | **Active since 2026-12-16** (checked by the delivery lead after the owner applied it). Earlier the same day: 404 "Branch not protected" while public, then 403 "Upgrade to GitHub Pro or make this repository public" while briefly private. Now `gh api …/branches/main/protection` returns 200 with exactly the six Q13 checks (`toolchain`, `contracts`, `ownership`, `lint, typecheck, test, build, audit`, `database suite`, `secret scan`), pull request required (0 approvals), conversation resolution required, admins included, linear history off, force pushes and deletions off, branches not required to be up to date. No rulesets. **DR2 is met.** The other owner condition, approval of this plan, is still open |
+| Branch protection (Q13) | **Active since 2026-12-16** (checked by the delivery lead after the owner applied it). Earlier the same day: 404 "Branch not protected" while public, then 403 "Upgrade to GitHub Pro or make this repository public" while briefly private. Now `gh api …/branches/main/protection` returns 200 with exactly the six Q13 checks (`toolchain`, `contracts`, `ownership`, `lint, typecheck, test, build, audit`, `database suite`, `secret scan`), pull request required (0 approvals), conversation resolution required, admins included, linear history off, force pushes and deletions off, branches not required to be up to date. No rulesets. **DR2 is met.** The other owner condition, approval of this plan, was met on 2026-12-17: I3-D1 Option B decided and this plan merged (PR #29, `96040ee`). See `DECISIONS.md` for every ruling |
 | Repository visibility | **Public** (API `visibility: public`), by the owner's choice, recorded in `STATUS.md`. It was briefly private on 2026-12-16 and was made public again so that branch protection works on the current GitHub plan. Consequences in §8 (B-10) and §7 (credentials). |
 | Live sessions on this repo | One other: "BrandPilot AI team kickoff" (`local_8ba4964b…`), idle, waiting for input, last PR #20 (merged). It holds no I-3 branch. The independent ChatGPT reviewer is outside the machine and read-only. |
 | Worktrees | 27, all on branches that are merged or closed (ARC-001, DEL-001, GATES, OPS-001a), plus this PR's. None is named for an I-3 story. |
@@ -88,7 +91,7 @@ same merge (§6.1).
 | ID | Slice | Seat | Size | Risk | Depends on |
 |---|---|---|---|---|---|
 | UX-I3 **NEW** (cut of UX-002, UX-004, UX-005) | Screens for the whole journey, including the pause control, × five states, copy, 375 px layouts. Functional styling only (no tokens, G-FE-18). Meets DoR R4 | bp-ux (design files) | M | — | — |
-| QA-001a **NEW** (cut of QA-001) | Playwright harness, Docker Postgres with migrations, SYNTHETIC seed (2 tenants, 3 users), canary strings. Test infrastructure only: no test in it is red on `main` | bp-qa | M | — | — |
+| QA-001a **NEW** (cut of QA-001) | Playwright harness, Docker Postgres with migrations, SYNTHETIC seed (2 tenants, **2 users each**: in each tenant one editor and one distinct approver, so the approval journey and the self-approval refusal can run in every workspace, I3-D18 ruling), canary strings. Test infrastructure only: no test in it is red on `main` | bp-qa | M | — | — |
 | QA-002a **NEW** (cut of QA-002) | Isolation-suite entries for every new route and table in I-3 (DoR R5). Written from the contract and migrations, not from code. Delivered as QA parts: the first part lands **with** BE-004 (§6.1); each later story's QA part carries that story's entries | bp-qa | S | H | — (lands with BE-004) |
 
 ### 4.1 M1: the governed loop without AI
@@ -425,7 +428,7 @@ map as shown. None of these is decided by this PR. *Needed by* is the first stor
 | **I3-D2** (D2) | How users sign in for I-3 | (a) **Email one-time code**, as the contract already defines (`openapi.yaml:100-150`; the `auth_otp_challenges` and `auth_sessions` tables exist). Codes go to a dev/test capture sink that refuses to start in production; a real email provider is chosen later. Fits ADR-0018's "no homegrown password storage" (`adr/0018…:14, 19`). Trade-off: no real sign-in outside dev until an email provider is chosen; MFA (G-A02) not in I-3. (b) **Wait for the IdP vendor** (SEC-11, ADR-0018 option A). Trade-off: sign-in, and so all of M1, waits for a procurement decision; the contract would change. (c) **Passwords**, as `BACKLOG.md` BE-002 says. Contradicts ADR-0018 (rejected there) | **(a)**, recorded in `DECISIONS.md` with BE-002's "password" wording marked superseded for I-3 | BE-002a (W1) | BE-002a, P-03a and P-04 cannot start; M1 stalls in W1 |
 | **I3-D3** (D3) | Roles while G-A01 is open | Editor creates and submits; only a named reviewer who holds the approver or owner role approves (`openapi.yaml:2108-2111`). Workspace pause and resume by the owner role (see I3-D15). Full matrix stays with BE-005; this interim check is replaced when it lands | Accept | BE-016-I3 (W2) | BE-016-I3 cannot define refusals |
 | **I3-D4** (D4) | Policy stub in M1 | No `policy_decisions` row in I-3; nothing can publish. A real row is due before G2.6. The pause control and its checks arrive in M2 (POL-001a.1/.2) | Accept, tracked as POL-001 | BE-016-I3 | BE-016-I3 waits for the policy engine |
-| **I3-D5** (D5) | What "Done" means before staging exists | "Done (local)": CI plus local Docker. DoD D7 (staging) is met later, when OPS-002a lands | Accept | BE-004 (W0) | Every story waits for AWS |
+| **I3-D5** (D5) | What "Done" means before staging exists | "Done (local)": CI plus local Docker. DoD D7 (staging) is met later, when OPS-002a lands. **Ruled 2026-12-17:** the interim status is "Locally complete (staging pending)", which is **not** Done; D7 is complete only when the staging checks and demonstrations actually pass, not when OPS-002a arrives | Accept | BE-004 (W0) | Every story waits for AWS |
 | **I3-D6** (new) | Approve the direction of the M2 and M3 contract and schema slices | C-I3a (generation op and pause semantics), M-I3a (ledger and prompt tables), C-I3b (extraction). Each is still its own PR with its own D-4 review and owner merge. C-I3p is **not** under I3-D6: I3-D12a and I3-D18 are the owner decisions for it, and its own PR review and merge | Approve the direction now; rule on each PR | C-I3a (W1) | M2 and M3 cannot start |
 | **I3-D7** (new) | Model provider in dev and CI | CI uses only the deterministic mock provider (no key in CI; the repo is public). Real model calls happen only in a dev environment the owner controls, with a key the owner holds. Agents never handle the key (`CLAUDE.md` rule 3) | Accept | AI-001a (W2) | AI-001a has no defined test path |
 | **I3-D8** (new) | B-10 and the eval gate | §8: (a) interim SYNTHETIC golden set, A4 completed later; (b) hold AI stories until B-10 and a private repo | (a), with A4 explicitly marked interim on each AI story | AI-011s (W3) | M2 cannot reach Done |
@@ -465,6 +468,10 @@ replace them.
 | DR9 | `main` is green on the six required checks | The latest `main` run, at dispatch |
 
 ### 10.2 Done (story)
+
+**Under the I3-D5 ruling,** a story that meets DD1–DD8 below is **"Locally complete (staging pending)"**, not Done.
+It becomes Done under `DEFINITION-OF-DONE.md` §2 only when D7 (deployed to staging through the pipeline and
+demonstrated against the gate checklist) has actually passed, after OPS-002a provides staging.
 
 | # | Check | Measured by |
 |---|---|---|
