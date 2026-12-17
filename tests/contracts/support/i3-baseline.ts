@@ -1,6 +1,8 @@
 // C-I3p QA: a fingerprint of the contract as it stood on `main` (b09fa6c), taken per location, so a test can prove that
-// C-I3p changed ONLY the locations the owner's rulings I3-D12a and I3-D18 name. The fixture (i3-baseline.json) is
-// regenerated from `git show b09fa6c:<contract>` by the test itself, so it cannot be edited to hide a change.
+// C-I3p changed ONLY the locations the owner's rulings I3-D12a and I3-D18 name. There is no stored fixture: the test
+// recomputes the baseline from `git show b09fa6c:<contract>` on every run, so nothing can be edited to hide a change.
+// SCOPE: this is C-I3p's check against a frozen baseline, not a permanent guard. The next contract PR's QA part (C-I3a)
+// must retire it or move BASELINE_SHA forward.
 import { createHash } from 'node:crypto';
 import YAML from 'yaml';
 import type { J } from './contract';

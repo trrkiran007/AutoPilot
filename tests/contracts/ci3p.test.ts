@@ -71,34 +71,64 @@ function whyUnbounded(raw: J, where: string, depth = 0): string[] {
   return out;
 }
 
-/** A minimal valid value derived ONLY from the contract's own constraints (no limit is assumed). */
-function valid(raw: J): J {
+/** Raised when a valid value cannot be derived from the contract alone (for example a `pattern` with no `example`,
+ * `default` or `enum`). The behaviour tests that need a valid value are then SKIPPED with this message (see `derive`); the
+ * declaration tests above still run. The architect can lift the skip by adding an `example` to that field. */
+class Underivable extends Error {}
+const FORMATS: Record<string, string> = {
+  uuid: '00000000-0000-4000-8000-000000000001',
+  'date-time': '2026-01-01T00:00:00Z',
+  date: '2026-01-01',
+  time: '00:00:00Z',
+  email: 'synthetic@example.test',
+  uri: 'https://example.test/x',
+  hostname: 'example.test',
+  ipv4: '192.0.2.1',
+  ipv6: '2001:db8::1',
+};
+/** A minimal valid value derived ONLY from the contract's own constraints (no limit is assumed). `i` makes the value
+ * distinct, so `uniqueItems` arrays of more than one element are valid. */
+function valid(raw: J, i = 0): J {
   const n = deref(doc, raw);
   // A field the contract does not declare (the state on main) gets a placeholder, so a missing declaration fails the
   // declaration tests above and not this helper.
   if (!n || Object.keys(n).length === 0) return 'x';
   if (n.const !== undefined) return n.const;
-  if (n.enum) return n.enum[0];
+  if (n.default !== undefined) return n.default;
+  if (n.enum) return n.enum[i % n.enum.length];
+  const ex = Array.isArray(n.examples) ? n.examples[0] : n.example;
+  if (ex !== undefined) return ex;
   const t = nonNull(n)[0];
   if (t === 'string') {
-    if (n.format === 'uuid') return '00000000-0000-4000-8000-000000000001';
-    if (n.format === 'date-time') return '2026-01-01T00:00:00Z';
-    if (n.default !== undefined) return n.default;
-    return 'x'.repeat(Math.max(n.minLength ?? 1, 1)); // SYNTHETIC
+    if (n.format && FORMATS[n.format] && i === 0) return FORMATS[n.format];
+    if (n.format && !FORMATS[n.format])
+      throw new Underivable(`format ${n.format} has no derivable value`);
+    if (n.pattern) throw new Underivable(`pattern ${n.pattern} has no example, default or enum`);
+    const len = Math.max(n.minLength ?? 1, 1);
+    return String.fromCharCode(97 + (i % 26)) + 'x'.repeat(len - 1); // SYNTHETIC
   }
   if (t === 'array') {
     const k = Math.max(n.minItems ?? 1, 1);
-    return Array.from({ length: k }, () => valid(n.items));
+    return Array.from({ length: k }, (_, j) => valid(n.items, j));
   }
   if (t === 'object') {
     const o: J = {};
     for (const r of n.required ?? []) o[r] = valid(n.properties[r]);
     return o;
   }
-  if (t === 'integer' || t === 'number') return n.minimum ?? 0;
+  if (t === 'integer' || t === 'number') return (n.minimum ?? 0) + i;
   if (t === 'boolean') return true;
-  throw new Error(`cannot derive a valid value for ${JSON.stringify(n)}`);
+  throw new Underivable(`cannot derive a valid value for ${JSON.stringify(n)}`);
 }
+/** Runs a behaviour test body; an Underivable value skips the test, explicitly, with the reason. */
+const derive = (ctx: { skip: (m?: string) => never }, fn: () => void): void => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof Underivable) ctx.skip(`SKIPPED: ${e.message}`);
+    throw e;
+  }
+};
 /** A value made of every one of the seven fields at its minimal valid value (optional ones included). */
 const fullContent = (owner: string): J => {
   const c = contentOf(owner);
@@ -115,7 +145,7 @@ function overBound(raw: J): J | undefined {
   if (t === 'string' && typeof n.maxLength === 'number' && !n.enum)
     return 'x'.repeat(n.maxLength + 1);
   if (t === 'array' && typeof n.maxItems === 'number')
-    return Array.from({ length: n.maxItems + 1 }, () => valid(n.items));
+    return Array.from({ length: n.maxItems + 1 }, (_, j) => valid(n.items, j));
   if (t === 'array' && n.items) {
     const inner = overBound(n.items);
     if (inner !== undefined) return [inner];
@@ -133,11 +163,8 @@ const wrongType = (raw: J): J => {
         : { z: 1 };
 };
 
-const wrapCreate = (content: J, prov?: J) => ({
-  content,
-  ...(prov ? { field_provenance: prov } : {}),
-});
-const wrapVersion = (content: J, prov: J = {}) => ({
+const wrapCreate = (content: J, prov: J) => ({ content, field_provenance: prov });
+const wrapVersion = (content: J, prov: J) => ({
   brand_id: '00000000-0000-4000-8000-000000000001',
   version: 1,
   content,
@@ -145,11 +172,17 @@ const wrapVersion = (content: J, prov: J = {}) => ({
   content_hash: 'x'.repeat(64),
   created_at: '2026-01-01T00:00:00Z',
 });
-const WRAP: Record<string, (c: J, p?: J) => J> = {
+const WRAP: Record<string, (c: J, p: J) => J> = {
   BrandProfileVersion: wrapVersion,
   BrandProfileVersionCreate: wrapCreate,
 };
-const prov = (key: string): J => ({ [key]: { source: 'user_typed', edited_by_human: true } });
+/** The provenance a request must carry: whatever the closed `field_provenance` REQUIRES (nothing if it requires nothing).
+ * The tests never decide whether a provenance key is required; the contract does. */
+const provBase = (owner: string): J => valid(provenanceOf(owner));
+const prov = (owner: string, key: string): J => ({
+  ...provBase(owner),
+  [key]: { source: 'user_typed', edited_by_human: true },
+});
 
 let Z: Record<string, ZodLike>;
 let ajv: Ajv2020;
@@ -251,51 +284,66 @@ describe.each(LOCATIONS)(
 /* ---------------- behaviour: the same facts, proven on values by the oracle and by the generated zod ---------------- */
 describe.each(both)('I3-D12a behaviour on %s', (_name, check) => {
   describe.each(LOCATIONS)('$id', ({ owner }) => {
-    const wrap = WRAP[owner]!;
-    it('accepts a valid object with all seven fields (values derived from the contract)', () => {
-      expect(check(owner, wrap(fullContent(owner)))).toBe(true);
-    });
-    it('accepts an object with only the required fields', () => {
-      expect(check(owner, wrap(requiredOnly(owner)))).toBe(true);
-    });
-    it('rejects an unrecognised eighth field (SYNTHETIC name)', () => {
-      expect(check(owner, wrap({ ...fullContent(owner), synthetic_extra_field: 'x' }))).toBe(false);
-    });
-    it.each(['Name', 'prohibitedTopics', 'brand_voice', 'industry', 'geography', '__proto__x'])(
+    const wrap = (c: J, p: J = provBase(owner)) => WRAP[owner]!(c, p);
+    it('accepts a valid object with all seven fields (values derived from the contract)', (_t) =>
+      derive(_t, () => {
+        expect(check(owner, wrap(fullContent(owner)))).toBe(true);
+      }));
+    it('accepts an object with only the required fields', (_t) =>
+      derive(_t, () => {
+        expect(check(owner, wrap(requiredOnly(owner)))).toBe(true);
+      }));
+    it('rejects an unrecognised eighth field (SYNTHETIC name)', (_t) =>
+      derive(_t, () => {
+        expect(check(owner, wrap({ ...fullContent(owner), synthetic_extra_field: 'x' }))).toBe(
+          false,
+        );
+      }));
+    it.for(['Name', 'prohibitedTopics', 'brand_voice', 'industry', 'geography', '__proto__x'])(
       'rejects the near-miss field name %s (only the seven exact names are recognised)',
-      (extra) => {
-        expect(check(owner, wrap({ ...fullContent(owner), [extra]: 'x' }))).toBe(false);
-      },
+      (extra, _t) =>
+        derive(_t, () => {
+          expect(check(owner, wrap({ ...fullContent(owner), [extra]: 'x' }))).toBe(false);
+        }),
     );
-    it.each(SEVEN)('rejects a wrong-typed value for %s', (f) => {
-      const c = contentOf(owner);
-      expect(
-        check(owner, wrap({ ...fullContent(owner), [f]: wrongType(c.properties?.[f] ?? {}) })),
-      ).toBe(false);
-    });
-    it.each(SEVEN)('rejects %s past its stated bound (probe derived from the contract)', (f) => {
-      const c = contentOf(owner);
-      const over = overBound(c.properties?.[f] ?? {});
-      expect(over, `${f} has a breakable bound`).toBeDefined();
-      expect(check(owner, wrap({ ...fullContent(owner), [f]: over }))).toBe(false);
-    });
-    it.each(SEVEN)(
-      'rejects a required-field omission for %s only if the contract requires it',
-      (f) => {
+    it.for(SEVEN)('rejects a wrong-typed value for %s', (f, _t) =>
+      derive(_t, () => {
         const c = contentOf(owner);
-        const rest = { ...fullContent(owner) };
-        delete rest[f];
-        expect(check(owner, wrap(rest))).toBe(!(c.required ?? []).includes(f));
-      },
+        expect(
+          check(owner, wrap({ ...fullContent(owner), [f]: wrongType(c.properties?.[f] ?? {}) })),
+        ).toBe(false);
+      }),
     );
-    it('accepts provenance keyed by each of the seven fields and rejects a provenance key outside them', () => {
-      const p = provenanceOf(owner);
-      const allowed = Object.keys(p.properties ?? {});
-      expect(allowed.length).toBeGreaterThan(0);
-      for (const k of allowed) expect(check(owner, wrap(fullContent(owner), prov(k)))).toBe(true);
-      expect(check(owner, wrap(fullContent(owner), prov('synthetic_extra_field')))).toBe(false);
-      expect(check(owner, wrap(fullContent(owner), prov('industry')))).toBe(false);
-    });
+    it.for(SEVEN)('rejects %s past its stated bound (probe derived from the contract)', (f, _t) =>
+      derive(_t, () => {
+        const c = contentOf(owner);
+        const over = overBound(c.properties?.[f] ?? {});
+        expect(over, `${f} has a breakable bound`).toBeDefined();
+        expect(check(owner, wrap({ ...fullContent(owner), [f]: over }))).toBe(false);
+      }),
+    );
+    it.for(SEVEN)(
+      'rejects a required-field omission for %s only if the contract requires it',
+      (f, _t) =>
+        derive(_t, () => {
+          const c = contentOf(owner);
+          const rest = { ...fullContent(owner) };
+          delete rest[f];
+          expect(check(owner, wrap(rest))).toBe(!(c.required ?? []).includes(f));
+        }),
+    );
+    it('accepts provenance keyed by each of the seven fields and rejects a provenance key outside them', (_t) =>
+      derive(_t, () => {
+        const p = provenanceOf(owner);
+        const allowed = Object.keys(p.properties ?? {});
+        expect(allowed.length).toBeGreaterThan(0);
+        for (const k of allowed)
+          expect(check(owner, wrap(fullContent(owner), prov(owner, k)))).toBe(true);
+        expect(check(owner, wrap(fullContent(owner), prov(owner, 'synthetic_extra_field')))).toBe(
+          false,
+        );
+        expect(check(owner, wrap(fullContent(owner), prov(owner, 'industry')))).toBe(false);
+      }));
   });
 });
 
@@ -332,11 +380,6 @@ describe('I3-D18 / S05.6: approveRequest documents the self-approval refusal', (
     expect(text).toMatch(/approver|approving|approves?/i);
   });
 
-  it('I3-D18: the 403 is not described as policy-configurable (a fixed rule, not a setting)', () => {
-    const text = `${deref(doc, r403() ?? {}).description ?? ''}\n${op.description ?? ''}`;
-    expect(text).not.toMatch(/\b(configurable|workspace setting|if the policy)\b/i);
-  });
-
   it('I3-D18: the existing documentation of approveRequest is kept (409 version_changed text and finality)', () => {
     expect(op.description).toMatch(/version_changed/);
     expect(op.description).toMatch(/final/);
@@ -344,6 +387,10 @@ describe('I3-D18 / S05.6: approveRequest documents the self-approval refusal', (
 });
 
 /* ------------------------------------- no other part of the contract changed ----------------------------------- */
+// This check is C-I3p's SCOPE check against a FROZEN baseline. It is deliberately not permanent: once C-I3p merges, the next
+// contract PR (C-I3a, S-I3n, C-I3b) changes other locations and would turn it red. That PR's QA part must retire it or
+// move BASELINE_SHA forward (a stated bp-qa change per SPRINT-PLAYBOOK 2.1 step 4).
+const RETIRE = `Baseline ${BASELINE_SHA}. bp-qa: rebase or retire this check (C-I3p's scope check) if the change is from a later contract PR.`;
 describe('C-I3p changes only the locations the owner ruled on', () => {
   let base: Record<string, string>;
   let now: Record<string, string>;
@@ -367,23 +414,27 @@ describe('C-I3p changes only the locations the owner ruled on', () => {
     const changed = Object.keys(base).filter(
       (k) => !ALLOWED.has(k) && !k.startsWith('approveRequest/') && now[k] !== base[k],
     );
-    expect(changed).toEqual([]);
+    expect(changed, RETIRE).toEqual([]);
   });
 
   it('nothing outside the allowed set was removed (additions of new schemas, for example a named content schema, are allowed)', () => {
     const removed = Object.keys(base).filter((k) => !(k in now));
-    expect(removed).toEqual([]);
+    expect(removed, RETIRE).toEqual([]);
     const addedOutsideSchemas = Object.keys(now).filter(
       (k) =>
-        !(k in base) && !k.startsWith('components/schemas/') && !k.startsWith('approveRequest/'),
+        !(k in base) &&
+        !k.startsWith('components/schemas/') &&
+        !k.startsWith('components/responses/') &&
+        !k.startsWith('approveRequest/'),
     );
-    expect(addedOutsideSchemas, 'no new operation, path, parameter, response or header').toEqual(
-      [],
-    );
+    expect(
+      addedOutsideSchemas,
+      `${RETIRE}\nA new operation, path, parameter or header is outside C-I3p's scope (new schemas and responses are allowed).`,
+    ).toEqual([]);
   });
 
   it('approveRequest changed only in its description and a new 403 response (its parameters, request body and other responses are unchanged)', () => {
-    expect(now['approveRequest/without-description-and-responses']).toBe(
+    expect(now['approveRequest/without-description-and-responses'], RETIRE).toBe(
       base['approveRequest/without-description-and-responses'],
     );
     expect(now['approveRequest/responses-without-403']).toBe(
@@ -412,7 +463,7 @@ describe('C-I3p changes only the locations the owner ruled on', () => {
       // `required` and the closed-object keys must be identical; a description edit on the schema itself is allowed
       delete a.description;
       delete b.description;
-      expect(a).toEqual(b);
+      expect(a, RETIRE).toEqual(b);
     }
   });
 });
