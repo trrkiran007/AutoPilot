@@ -50,6 +50,11 @@ function must(r: ReturnType<typeof docker>, what: string): string {
 }
 
 export default async function setup(project: TestProject): Promise<(() => void) | void> {
+  if (process.env.BP_DB_TESTS_COUNT === 'any' && process.env.CI === 'true') {
+    throw new Error(
+      'BP_DB_TESTS_COUNT=any is refused when CI=true: a dropped or filtered db test must fail CI',
+    );
+  }
   const skipValue = process.env.BP_DB_TESTS;
   if (skipValue === 'skip') {
     console.warn(
@@ -204,7 +209,13 @@ export default async function setup(project: TestProject): Promise<(() => void) 
       stop();
       const ran = existsSync(counterFile) ? statSync(counterFile).size : 0;
       rmSync(dir, { recursive: true, force: true });
-      if (process.env.BP_DB_TESTS_COUNT !== 'any' && ran !== EXPECTED_DB_TESTS) {
+      const lifted = process.env.BP_DB_TESTS_COUNT === 'any';
+      if (lifted && process.env.CI === 'true') {
+        throw new Error(
+          'BP_DB_TESTS_COUNT=any is refused when CI=true: a dropped or filtered db test must fail CI',
+        );
+      }
+      if (!lifted && ran !== EXPECTED_DB_TESTS) {
         throw new Error(
           `the db project finished ${ran} tests but ${EXPECTED_DB_TESTS} are expected (a dropped, filtered or skipped test is a failure; ` +
             'BP_DB_TESTS_COUNT=any lifts this for a local filtered run)',

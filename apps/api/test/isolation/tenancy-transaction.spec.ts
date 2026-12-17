@@ -94,11 +94,16 @@ describe.skipIf(SKIPPED)(
       const before = logLines().length;
       await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
       await get(app, '/tenant', w.B.editor.token);
-      const mine = logLines()
+      // Keep the app role's log lines plus their continuation lines (a statement may span several lines).
+      let keep = false;
+      const text = logLines()
         .slice(before)
-        .filter((l) => /^\d+ bp_test_app /.test(l));
-      const text = mine.join('\n');
-      expect(text).toMatch(/\bBEGIN\b/i);
+        .filter((l) => {
+          if (/^\d+ \S+ /.test(l)) keep = /^\d+ bp_test_app /.test(l);
+          return keep;
+        })
+        .join('\n');
+      expect(text).toMatch(/\b(BEGIN|START\s+TRANSACTION)\b/i);
       expect(text).toMatch(/\b(COMMIT|ROLLBACK|END)\b/i);
       expect(text).toMatch(
         /SET\s+LOCAL\s+app\.tenant_id|set_config\(\s*'app\.tenant_id'\s*,[^)]*,\s*(true|'t'|'true')\s*\)/i,

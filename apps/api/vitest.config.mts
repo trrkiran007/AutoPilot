@@ -8,8 +8,10 @@ import { defineConfig } from 'vitest/config';
 // other test file is executing while they measure. `vitest run` stays the one command. The host must not run container,
 // database or install jobs at the same time (a B2 CI dependency; .github/ is B2's).
 const TIMING = ['test/contract/boundary-regex.spec.ts'];
-// BE-004 QA part: database-backed isolation tests. Their own project, in the LAST group (after `timing`, so no container or
-// database job runs while AC-55 measures), with their own globalSetup (a throwaway Postgres container `bp-api-qa-<pid>`).
+// BE-004 QA part: database-backed isolation tests. Their own project, in the LAST group (after `timing`), with their own
+// globalSetup (a throwaway Postgres container `bp-api-qa-<pid>`). Vitest runs every selected project's globalSetup BEFORE any
+// test, so the container is up (idle: no queries, no tests) while AC-55 measures; only the db TESTS run after it. Separate
+// workers, so no process state is shared with `timing`.
 // The project FAILS without Docker unless BP_DB_TESTS=skip is set explicitly (loud line); CI's `verify` never sets it.
 const DB = ['test/isolation/**/*.spec.ts'];
 export default defineConfig({
