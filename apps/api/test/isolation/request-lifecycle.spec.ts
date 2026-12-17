@@ -45,9 +45,12 @@ describe.skipIf(SKIPPED)(
           scheduled = true;
           // Work that outlives the request: a timer started inside the handler, keeping the request's async context.
           setTimeout(() => {
-            requestDb
-              .query(
-                `SELECT current_setting('app.tenant_id', true) AS tenant, '${marker}' AS marker`,
+            // Handles both a synchronous throw and an asynchronous rejection: either is "refused".
+            Promise.resolve()
+              .then(() =>
+                requestDb.query(
+                  `SELECT current_setting('app.tenant_id', true) AS tenant, '${marker}' AS marker`,
+                ),
               )
               .then((r) => (outcome = { ok: true, rows: r.rows }))
               .catch((e: unknown) => (outcome = { ok: false, error: String(e) }));

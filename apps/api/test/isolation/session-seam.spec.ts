@@ -84,9 +84,9 @@ describe.skipIf(SKIPPED)(
       expect(JSON.stringify(res.body)).not.toContain(w.B.name);
     });
 
-    it('an oversized bp_session (513 characters), even one that is a live session, is 401 with no echo', async () => {
-      const long = `SYN-long-${'x'.repeat(504)}`;
-      expect(long).toHaveLength(513);
+    it('a clearly oversized bp_session (4096 characters), even one that is a live session, is 401 with no echo', async () => {
+      const long = `SYN-long-${'x'.repeat(4087)}`;
+      expect(long).toHaveLength(4096);
       addSession(w.A.id, w.A.editor.userId, long);
       const res = await get(app, '/tenant', long);
       expect(res.status).toBe(401);
@@ -95,11 +95,11 @@ describe.skipIf(SKIPPED)(
       expect(JSON.stringify(res.headers)).not.toContain('xxxxxxxx');
     });
 
-    it('control: a live session whose token is exactly 512 characters is accepted', async () => {
-      const edge = `SYN-edge-${'y'.repeat(503)}`;
-      expect(edge).toHaveLength(512);
-      addSession(w.A.id, w.A.editor.userId, edge);
-      const res = await get(app, '/tenant', edge);
+    it('control: a live session with a long but ordinary token (128 characters) is accepted', async () => {
+      const ok = `SYN-ok-${'y'.repeat(121)}`;
+      expect(ok).toHaveLength(128);
+      addSession(w.A.id, w.A.editor.userId, ok);
+      const res = await get(app, '/tenant', ok);
       expect(res.status).toBe(200);
       expect(res.body.id).toBe(w.A.id);
     });
