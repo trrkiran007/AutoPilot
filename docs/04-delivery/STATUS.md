@@ -52,7 +52,7 @@ Each story's QA part is written and frozen before its implementer starts (§2.1)
 | DR5 QA part frozen and reviewed | Not yet (Q-I3-1 and QA-002a part) | Not yet | No QA part (design files) | Not yet (Q-I3-3 contract tests) | No QA part (spec text); reviewed by `bp-reviewer` |
 | DR6 one writer, own worktree, no other session on the branch | At dispatch | At dispatch | At dispatch | At dispatch | At dispatch |
 | DR7 fewer than 5 PRs awaiting review; at most 3 writers | Met today (0 open PRs) | — | — | — | — |
-| DR9 `main` green on the six required checks | Post-merge run on `8650e19` in progress at writing | | | | |
+| DR9 `main` green on the six required checks | Met: post-merge run 49964897897 on `8650e19` succeeded; rechecked at dispatch | Met | Met | Met | Met |
 
 **First dispatch, once this PR merges:** `bp-qa` writes the frozen QA parts for BE-004 (Q-I3-1 with QA-002a's first
 part) and C-I3p (Q-I3-3 contract tests), and `bp-ux` starts UX-I3 (no QA part). BE-004 and C-I3p start from their QA
