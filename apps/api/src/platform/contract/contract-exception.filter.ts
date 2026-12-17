@@ -8,10 +8,14 @@ import {
 import { correlationIdOf } from './correlation';
 import {
   internalError,
+  invalidCursor,
+  InvalidCursorError,
   notFound,
   payloadTooLarge,
   RequestValidationError,
   ResponseContractViolation,
+  UnauthenticatedError,
+  unauthenticated,
   UnsupportedMediaTypeError,
   unsupportedMediaType,
   validationFailed,
@@ -62,6 +66,8 @@ export class ContractExceptionFilter implements ExceptionFilter {
 
   private map(e: unknown, id: string): [number, Envelope] {
     if (e instanceof RequestValidationError) return [422, validationFailed(id, e.fieldErrors)];
+    if (e instanceof UnauthenticatedError) return [401, unauthenticated(id)];
+    if (e instanceof InvalidCursorError) return [422, invalidCursor(id)];
     if (e instanceof UnsupportedMediaTypeError) return [415, unsupportedMediaType(id)];
     if (e instanceof ResponseContractViolation) return [500, internalError(id)];
     if (e instanceof HttpException) {

@@ -28,6 +28,22 @@ export class ResponseContractViolation extends Error {
   }
 }
 
+/** No valid session: 401 `unauthenticated`. Carries nothing: the presented token is never part of an error. */
+export class UnauthenticatedError extends Error {
+  constructor() {
+    super('unauthenticated');
+    this.name = 'UnauthenticatedError';
+  }
+}
+
+/** A cursor this API did not issue (or can no longer read): 422 `invalid_cursor`. */
+export class InvalidCursorError extends Error {
+  constructor() {
+    super('invalid cursor');
+    this.name = 'InvalidCursorError';
+  }
+}
+
 /** The contract's `Error` envelope (generated type). */
 export type Envelope = ErrorOutput;
 
@@ -83,6 +99,26 @@ export const internalError = (correlationId: string): Envelope => ({
     code: 'internal_error',
     message: GENERIC_MESSAGE(correlationId),
     category: 'internal',
+    retryable: false,
+    correlation_id: correlationId,
+  },
+});
+
+export const unauthenticated = (correlationId: string): Envelope => ({
+  error: {
+    code: 'unauthenticated',
+    message: 'Sign in to continue.',
+    category: 'auth',
+    retryable: false,
+    correlation_id: correlationId,
+  },
+});
+
+export const invalidCursor = (correlationId: string): Envelope => ({
+  error: {
+    code: 'invalid_cursor',
+    message: 'The cursor is not valid for this request. Start again without a cursor.',
+    category: 'validation',
     retryable: false,
     correlation_id: correlationId,
   },

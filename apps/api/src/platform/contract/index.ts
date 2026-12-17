@@ -20,3 +20,4 @@ export {
 } from './decoder';
 export { BOUNDARY_FAULT_COUNTER, readContractViolations, VIOLATION_COUNTER } from './telemetry';
 export { UnmatchedRouteHandler } from './unmatched-route';
+export { InvalidCursorError, UnauthenticatedError } from './errors';
