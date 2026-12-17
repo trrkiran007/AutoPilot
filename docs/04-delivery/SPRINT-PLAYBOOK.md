@@ -156,6 +156,11 @@ replace them.
 **When and where.** Every Monday, covering the previous Monday to Sunday. The delivery lead writes it as
 `docs/04-delivery/reports/weekly/<YYYY>-W<ww>.md` in a docs PR, and adds a one-line summary to `STATUS.md`. One page.
 
+**Daily snapshots.** Some values cannot be reconstructed on Monday (metric 7). At each daily status check the delivery
+lead appends one line to the current week's report file, under "Daily snapshots" (§8.3): the date and time, the PRs
+awaiting human review (numbers and age), the oldest waiting PR's age, and whether the throttle (§4) is on. The file is
+started on the week's first check and committed with the Monday report; a day with no line is "not sampled".
+
 **Every value carries its class:**
 - **M, measured:** read from GitHub, CI or Git, with the command or link that produced it.
 - **I, manual input:** supplied by the owner (review hours, Claude usage). Quoted as given, with the date.
@@ -166,20 +171,22 @@ replace them.
 
 | # | Metric | Definition | Class | Source |
 |---|---|---|---|---|
-| 1 | Accepted output | Stories merged to `main` this week whose story Definition of Done is met; milestones the owner accepted. Count, and the sum of their backlog sizes in ideal days | M (merged, sizes); I (milestone acceptance) | `gh pr list --state merged --search "merged:<from>..<to>"`; `BACKLOG.md` sizes |
-| 2 | Delivery cycle time | Per merged PR: dispatch to merge, and PR ready to first human review, and first human review to merge. Median and slowest | M; dispatch time is I if the dispatch record lacks it | `gh pr view <n> --json createdAt,mergedAt,reviews,timelineItems`; dispatch record in `STATUS.md` |
+| 1 | Accepted output | Stories merged to `main` this week whose story Definition of Done is met; milestones the owner accepted. Count, and the **estimated story size** of those stories (the sum of their backlog sizes in ideal days: a forecast size, not engineering days actually spent) | M (merged count); E (estimated story size, from the backlog); I (milestone acceptance) | `gh pr list --state merged --search "merged:<from>..<to>"`; `BACKLOG.md` sizes |
+| 2 | Delivery cycle time | Per merged PR: dispatch to merge, and PR ready to first human review, and first human review to merge. Median and slowest | M; dispatch time is I if the dispatch record lacks it | `gh pr view <n> --json createdAt,mergedAt,isDraft,reviews` (first human review = earliest `reviews[].submittedAt` by the owner); ready-for-review time from `gh api repos/<repo>/issues/<n>/timeline --paginate --jq '.[] \| select(.event=="ready_for_review") \| .created_at'` (a PR never in draft: `createdAt`); dispatch record in `STATUS.md` |
 | 3 | First-pass CI | Share of merged PRs whose **first pushed head** passed all six required checks | M | `gh api repos/<repo>/commits/<first head SHA>/check-runs` |
 | 4 | QA rework | Per story: `bp-qa` changes after the QA freeze SHA (§2.1), each with its cause (test defect, spec ambiguity, contract change); and removed or weakened assertions (expected: none) | M (count, from `git log <freeze SHA>..<merge> -- <QA paths>`); E (cause) | Git; the PR's disclosure |
 | 5 | Escaped defects | Defects found after merge in work merged in any week, by class: contract, tenant isolation, security, publishing, other | M when an issue or fix PR records it; otherwise "not measured" | GitHub issues and fix PRs that name the merge they correct |
 | 6 | Human review hours | Hours the owner spent reviewing and merging | **I only.** Never inferred from PR timestamps | The owner |
-| 7 | Review-queue health | PRs awaiting human review at each daily check (most and median); days the throttle (§4) was on; age of the oldest waiting PR; PRs needing more than one revision round | M (from the daily checks; a day not checked is "not sampled") | `gh pr list --state open` at each daily status |
+| 7 | Review-queue health | PRs awaiting human review at each daily check (most and median); days the throttle (§4) was on; age of the oldest waiting PR; PRs needing more than one revision round | M (from the daily snapshots above; a day with no snapshot is "not sampled") | `gh pr list --state open` at each daily check, recorded in the week's "Daily snapshots" |
 | 8 | Parallel-work collisions | Two writers on one file or branch; merge conflicts between concurrent PRs; ownership-check failures; and the rework each caused | M (events); E (rework) | Ownership check runs; merge-conflict records; the dispatch record |
-| 9 | Claude Max usage | Usage as Claude's own usage reporting shows it: share of the session and weekly limits used, rate-limit or limit-reached events, and which sessions used most | I (the owner reads the account's usage page or `/usage` and pastes it); M only for figures Claude Code itself reports in this repository's sessions | The account's usage reporting |
+| 9 | Claude Max usage | Two separate figures, never merged. **(a) Account-wide, as context:** share of the current-session and weekly limits used and the limit-reached or rate-limit events, as Settings → Usage shows them. Claude and Claude Code share these limits, so this is the whole account's use (all projects, chat included), and the weekly reset is at the account's own assigned time, which may not match the report's Monday-to-Sunday week. **(b) BrandPilot-specific:** only where Claude's reporting actually attributes usage to BrandPilot sessions; otherwise "not measured" | (a) I: the owner reads Settings → Usage and pastes it with the date and the reset time shown. (b) M only for figures Claude Code itself reports per session for this repository; otherwise "not measured" | The account's usage reporting; Claude Code's per-session usage, where it exists |
 
 **Derived ratios** (each labelled with the classes it combines):
 - accepted stories per human review hour (M ÷ I);
-- accepted ideal days per week (M);
-- share of the weekly Claude limit used per accepted story (I ÷ M). This is a usage ratio, not a cost.
+- estimated story size accepted per week (E: backlog sizes, not effort spent);
+- BrandPilot Claude usage per accepted story (M ÷ M), **only when metric 9(b) is measured**; otherwise "not
+  measured". Account-wide usage (9a) is never divided by accepted stories, because it is not attributable to this
+  project. This is a usage ratio, not a cost.
 
 ### 8.2 Rules
 
@@ -210,10 +217,16 @@ Classes: M measured · I manual input · E estimate · "not measured" where not 
 | 6 | Human review hours | | | I | owner, <date> |
 | 7 | Review queue (max / median waiting; throttle days) | | | | |
 | 8 | Parallel-work collisions | | | | |
-| 9 | Claude Max usage (session / weekly limit used; limit events) | | | I | owner, <date> |
+| 9a | Claude usage, account-wide, context only (session / weekly limit used; limit events; reset time) | | | I | owner, <date> |
+| 9b | Claude usage, BrandPilot-specific | not measured | | M or "not measured" | |
 
-Derived: accepted stories per review hour · accepted ideal days · weekly-limit share per accepted story.
+Derived: accepted stories per review hour · estimated story size accepted (E) · BrandPilot usage per accepted story (only if 9b is measured).
 
 **What changed and why (three lines at most).**
 **One proposal for next week**, if any (WIP, scope or process), for the owner to decide.
+
+## Daily snapshots
+
+| Date, time | Awaiting human review (PR, age) | Oldest waiting | Throttle on? |
+|---|---|---|---|
 ```
