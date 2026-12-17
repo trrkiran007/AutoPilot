@@ -1,4 +1,4 @@
-// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 749d4cd1dd5ea11d4083eee696b4882bf40f7a65defc2f989afc82f44908341d).
+// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 f07934884c404442cee48673dca4ccd8b061f279d1631e7b5c9b8c7e38b982b9).
 // Generators: @redocly/cli@2.91.0, openapi-typescript@7.13.0, orval@8.53.0, prettier@3.10.2. Regenerate with: pnpm contracts:generate
 export type ParameterLocation = 'path' | 'query' | 'header' | 'cookie';
 
@@ -897,7 +897,7 @@ export const contractOperations = {
       { name: 'Idempotency-Key', in: 'header', required: true, schemaType: 'string' },
     ],
     requestBody: { mediaTypes: ['application/json'], required: true },
-    responses: ['200', 'default'],
+    responses: ['200', '403', 'default'],
   },
   rejectRequest: {
     method: 'POST',

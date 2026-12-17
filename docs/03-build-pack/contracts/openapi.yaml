@@ -2158,6 +2158,9 @@ paths:
         `version_seen` must equal the request's `content_version_id`. Otherwise `409 version_changed`.
         Approving a request whose version was superseded is refused. A decision is final; a changed
         mind is a new request.
+        Self-approval is refused with `403 forbidden` (owner ruling I3-D18): the approver must be neither the
+        request's submitter nor the author of the exact version being approved. This is a fixed rule, not a
+        configurable policy.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2174,6 +2177,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApprovalRequest"
+        "403":
+          description: |
+            `forbidden`. Returned when the approver is the request's submitter, or the approver is the author of
+            the exact version being approved (I3-D18; fixed rule, not configurable). Either condition alone is
+            enough. The request stays pending and no decision is recorded.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         default:
           $ref: "#/components/responses/Error"
 
@@ -3660,6 +3673,86 @@ components:
         edited_by_human: { type: boolean }
         confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
 
+    BrandProfileContent:
+      type: object
+      additionalProperties: false
+      x-bp-object-class: closed
+      description: |
+        The M1 brand profile (owner ruling I3-D12a): exactly these seven fields, and a field the schema does not
+        name is refused (`422 validation_failed`). Only `name` is required. An optional field is either absent or
+        holds a value: strings and list items are never empty, and a list present has at least one item.
+        Extending this schema (I-3 proposal §7.1): a later change (M3, C-I3b) may only ADD OPTIONAL properties, so
+        every stored M1 version stays valid. Renaming, removing or retyping a field, or making an existing field
+        required, needs a data migration and its own owner decision.
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: The name customers know the business by. Same limit as `BrandCreate.name`.
+        story:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the business does and why, in a few sentences.
+        audience:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: The people the brand wants to reach, in the owner's own words.
+        products:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Products and services, one per item.
+          items: { type: string, minLength: 1, maxLength: 200 }
+        tone:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: How posts should sound, for example "warm and plain".
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: |
+            Languages the brand posts in, as language codes: `en` English, `hi` Hindi, `te` Telugu. Drafting stays
+            English-first in Governed v1 (PRD; Hindi and Telugu by user input only). Adding a code later is an
+            owner decision, not part of the additive-optional rule above.
+          items: { type: string, enum: [en, hi, te] }
+        prohibited_topics:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Subjects drafts must never write about, one per item.
+          items: { type: string, minLength: 1, maxLength: 200 }
+      example:
+        name: SYNTHETIC Tiffin Co
+        story: SYNTHETIC. Home-style lunch boxes delivered to offices in one city.
+        audience: SYNTHETIC. Office workers who want a simple, home-cooked lunch.
+        products: [SYNTHETIC veg thali box, SYNTHETIC monthly lunch plan]
+        tone: Warm and plain
+        languages: [en, te]
+        prohibited_topics: [politics, competitor prices]
+
+    BrandProfileFieldProvenance:
+      type: object
+      additionalProperties: false
+      x-bp-object-class: closed
+      description: |
+        Where each `BrandProfileContent` field came from (I3-D12a). Keys are limited to the seven content fields; any
+        other key is refused (`422 validation_failed`). No key is required. When an optional content field is added
+        later (§7.1), its provenance key is added here in the same change.
+      properties:
+        name: { $ref: "#/components/schemas/FieldProvenance" }
+        story: { $ref: "#/components/schemas/FieldProvenance" }
+        audience: { $ref: "#/components/schemas/FieldProvenance" }
+        products: { $ref: "#/components/schemas/FieldProvenance" }
+        tone: { $ref: "#/components/schemas/FieldProvenance" }
+        languages: { $ref: "#/components/schemas/FieldProvenance" }
+        prohibited_topics: { $ref: "#/components/schemas/FieldProvenance" }
+
     BrandProfileVersion:
       type: object
       additionalProperties: false
@@ -3668,15 +3761,8 @@ components:
       properties:
         brand_id: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
-        content:
-          type: object
-          x-bp-object-class: extensible
-          description: "Structured profile: name, story, audience, products, tone, languages, prohibited topics."
-          additionalProperties: true
-        field_provenance:
-          type: object
-          x-bp-object-class: extensible
-          additionalProperties: { $ref: "#/components/schemas/FieldProvenance" }
+        content: { $ref: "#/components/schemas/BrandProfileContent" }
+        field_provenance: { $ref: "#/components/schemas/BrandProfileFieldProvenance" }
         content_hash: { type: string, description: "sha256 of canonical JSON of content." }
         created_by_kind: { type: string, enum: [user, system] }
         created_by_ref: { type: [string, "null"], format: uuid }
@@ -3688,11 +3774,8 @@ components:
       required: [content]
       additionalProperties: false
       properties:
-        content: { type: object, additionalProperties: true, x-bp-object-class: extensible }
-        field_provenance:
-          type: object
-          x-bp-object-class: extensible
-          additionalProperties: { $ref: "#/components/schemas/FieldProvenance" }
+        content: { $ref: "#/components/schemas/BrandProfileContent" }
+        field_provenance: { $ref: "#/components/schemas/BrandProfileFieldProvenance" }
 
     BrandRuleKind:
       type: string
