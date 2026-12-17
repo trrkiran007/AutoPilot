@@ -35,8 +35,11 @@ export class TenancyRepository {
 
   async tenant(): Promise<TenantRow | null> {
     const r = await this.db.query<TenantRow>(
-      'SELECT id, name, legal_name, gstin, status, plan_code, created_at FROM tenants WHERE id = $1',
-      [this.db.tenantId],
+      `SELECT t.id, t.name, t.legal_name, t.gstin, t.status, t.plan_code, t.created_at FROM tenants t
+        WHERE t.id = $1
+          AND EXISTS (SELECT 1 FROM memberships m
+                       WHERE m.tenant_id = t.id AND m.user_id = $2 AND m.revoked_at IS NULL)`,
+      [this.db.tenantId, this.db.userId],
     );
     return r.rows[0] ?? null;
   }

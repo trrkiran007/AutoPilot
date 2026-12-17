@@ -5,3 +5,4 @@ export { PublicRoute } from './public.decorator';
 export { RequestDb } from './request-context';
 export { hashSessionToken, sessionTokenFrom, SESSION_COOKIE } from './session';
 export { TenantTransactionInterceptor } from './tenant-transaction.interceptor';
+export { DB_CONFIG, loadDatabaseConfig, type DatabaseConfig } from './config';

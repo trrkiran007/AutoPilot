@@ -1,5 +1,6 @@
-import { Controller, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { ContractOperation, InvalidCursorError } from '../../platform/contract';
+import { RequestDb } from '../../platform/database';
 import { TenancyRepository, type TenantRow, type WorkspaceRow } from './tenancy.repository';
 
 const toTenant = (t: TenantRow) => ({
@@ -35,7 +36,10 @@ export class TenantController {
 
 @Controller('workspaces')
 export class WorkspacesController {
-  constructor(private readonly repo: TenancyRepository) {}
+  constructor(
+    private readonly repo: TenancyRepository,
+    private readonly db: RequestDb,
+  ) {}
 
   @Get()
   @ContractOperation('listWorkspaces')
@@ -44,24 +48,26 @@ export class WorkspacesController {
     // one it did not issue. Governed v1 allows one workspace per tenant, so the first page is the whole list.
     if (query.cursor !== undefined) throw new InvalidCursorError();
     const rows = await this.repo.workspaces(query.limit);
+    // `has_more: true` with `next_cursor: null` would promise a page nobody can fetch. With one workspace per tenant
+    // (limit >= 1) it cannot happen; if it ever does, fail closed (generic 500) rather than silently truncate.
+    if (rows.length > query.limit)
+      throw new Error('more workspaces than one page, and no cursor to offer');
     return {
-      data: rows.slice(0, query.limit).map(toWorkspace),
-      page: { limit: query.limit, next_cursor: null, has_more: rows.length > query.limit },
+      data: rows.map(toWorkspace),
+      page: { limit: query.limit, next_cursor: null, has_more: false },
     };
   }
 
   @Get(':workspaceId')
   @ContractOperation('getWorkspace')
-  async getWorkspace(
-    @Param('workspaceId') workspaceId: string,
-    @Res({ passthrough: true }) res: { setHeader(name: string, value: string): void },
-  ) {
+  async getWorkspace(@Param('workspaceId') workspaceId: string) {
     // Another tenant's id, an id with no membership, a revoked membership and an id that does not exist are one and
     // the same answer: the 404 envelope.
     const workspace = await this.repo.workspace(workspaceId);
     if (!workspace) throw new NotFoundException();
     // The contract derives the ETag from the row's version: stable while unchanged, new when the row changes.
-    res.setHeader('ETag', `"${workspace.version}"`);
+    // Sent only once the transaction has committed (the interceptor applies it).
+    this.db.setResponseHeader('ETag', `"${workspace.version}"`);
     return toWorkspace(workspace);
   }
 }

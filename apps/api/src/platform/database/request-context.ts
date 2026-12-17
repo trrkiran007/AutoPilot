@@ -8,6 +8,14 @@ export interface RequestContext {
   readonly userId: string;
   readonly sessionId: string;
   readonly client: PoolClient;
+  /** Response headers a handler asked for; applied only after COMMIT, so a failed request never carries them. */
+  readonly headers: Map<string, string>;
+  /**
+   * Set (in `finally`, before the connection is released) when the request's transaction is over. From then on the
+   * context hands out nothing: work that outlives the response must never use a connection that may now serve
+   * another tenant.
+   */
+  closed: boolean;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -25,6 +33,8 @@ export class RequestDb {
   private get ctx(): RequestContext {
     const ctx = storage.getStore();
     if (!ctx) throw new Error('No request transaction: tenant-scoped queries need a bound session');
+    if (ctx.closed)
+      throw new Error('The request transaction has ended: its connection is released');
     return ctx;
   }
   get tenantId(): string {
@@ -32,6 +42,10 @@ export class RequestDb {
   }
   get userId(): string {
     return this.ctx.userId;
+  }
+  /** Ask for a response header; it is sent only if the request commits. */
+  setResponseHeader(name: string, value: string): void {
+    this.ctx.headers.set(name, value);
   }
   query<R extends QueryResultRow = QueryResultRow>(
     text: string,
