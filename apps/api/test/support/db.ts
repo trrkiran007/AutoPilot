@@ -80,6 +80,8 @@ export interface World {
   B: TenantWorld;
 }
 
+/** A SYNTHETIC GSTIN (valid format) on every seeded tenant: it must never reach a caller who has no access. */
+export const GSTIN = '27AAAAA0000A1Z5';
 const hex = (n: number) => randomBytes(n).toString('hex');
 
 /** Two SYNTHETIC tenants, each with a workspace, an editor, a distinct approver, an outsider, a revoked member, and sessions. */
@@ -102,7 +104,7 @@ export function seedWorld(): World {
       expired: `SYN-${label}-expired-${hex(24)}`,
       signedOut: `SYN-${label}-signedout-${hex(24)}`,
     };
-    sql.push(`INSERT INTO tenants (id, name) VALUES ('${id}', '${t.name}');`);
+    sql.push(`INSERT INTO tenants (id, name, gstin) VALUES ('${id}', '${t.name}', '${GSTIN}');`);
     const wsIns = (wid: string, n: number) =>
       sql.push(
         `INSERT INTO workspaces (id, tenant_id, name, slug) VALUES ('${wid}', '${id}', 'SYNTHETIC ws ${label}${n}', 'syn-${tag}-${label.toLowerCase()}${n}');`,
@@ -152,4 +154,11 @@ export function seedWorld(): World {
   sql.push('COMMIT;');
   psqlOk(sql.join('\n'));
   return { A, B };
+}
+
+/** Add a live session (any token string) for an existing user of a tenant. */
+export function addSession(tenantId: string, userId: string, token: string): void {
+  psqlOk(
+    `INSERT INTO auth_sessions (tenant_id, user_id, token_hash, csrf_hash, expires_at) VALUES ('${tenantId}', '${userId}', ${TOKEN_HASH_SQL(token)}, sha256('\\x00'::bytea), now() + interval '1 hour');`,
+  );
 }

@@ -6,7 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { bootApp, get, normalised } from '../support/app';
-import { SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
+import { GSTIN, SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
 import { ENTRIES } from './registry';
 
 const REPO = join(__dirname, '../../../..');
@@ -226,4 +226,31 @@ describe.skipIf(SKIPPED)('BE-004 tenancy: cross-tenant ids return 404 (S09.1 L1,
     expect(b.headers.etag).toBeTruthy();
     expect(b.headers.etag).not.toBe(a.headers.etag);
   });
+
+  // Owner ruling on #38: a live session whose user has NO live membership in the tenant gets 404 not_found from getTenant,
+  // the same envelope as every other no-access case, never the tenant's name or GSTIN.
+  it('control: a member gets the tenant, including its GSTIN', async () => {
+    const res = await get(app, '/tenant', w.A.editor.token);
+    expect(res.status).toBe(200);
+    expect(res.body.gstin).toBe(GSTIN);
+  });
+
+  it.each([
+    ['a user with no membership at all', () => w.A.outsider.token],
+    ['a user whose only membership is revoked', () => w.A.revoked.token],
+    ['a tenant_owner whose membership is revoked', () => w.A.revokedOwner.token],
+  ])(
+    'no live membership: getTenant is 404 not_found for %s, never the name or GSTIN',
+    async (_label, token) => {
+      await live();
+      const res = await get(app, '/tenant', token());
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('not_found');
+      const text = JSON.stringify(res.body);
+      expect(text).not.toContain(w.A.name);
+      expect(text).not.toContain(GSTIN);
+      const other = await get(app, `/workspaces/${w.B.ws}`, token()); // another no-access case, same user
+      expect(normalised(res.body)).toBe(normalised(other.body));
+    },
+  );
 });

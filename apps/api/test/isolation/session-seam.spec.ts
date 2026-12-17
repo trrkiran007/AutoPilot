@@ -3,7 +3,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootApp, get } from '../support/app';
-import { SKIPPED, countTests, seedWorld, type World } from '../support/db';
+import { SKIPPED, addSession, countTests, seedWorld, type World } from '../support/db';
 
 countTests();
 
@@ -63,6 +63,45 @@ describe.skipIf(SKIPPED)(
       const a = await get(app, '/tenant', w.A.editor.token);
       const b = await get(app, '/tenant', w.B.editor.token);
       expect([a.body.id, b.body.id]).toEqual([w.A.id, w.B.id]);
+    });
+    // bp-reviewer / bp-security: cookie edge cases.
+    it('the bp_session cookie sent twice (same valid token) is 401, not "first wins"', async () => {
+      const t = w.A.editor.token;
+      const res = await get(app, '/tenant', undefined, {
+        Cookie: `bp_session=${t}; bp_session=${t}`,
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('unauthenticated');
+      expect(JSON.stringify([res.body, res.headers])).not.toContain(t);
+    });
+
+    it('the bp_session cookie sent twice with two different VALID tokens (tenants A and B) is 401, never either tenant', async () => {
+      const res = await get(app, '/tenant', undefined, {
+        Cookie: `bp_session=${w.A.editor.token}; bp_session=${w.B.editor.token}`,
+      });
+      expect(res.status).toBe(401);
+      expect(JSON.stringify(res.body)).not.toContain(w.A.name);
+      expect(JSON.stringify(res.body)).not.toContain(w.B.name);
+    });
+
+    it('a clearly oversized bp_session (4096 characters), even one that is a live session, is 401 with no echo', async () => {
+      const long = `SYN-long-${'x'.repeat(4087)}`;
+      expect(long).toHaveLength(4096);
+      addSession(w.A.id, w.A.editor.userId, long);
+      const res = await get(app, '/tenant', long);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('unauthenticated');
+      expect(JSON.stringify(res.body)).not.toContain('xxxxxxxx');
+      expect(JSON.stringify(res.headers)).not.toContain('xxxxxxxx');
+    });
+
+    it('control: a live session with a long but ordinary token (128 characters) is accepted', async () => {
+      const ok = `SYN-ok-${'y'.repeat(121)}`;
+      expect(ok).toHaveLength(128);
+      addSession(w.A.id, w.A.editor.userId, ok);
+      const res = await get(app, '/tenant', ok);
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(w.A.id);
     });
   },
 );
