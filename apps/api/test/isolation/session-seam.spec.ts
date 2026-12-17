@@ -72,7 +72,7 @@ describe.skipIf(SKIPPED)(
       });
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('unauthenticated');
-      expect(JSON.stringify(res)).not.toContain(t);
+      expect(JSON.stringify([res.body, res.headers])).not.toContain(t);
     });
 
     it('the bp_session cookie sent twice with two different VALID tokens (tenants A and B) is 401, never either tenant', async () => {
