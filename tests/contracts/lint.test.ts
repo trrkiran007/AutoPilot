@@ -565,11 +565,13 @@ describe('AC-60 the lint baseline only shrinks; AC-61 exceptions are approved an
   };
   const PROBE_PTR = '#/paths/~1health-probe/get/responses';
 
-  it('AC-60: the baseline has 134 entries (110 operation-4xx-response, 24 tag-description) and E-1..E-3 are not in it', () => {
+  // C-I3p (QA change, SPRINT-PLAYBOOK 2.1 step 4): approveRequest gains a 403, so its stale `operation-4xx-response` suppression
+  // is removed (the baseline only shrinks). ARC-001 baseline 134 (110 + 24) - 1 = 133 (109 + 24).
+  it('AC-60: the baseline has 133 entries (109 operation-4xx-response, 24 tag-description; ARC-001 134 minus the approveRequest entry C-I3p fixed) and E-1..E-3 are not in it', () => {
     const b = JSON.parse(readFileSync(join(CONTRACTS_DIR, 'lint-baseline.json'), 'utf8'));
-    expect(b.count).toBe(134);
-    expect(b.entries).toHaveLength(134);
-    expect(b.entries.filter((e: J) => e.rule === 'operation-4xx-response')).toHaveLength(110);
+    expect(b.count).toBe(134 - 1);
+    expect(b.entries).toHaveLength(134 - 1);
+    expect(b.entries.filter((e: J) => e.rule === 'operation-4xx-response')).toHaveLength(110 - 1);
     expect(b.entries.filter((e: J) => e.rule === 'tag-description')).toHaveLength(24);
     const ptrs = new Set(b.entries.map((e: J) => `${e.rule} ${e.pointer}`));
     expect(ptrs.has('operation-4xx-response #/paths/~1health/get/responses')).toBe(false);
@@ -601,7 +603,7 @@ describe('AC-60 the lint baseline only shrinks; AC-61 exceptions are approved an
     expectLintFails(await lintScratchA(s), 'baseline grew', /baseline/i);
   });
 
-  it('AC-60 (mut): fixing a tag description but leaving its baseline entry fails (stale); removing the entry too passes with a baseline of 133', async () => {
+  it('AC-60 (mut): fixing a tag description but leaving its baseline entry fails (stale); removing the entry too passes with a baseline of 132 (133 after C-I3p, minus the tag entry)', async () => {
     const stale = mk((d) => {
       d.tags[0].description = 'SYNTHETIC tag description.';
     });
@@ -627,7 +629,7 @@ describe('AC-60 the lint baseline only shrinks; AC-61 exceptions are approved an
     expectSuccess(r, 'fixed one tag and removed its entry');
     expect(
       JSON.parse(readFileSync(join(fixed.dir, 'contracts/lint-baseline.json'), 'utf8')).count,
-    ).toBe(133);
+    ).toBe(133 - 1);
   });
 
   describe.concurrent('AC-61 (mut) the exception register', () => {

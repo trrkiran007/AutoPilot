@@ -584,8 +584,12 @@ describe('AC-12 every operation has types and schemas; AC-52 every component sch
     const miss = names.filter((n) => !Z[n]);
     expect(miss).toEqual([]);
     // Round 3: no assumed indentation. The keys of `components['schemas']` are read from types.gen.ts with the TypeScript
-    // parser (Prettier writes 4 spaces; the test does not care), and must be exactly the contract's 102 component schemas.
-    expect(names).toHaveLength(102);
+    // parser (Prettier writes 4 spaces; the test does not care), and must be exactly the contract's component schemas:
+    // ARC-001 102, plus 2 added by C-I3p (QA change, SPRINT-PLAYBOOK 2.1 step 4): BrandProfileContent, BrandProfileFieldProvenance.
+    expect(names).toHaveLength(102 + 2);
+    expect(names).toEqual(
+      expect.arrayContaining(['BrandProfileContent', 'BrandProfileFieldProvenance']),
+    );
     const typed = schemaKeysOfTypesGen(join(A, 'types.gen.ts'));
     expect(
       typed.length,
