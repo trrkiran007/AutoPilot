@@ -72,9 +72,15 @@ function whyUnbounded(raw: J, where: string, depth = 0): string[] {
 }
 
 /** Raised when a valid value cannot be derived from the contract alone (for example a `pattern` with no `example`,
- * `default` or `enum`). The behaviour tests that need a valid value are then SKIPPED with this message (see `derive`); the
- * declaration tests above still run. The architect can lift the skip by adding an `example` to that field. */
+ * `default` or `enum`). It FAILS the behaviour test that needed the value, naming the field: a frozen suite must never
+ * skip its way to green. The architect lifts it by adding an `example` to that field (supported; the lint gate's
+ * no-invalid-schema-examples checks it against the schema). */
 class Underivable extends Error {}
+const needExample = (where: string, why: string): never => {
+  throw new Underivable(
+    `${where}: ${why}. bp-qa cannot build a valid value; C-I3p must add an \`example\` to ${where} (one that can be repeated or extended while staying valid).`,
+  );
+};
 const FORMATS: Record<string, string> = {
   uuid: '00000000-0000-4000-8000-000000000001',
   'date-time': '2026-01-01T00:00:00Z',
@@ -120,34 +126,62 @@ function valid(raw: J, i = 0): J {
   if (t === 'boolean') return true;
   throw new Underivable(`cannot derive a valid value for ${JSON.stringify(n)}`);
 }
-/** Runs a behaviour test body; an Underivable value skips the test, explicitly, with the reason. */
-const derive = (ctx: { skip: (m?: string) => never }, fn: () => void): void => {
+/** Runs a behaviour test body. An Underivable value is a FAILURE (never a skip). */
+const derive = (_ctx: unknown, fn: () => void): void => fn();
+/** Derives a value for one named field, so a failure names the field. */
+const forField = (where: string, raw: J): J => {
   try {
-    fn();
+    return valid(raw);
   } catch (e) {
-    if (e instanceof Underivable) ctx.skip(`SKIPPED: ${e.message}`);
+    if (e instanceof Underivable) return needExample(where, e.message);
     throw e;
   }
 };
 /** A value made of every one of the seven fields at its minimal valid value (optional ones included). */
 const fullContent = (owner: string): J => {
   const c = contentOf(owner);
-  return Object.fromEntries(SEVEN.map((k) => [k, valid(c.properties?.[k] ?? {})]));
+  return Object.fromEntries(
+    SEVEN.map((k) => [k, forField(`content.${k}`, c.properties?.[k] ?? {})]),
+  );
 };
 const requiredOnly = (owner: string): J => {
   const c = contentOf(owner);
-  return Object.fromEntries((c.required ?? []).map((k: string) => [k, valid(c.properties[k])]));
+  return Object.fromEntries(
+    (c.required ?? []).map((k: string) => [k, forField(`content.${k}`, c.properties[k])]),
+  );
 };
 /** A value that breaks the stated bound of one field (derived from the contract), or undefined if it has no breakable bound. */
-function overBound(raw: J): J | undefined {
+function overBound(raw: J, where = 'field'): J | undefined {
   const n = deref(doc, raw);
   const t = nonNull(n)[0];
-  if (t === 'string' && typeof n.maxLength === 'number' && !n.enum)
-    return 'x'.repeat(n.maxLength + 1);
+  if (t === 'string' && typeof n.maxLength === 'number' && !n.enum) {
+    if (!n.pattern) return 'x'.repeat(n.maxLength + 1);
+    // A patterned string: extend the field's own example so the pattern cannot be what rejects it.
+    let ex: string;
+    try {
+      ex = valid(n);
+    } catch (e) {
+      if (e instanceof Underivable) return needExample(where, e.message);
+      throw e;
+    }
+    const re = new RegExp(n.pattern, 'u');
+    const over = ex.repeat(Math.ceil((n.maxLength + 1) / Math.max(ex.length, 1)));
+    if (over.length <= n.maxLength || !re.test(over))
+      return needExample(
+        where,
+        `its example cannot be repeated past maxLength ${n.maxLength} and still match the pattern`,
+      );
+    return over;
+  }
   if (t === 'array' && typeof n.maxItems === 'number')
-    return Array.from({ length: n.maxItems + 1 }, (_, j) => valid(n.items, j));
+    try {
+      return Array.from({ length: n.maxItems + 1 }, (_, j) => valid(n.items, j));
+    } catch (e) {
+      if (e instanceof Underivable) return needExample(`${where}[]`, e.message);
+      throw e;
+    }
   if (t === 'array' && n.items) {
-    const inner = overBound(n.items);
+    const inner = overBound(n.items, `${where}[]`);
     if (inner !== undefined) return [inner];
   }
   return undefined;
@@ -178,7 +212,7 @@ const WRAP: Record<string, (c: J, p: J) => J> = {
 };
 /** The provenance a request must carry: whatever the closed `field_provenance` REQUIRES (nothing if it requires nothing).
  * The tests never decide whether a provenance key is required; the contract does. */
-const provBase = (owner: string): J => valid(provenanceOf(owner));
+const provBase = (owner: string): J => forField('field_provenance', provenanceOf(owner));
 const prov = (owner: string, key: string): J => ({
   ...provBase(owner),
   [key]: { source: 'user_typed', edited_by_human: true },
@@ -317,7 +351,7 @@ describe.each(both)('I3-D12a behaviour on %s', (_name, check) => {
     it.for(SEVEN)('rejects %s past its stated bound (probe derived from the contract)', (f, _t) =>
       derive(_t, () => {
         const c = contentOf(owner);
-        const over = overBound(c.properties?.[f] ?? {});
+        const over = overBound(c.properties?.[f] ?? {}, `content.${f}`);
         expect(over, `${f} has a breakable bound`).toBeDefined();
         expect(check(owner, wrap({ ...fullContent(owner), [f]: over }))).toBe(false);
       }),
