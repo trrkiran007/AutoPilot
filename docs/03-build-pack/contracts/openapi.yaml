@@ -3673,12 +3673,7 @@ components:
       required: [source, edited_by_human]
       properties:
         source: { type: string, enum: [user_typed, extracted_from_url, extracted_from_file, ai_suggested, default] }
-        source_ref:
-          type: [string, "null"]
-          maxLength: 253
-          description: >-
-            A knowledge source id or a host name (at most 253 characters, the DNS limit). Never a full URL. The server
-            validates it before anything is fetched.
+        source_ref: { type: [string, "null"], description: "Knowledge source id or URL host. Never a full URL with query string." }
         edited_by_human: { type: boolean }
         confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
 
