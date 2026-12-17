@@ -169,3 +169,88 @@ coordination, only in a session where the owner enabled them, and never to excee
 | An agent proposes changing a test to make code pass | Refuse unless `bp-qa` agrees and the PR explains why |
 | Another live session or worktree already holds the story's branch | Don't dispatch a writer. Coordinate through the owner, or do read-only review only |
 | A gate is red because an owner decision is pending | Leave it red and name the decision. Never green it with a fixture, skip or unapproved exception |
+
+## 8. Weekly engineering report (velocity and Claude usage)
+
+**Why.** The objective is the most **accepted, reliable** engineering output per hour of the owner's review time and
+per unit of Claude usage. It is not the number of agents running or PRs opened. This report shows whether that is
+improving, from evidence. It feeds the sprint metrics (operating model §9) and the G-CAL table (§5); it does not
+replace them.
+
+**When and where.** Every Monday, covering the previous Monday to Sunday. The delivery lead writes it as
+`docs/04-delivery/reports/weekly/<YYYY>-W<ww>.md` in a docs PR, and adds a one-line summary to `STATUS.md`. One page.
+
+**Daily snapshots.** Some values cannot be reconstructed on Monday (metric 7). At each daily status check the delivery
+lead appends one line to the current week's report file, under "Daily snapshots" (§8.3): the date and time, the PRs
+awaiting human review (numbers and age), the oldest waiting PR's age, and whether the throttle (§4) is on. The file is
+started on the week's first check and committed with the Monday report; a day with no line is "not sampled".
+
+**Every value carries its class:**
+- **M, measured:** read from GitHub, CI or Git, with the command or link that produced it.
+- **I, manual input:** supplied by the owner (review hours, Claude usage). Quoted as given, with the date.
+- **E, estimate:** the delivery lead's judgement, with its basis in one line.
+- A value that was not collected is written "not measured", never filled in.
+
+### 8.1 What it reports
+
+| # | Metric | Definition | Class | Source |
+|---|---|---|---|---|
+| 1 | Accepted output | Stories merged to `main` this week whose story Definition of Done is met; milestones the owner accepted. Count, and the **estimated story size** of those stories (the sum of their backlog sizes in ideal days: a forecast size, not engineering days actually spent) | M (merged count); E (estimated story size, from the backlog); I (milestone acceptance) | `gh pr list --state merged --search "merged:<from>..<to>"`; `BACKLOG.md` sizes |
+| 2 | Delivery cycle time | Per merged PR: dispatch to merge, and PR ready to first human review, and first human review to merge. Median and slowest | M; dispatch time is I if the dispatch record lacks it | `gh pr view <n> --json createdAt,mergedAt,isDraft,reviews` (first human review = earliest `reviews[].submittedAt` by the owner); ready-for-review time from `gh api repos/<repo>/issues/<n>/timeline --paginate --jq '.[] \| select(.event=="ready_for_review") \| .created_at'` (a PR never in draft: `createdAt`); dispatch record in `STATUS.md` |
+| 3 | First-pass CI | Share of merged PRs whose **first pushed head** passed all six required checks | M | `gh api repos/<repo>/commits/<first head SHA>/check-runs` |
+| 4 | QA rework | Per story: `bp-qa` changes after the QA freeze SHA (§2.1), each with its cause (test defect, spec ambiguity, contract change); and removed or weakened assertions (expected: none) | M (count, from `git log <freeze SHA>..<merge> -- <QA paths>`); E (cause) | Git; the PR's disclosure |
+| 5 | Escaped defects | Defects found after merge in work merged in any week, by class: contract, tenant isolation, security, publishing, other | M when an issue or fix PR records it; otherwise "not measured" | GitHub issues and fix PRs that name the merge they correct |
+| 6 | Human review hours | Hours the owner spent reviewing and merging | **I only.** Never inferred from PR timestamps | The owner |
+| 7 | Review-queue health | PRs awaiting human review at each daily check (most and median); days the throttle (§4) was on; age of the oldest waiting PR; PRs needing more than one revision round | M (from the daily snapshots above; a day with no snapshot is "not sampled") | `gh pr list --state open` at each daily check, recorded in the week's "Daily snapshots" |
+| 8 | Parallel-work collisions | Two writers on one file or branch; merge conflicts between concurrent PRs; ownership-check failures; and the rework each caused | M (events); E (rework) | Ownership check runs; merge-conflict records; the dispatch record |
+| 9 | Claude Max usage | Two separate figures, never merged. **(a) Account-wide, as context:** share of the current-session and weekly limits used and the limit-reached or rate-limit events, as Settings → Usage shows them. Claude and Claude Code share these limits, so this is the whole account's use (all projects, chat included), and the weekly reset is at the account's own assigned time, which may not match the report's Monday-to-Sunday week. **(b) BrandPilot-specific:** only where Claude's reporting actually attributes usage to BrandPilot sessions; otherwise "not measured" | (a) I: the owner reads Settings → Usage and pastes it with the date and the reset time shown. (b) M only for figures Claude Code itself reports per session for this repository; otherwise "not measured" | The account's usage reporting; Claude Code's per-session usage, where it exists |
+
+**Derived ratios** (each labelled with the classes it combines):
+- accepted stories per human review hour (M ÷ I);
+- estimated story size accepted per week (E: backlog sizes, not effort spent);
+- BrandPilot Claude usage per accepted story (M ÷ M), **only when metric 9(b) is measured**; otherwise "not
+  measured". Account-wide usage (9a) is never divided by accepted stories, because it is not attributable to this
+  project. This is a usage ratio, not a cost.
+
+### 8.2 Rules
+
+- **No invented costs.** Do not convert tokens to money, and do not infer spend from the share of a plan allowance
+  used: the plan is a flat subscription. If a money figure is ever needed, the owner supplies it as I.
+- **No targets for agents.** These numbers are for the owner's decisions about WIP, scope and process. They are
+  never given to agents as goals, and never improved by splitting PRs, skipping checks or weakening tests.
+- **Evidence or nothing.** Each M value links to its query, run or commit. Each E value says what it is based on.
+- **Compare like with like.** Report the trend against the previous weeks; note anything that changes the comparison
+  (a holiday, a gate closed, a milestone demo).
+- **Cost of the report:** under about 30 minutes of the delivery lead's time and no extra agent runs. If it costs more,
+  drop metrics rather than estimate them.
+
+### 8.3 Template
+
+```markdown
+# Weekly engineering report, <YYYY>-W<ww> (<from> to <to>)
+
+Classes: M measured · I manual input · E estimate · "not measured" where not collected.
+
+| # | Metric | This week | Previous week | Class | Evidence |
+|---|---|---|---|---|---|
+| 1 | Accepted output | | | | |
+| 2 | Cycle time (median / slowest) | | | | |
+| 3 | First-pass CI | | | | |
+| 4 | QA rework (changes after freeze; weakened assertions) | | | | |
+| 5 | Escaped defects (by class) | | | | |
+| 6 | Human review hours | | | I | owner, <date> |
+| 7 | Review queue (max / median waiting; throttle days) | | | | |
+| 8 | Parallel-work collisions | | | | |
+| 9a | Claude usage, account-wide, context only (session / weekly limit used; limit events; reset time) | | | I | owner, <date> |
+| 9b | Claude usage, BrandPilot-specific | not measured | | M or "not measured" | |
+
+Derived: accepted stories per review hour · estimated story size accepted (E) · BrandPilot usage per accepted story (only if 9b is measured).
+
+**What changed and why (three lines at most).**
+**One proposal for next week**, if any (WIP, scope or process), for the owner to decide.
+
+## Daily snapshots
+
+| Date, time | Awaiting human review (PR, age) | Oldest waiting | Throttle on? |
+|---|---|---|---|
+```
