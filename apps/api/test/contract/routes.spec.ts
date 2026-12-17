@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import {
+  OPS,
   REPO,
   doc,
   loadBoundary,
@@ -129,14 +130,35 @@ function routeTable(app: INestApplication): string[] {
   return out.sort();
 }
 
+// The implemented set grows with each story: add the story's routes here, in the same PR (reason: AC-4 must not forbid every
+// new route; the structural test below is what stops an unbound or invented route).
+const IMPLEMENTED = [
+  'GET /api/v1/health',
+  'GET /api/v1/tenant', // BE-004
+  'GET /api/v1/workspaces', // BE-004
+  'GET /api/v1/workspaces/:workspaceId', // BE-004
+].sort();
+
 describe('AC-4 production routes are exactly the contract implemented set', () => {
-  it('AC-4: the production AppModule starts and its route table is exactly { GET /api/v1/health }', async () => {
+  async function prodApp(): Promise<INestApplication> {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
     apps.push(app);
-    expect(routeTable(app)).toEqual(['GET /api/v1/health']);
+    return app;
+  }
+
+  it('AC-4: the production AppModule starts and its route table is exactly the implemented set', async () => {
+    expect(routeTable(await prodApp())).toEqual(IMPLEMENTED);
+  });
+
+  it('AC-4 (structural, needs no edit per story): every production route is a method and path of the contract', async () => {
+    const contract = new Set(
+      OPS.map((o) => `${o.method.toUpperCase()} /api/v1${o.path.replace(/\{([^}]+)\}/g, ':$1')}`),
+    );
+    for (const r of routeTable(await prodApp()))
+      expect(contract.has(r), `${r} is not in the contract`).toBe(true);
   });
 
   it('AC-4: the health handler is bound to getHealth by @ContractOperation (source check)', () => {

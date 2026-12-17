@@ -27,7 +27,7 @@ declare module 'vitest' {
 }
 
 /** Number of tests in test/isolation. A dropped or silently skipped test fails the run (checked in teardown). */
-export const EXPECTED_DB_TESTS = 50;
+export const EXPECTED_DB_TESTS = 58;
 export const DB_NAME = 'bp_api';
 
 const REPO = resolve(__dirname, '../../../..');

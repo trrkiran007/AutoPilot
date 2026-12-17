@@ -6,7 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { bootApp, get, normalised } from '../support/app';
-import { SKIPPED, countTests, seedWorld, type World } from '../support/db';
+import { SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
 import { ENTRIES } from './registry';
 
 const REPO = join(__dirname, '../../../..');
@@ -90,9 +90,17 @@ describe.skipIf(SKIPPED)('BE-004 tenancy: cross-tenant ids return 404 (S09.1 L1,
       'X-Tenant-Id': w.B.id,
       'X-Workspace-Id': w.B.ws,
     });
-    expect(res.status).toBe(200);
-    expect(res.body.id).toBe(w.A.id);
+    // B3 rejects undeclared query keys with 422 `unrecognized_keys`; a 200 must be tenant A's. Never tenant B's data.
+    expect([200, 422]).toContain(res.status);
     expect(JSON.stringify(res.body)).not.toContain(w.B.name);
+    expect(JSON.stringify(res.body)).not.toContain(w.B.id);
+    const hdr = await get(app, '/tenant', w.A.editor.token, {
+      'X-Tenant-Id': w.B.id,
+      'X-Workspace-Id': w.B.ws,
+    });
+    expect(hdr.status).toBe(200); // a header hint is not a query key: ignored
+    expect(hdr.body.id).toBe(w.A.id);
+    if (res.status === 200) expect(res.body.id).toBe(w.A.id);
   });
 
   it("listWorkspaces shows only the caller's own workspaces: none of tenant B's ids or names", async () => {
@@ -149,5 +157,73 @@ describe.skipIf(SKIPPED)('BE-004 tenancy: cross-tenant ids return 404 (S09.1 L1,
     const res = await get(app, '/workspaces', w.A.outsider.token);
     expect(res.status).toBe(200);
     expect(res.body.data.map((x: { id: string }) => x.id)).not.toContain(w.A.ws);
+  });
+
+  // tenant_owner is tenant-wide (schema: tenant_owner <=> workspace_id IS NULL). Interpretation sent to the owner for
+  // confirmation in the PR: a LIVE tenant_owner sees every workspace of its own tenant and nothing of another; revoked sees none.
+  it('tenant_owner: listWorkspaces shows every workspace of its own tenant and none of tenant B', async () => {
+    const res = await get(app, '/workspaces', w.A.owner.token);
+    expect(res.status).toBe(200);
+    const ids = res.body.data.map((x: { id: string }) => x.id);
+    expect(ids).toEqual(expect.arrayContaining([w.A.ws, w.A.ws2]));
+    expect(ids).not.toContain(w.B.ws);
+  });
+
+  it('tenant_owner: getWorkspace reads a workspace of its tenant without a workspace membership', async () => {
+    const res = await get(app, `/workspaces/${w.A.ws2}`, w.A.owner.token);
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(w.A.ws2);
+  });
+
+  it("tenant_owner: another tenant's workspace is still 404", async () => {
+    await live();
+    const res = await get(app, `/workspaces/${w.B.ws}`, w.A.owner.token);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('not_found');
+  });
+
+  it("tenant_owner (revoked): listWorkspaces shows none of the tenant's workspaces", async () => {
+    await live();
+    const res = await get(app, '/workspaces', w.A.revokedOwner.token);
+    expect(res.status).toBe(200);
+    const ids = res.body.data.map((x: { id: string }) => x.id);
+    expect(ids).not.toContain(w.A.ws);
+    expect(ids).not.toContain(w.A.ws2);
+  });
+
+  it('tenant_owner (revoked): getWorkspace is 404', async () => {
+    await live();
+    const res = await get(app, `/workspaces/${w.A.ws}`, w.A.revokedOwner.token);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('not_found');
+  });
+
+  // QA-018 for getWorkspace: ETag present, stable while unchanged, changes when the row changes. The row is changed by SQL
+  // (updateWorkspace is not built yet), bumping `version` as a write through the API would.
+  it('QA-018: getWorkspace 200 carries an ETag', async () => {
+    const res = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
+    expect(res.status).toBe(200);
+    expect(res.headers.etag, 'ETag header').toBeTruthy();
+  });
+
+  it('QA-018: the ETag is the same on a second read of an unchanged workspace', async () => {
+    const a = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
+    const b = await get(app, `/workspaces/${w.A.ws}`, w.A.approver.token);
+    expect(a.status).toBe(200);
+    expect(a.headers.etag).toBeTruthy();
+    expect(b.headers.etag).toBe(a.headers.etag);
+  });
+
+  it('QA-018: the ETag changes when the workspace row changes', async () => {
+    const a = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
+    expect(a.status).toBe(200);
+    psqlOk(
+      `UPDATE workspaces SET name = 'SYNTHETIC renamed', version = version + 1 WHERE id = '${w.A.ws}'`,
+    );
+    const b = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
+    expect(b.status).toBe(200);
+    expect(a.headers.etag).toBeTruthy();
+    expect(b.headers.etag).toBeTruthy();
+    expect(b.headers.etag).not.toBe(a.headers.etag);
   });
 });
