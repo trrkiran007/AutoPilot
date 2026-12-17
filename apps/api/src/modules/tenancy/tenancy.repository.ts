@@ -15,15 +15,18 @@ export interface WorkspaceRow {
   name: string;
   slug: string;
   timezone: string;
+  version: number;
   created_at: Date;
 }
 
-// A workspace is visible to a user only through their own live (not revoked) membership of that workspace. The tenant
-// boundary is the database's (forced RLS on the transaction's app.tenant_id); the membership test is the caller's.
+// A workspace is visible to a user through a live (not revoked) membership: of that workspace, or a tenant_owner one
+// (workspace_id IS NULL, tenant-wide, ruled by the delivery lead). The tenant boundary is the database's (forced RLS on
+// the transaction's app.tenant_id), and the membership is matched on the workspace's own tenant as well.
 const VISIBLE = `w.archived_at IS NULL AND EXISTS (
   SELECT 1 FROM memberships m
-   WHERE m.tenant_id = w.tenant_id AND m.workspace_id = w.id AND m.user_id = $1 AND m.revoked_at IS NULL)`;
-const COLUMNS = 'w.id, w.name, w.slug, w.timezone, w.created_at';
+   WHERE m.tenant_id = w.tenant_id AND m.user_id = $1 AND m.revoked_at IS NULL
+     AND (m.workspace_id = w.id OR (m.workspace_id IS NULL AND m.role = 'tenant_owner')))`;
+const COLUMNS = 'w.id, w.name, w.slug, w.timezone, w.version, w.created_at';
 
 /** Tenancy reads. Every query runs in the request's transaction (RequestDb), so RLS applies and no tenant is chosen here. */
 @Injectable()

@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
 import { ContractOperation, InvalidCursorError } from '../../platform/contract';
 import { TenancyRepository, type TenantRow, type WorkspaceRow } from './tenancy.repository';
 
@@ -52,11 +52,16 @@ export class WorkspacesController {
 
   @Get(':workspaceId')
   @ContractOperation('getWorkspace')
-  async getWorkspace(@Param('workspaceId') workspaceId: string) {
+  async getWorkspace(
+    @Param('workspaceId') workspaceId: string,
+    @Res({ passthrough: true }) res: { setHeader(name: string, value: string): void },
+  ) {
     // Another tenant's id, an id with no membership, a revoked membership and an id that does not exist are one and
     // the same answer: the 404 envelope.
     const workspace = await this.repo.workspace(workspaceId);
     if (!workspace) throw new NotFoundException();
+    // The contract derives the ETag from the row's version: stable while unchanged, new when the row changes.
+    res.setHeader('ETag', `"${workspace.version}"`);
     return toWorkspace(workspace);
   }
 }
