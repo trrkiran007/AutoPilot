@@ -65,16 +65,29 @@ orchestrating session (this one); no other branch or worktree for these stories.
 | BE-004 QA part (Q-I3-1, with QA-002a's first part) | `bp-qa` (Sonnet) | `bp/BE-004-qa`, `AutoPilot-wt-be004qa` | TestsFirst. Phase 1 first: bp-qa proposes the test seam (how a request carries the caller's tenant before sign-in, BE-002a, exists) and how the DB-backed tests run inside the required checks, for the delivery lead's go-ahead before the suite is written | QA, not counted |
 | C-I3p QA part (Q-I3-3 contract tests) | `bp-qa` (Sonnet) | `bp/C-I3p-qa`, `AutoPilot-wt-ci3pqa` | TestsFirst | QA, not counted |
 | UX-I3 | `bp-ux` (Sonnet) | `bp/UX-I3-journey-screens`, `AutoPilot-wt-uxi3` | Building (design files; the delivery lead commits for bp-ux, which has no shell) | Slot 2 |
-| BE-004 | `bp-backend` | — | Waits for DR5 (its QA part frozen and reviewed) | Slot 1 when dispatched |
+| OPS-DBSKIP **NEW** (S): `scripts/fresh-checkout.sh` passes `BP_DB_TESTS=skip` into its Docker-less container | `bp-devops` (Sonnet) | `bp/OPS-DBSKIP-fresh-checkout`, `AutoPilot-wt-opsdbskip` | Building. Must merge before BE-004's joint PR | Slot 1 (short) |
+| BE-004 | `bp-backend` | — | Waits for DR5 (its QA part frozen and reviewed) and OPS-DBSKIP | Slot 1 when dispatched |
 | C-I3p | `bp-architect` (Opus) | — | Waits for DR5 | Slot 3 when dispatched |
 
-Active writers: 1 of 3. BE-004 and C-I3p start from their QA freeze SHAs after `bp-reviewer` has reviewed those
+Active writers: 2 of 3 (UX-I3, OPS-DBSKIP). BE-004 and C-I3p start from their QA freeze SHAs after `bp-reviewer` has reviewed those
 parts, and only if `main` is green then (DR9).
 
 **Risk found at dispatch.** BE-004's tests need a running Postgres inside a required check, and the plan put that
 harness in QA-001a, which BE-004 does not depend on. bp-qa's phase 1 says whether it fits in QA's own paths (a Vitest
 setup that starts the pinned Postgres image) or needs a `bp-devops` change; if the latter, it becomes a small
 prerequisite story before BE-004 merges.
+
+**Resolved the same day (delivery lead, from bp-qa's phase 1).**
+- **CI path:** the DB-backed API tests run as a separate Vitest project `db` in `apps/api` (QA's paths). It starts the
+  digest-pinned Postgres image through Docker inside the required `lint, typecheck, test, build, audit` job, with no
+  workflow change; `db/tests` and its count of 119 are untouched. The project fails if Docker is missing unless
+  `BP_DB_TESTS=skip` is set, and only the `fresh checkout` container (no Docker) sets it: story **OPS-DBSKIP** above.
+- **Seam:** no test-only bypass. Tests seed SYNTHETIC sessions in `auth_sessions` and send the contract's `bp_session`
+  cookie; `resolve_session` in the schema resolves it. Assumption for review: the stored hash is sha256 of the
+  random token (BE-002a must create tokens the same way; `bp-security` reviews it).
+- **BE-004 scope, clarified:** BE-004 also resolves the session cookie into the per-request tenant transaction and
+  serves the read-only `getTenant`, `listWorkspaces` and `getWorkspace`, which no other I-3 story had. BE-002a keeps
+  creating and revoking sessions. Size stays M; re-checked when the QA part is reviewed.
 
 ### Sprint 0 authorisation (history)
 
