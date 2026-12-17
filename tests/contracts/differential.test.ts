@@ -208,13 +208,16 @@ function placements() {
 describe('AC-53 unknown fields follow the D-4 classification, object by object', () => {
   const { found, nodes } = placements();
 
-  it('AC-53: every one of the 179 retained objects sits in a valid instance of a schema that contains it', () => {
+  // C-I3p (QA change, SPRINT-PLAYBOOK 2.1 step 4): retained objects 179 (ARC-001) - 4 (the open BrandProfileVersion and
+  // BrandProfileVersionCreate `content` and `field_provenance`, which become $refs) + 2 (new closed BrandProfileContent and
+  // BrandProfileFieldProvenance) = 177: closed 155+2, extensible 21-4 (two content, two typed maps), typed maps 7-2.
+  it('AC-53: every one of the 177 retained objects sits in a valid instance of a schema that contains it', () => {
     const unreached = nodes.filter((n) => !found.has(n.ptr)).map((n) => n.ptr);
 
     console.log(
       `AC-53 retained objects found by QA walker: ${nodes.length}; placed in instances: ${found.size}`,
     );
-    expect(nodes.length).toBe(179);
+    expect(nodes.length).toBe(179 - 4 + 2);
     expect(unreached).toEqual([]);
   });
 
@@ -255,15 +258,15 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
       }
 
       console.log(
-        `AC-53 checked retained objects: ${counts.closed + counts.extensible + counts.provider} (${JSON.stringify(counts)}); inventory says 179`,
+        `AC-53 checked retained objects: ${counts.closed + counts.extensible + counts.provider} (${JSON.stringify(counts)}); inventory says 177`,
       );
       expect(failures).toEqual([]);
-      expect(counts).toEqual({ closed: 155, extensible: 21, provider: 3 });
+      expect(counts).toEqual({ closed: 155 + 2, extensible: 21 - 4, provider: 3 });
     });
 
     it('AC-53: typed maps accept a new key with a valid value (and keep it), reject a wrong-typed value', () => {
       const maps = nodes.filter((n) => n.kind === 'map');
-      expect(maps).toHaveLength(7);
+      expect(maps).toHaveLength(7 - 2);
       const failures: string[] = [];
       for (const n of maps) {
         const pl = found.get(n.ptr);
@@ -294,18 +297,18 @@ describe('AC-53 unknown fields follow the D-4 classification, object by object',
       expect(failures).toEqual([]);
     });
 
-    it('AC-53: the four named typed maps are the ones the spec lists', () => {
+    it('AC-53: the three named typed maps that remain are the ones the spec lists; field_provenance is no longer a typed map (I3-D12a)', () => {
       const names = nodes.filter((n) => n.kind === 'map').map((n) => n.ptr);
       for (const frag of [
         'AssetUploadGrant/properties/upload/properties/headers',
         'ConnectedAccount/properties/capability_summary',
-        'BrandProfileVersion/properties/field_provenance',
         'PostMetricsRow/properties/metrics',
       ])
         expect(
           names.some((p) => p.includes(frag)),
           frag,
         ).toBe(true);
+      expect(names.some((p) => p.includes('field_provenance'))).toBe(false);
     });
 
     it('AC-53 composition wrapper D1: the oneOf is not closed; its closed branch keeps discrimination', () => {
