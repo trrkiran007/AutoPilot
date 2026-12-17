@@ -69,7 +69,7 @@ Header action "New campaign". Sorted by newest. At 375 the action is a full-widt
 - Explicit "Save brief" (create or update). First save of a new campaign navigates to `/campaigns/:id` and shows the
   status banner "Brief saved." Later saves show "Saved at {time}." and the updated-time line under the h1.
 - A `viewer` sees the brief read-only with no Save button.
-- Stale save (`409 conflict` on the item's version): "This brief was changed by someone else after you opened it. Nothing was
+- Stale save (`409 version_changed` on the item's `If-Match` version): "This brief was changed by someone else after you opened it. Nothing was
   saved. Your text is still here." Buttons "Load their version", "Keep editing" (same pattern as the brand profile).
 - Unsaved-changes prompt as in `00-shared.md`.
 - "Cancel" returns to the list (with the unsaved prompt if needed).

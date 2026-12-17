@@ -61,6 +61,9 @@ write {n} drafts." is plain text. (I3-D10 pending: a small plan, for example 3 i
 | **Error: other**                    | Error panel from `00-shared.md` ("Something went wrong on our side. Try again in a moment." / `rate_limited` wait line). A failed poll of `getJob` that is a plain HTTP error shows the same banner with "Try again"; the job is not assumed to have failed.                                                                                                                                                                                                                                              |
 | **Offline**                         | Starting: Offline copy in a banner, button re-enabled; nothing was started. During polling: "You're offline. Drafting may still be running. We'll check again when you're back." with "Check now"; polling resumes automatically on the browser's `online` event or on "Check now".                                                                                                                                                                                                                       |
 
+The `paused` banner takes its reason, who paused and when from `listPauses` (see `08-pause.md`), or from the refusal's error
+`details` if C-I3a provides them: **pending C-I3a**. If neither is available, the banner shows only "AI drafting is paused for {scope}."
+
 ## Autonomy labels on this screen
 
 Everything the AI produces is labelled: the panel line "AI writes drafts. A person reviews and approves them." The chip

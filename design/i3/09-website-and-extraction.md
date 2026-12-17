@@ -63,7 +63,7 @@ Status updates by polling `listKnowledgeSources` (or `getKnowledgeSource`) every
 polling stops when every row is in a final status. A row stuck in `fetching` for 2 minutes adds
 "This is taking longer than usual. You can leave this page; the status will be here when you come back."
 
-"Remove" opens a confirmation `Dialog`: "Remove {host}? BrandPilot will delete what it read from this website. Brand
+"Read again" and "Remove" are **optional, beyond the story** (P-15a requires add and status only); build them only if the delivery lead agrees. "Remove" opens a confirmation `Dialog`: "Remove {host}? BrandPilot will delete what it read from this website. Brand
 profile versions already saved are not changed." Buttons "Remove website" and "Cancel" (default). It deletes data, so it is
 confirmed.
 
@@ -147,7 +147,7 @@ DESKTOP                                         375 x 812
 | **Loading** | "Loading suggestions..." skeleton of the fields with their source lines; Save disabled.                                                                                                                                  |
 | **Success** | The form with source lines and markers.                                                                                                                                                                                  |
 | **Empty**   | Extraction finished but suggested nothing: "BrandPilot didn't find anything it could use on this website. Fill in your brand profile by hand, or add another website." Buttons "Fill in by hand", "Add another website". |
-| **Error**   | Fetching the version fails: Error panel. Extraction failed: copy above. Save fails: form banner (as `03-brand-profile.md`); stale save: same `409` copy.                                                                 |
+| **Error**   | Fetching the version fails: Error panel. Extraction failed: copy above. Save fails: form banner (as `03-brand-profile.md`); stale save: the same `409 version_changed` copy as `03-brand-profile.md`.                    |
 | **Offline** | Fetch: Offline panel. Save: banner with the Offline copy; edits and confirmations kept.                                                                                                                                  |
 
 ## Accessibility notes

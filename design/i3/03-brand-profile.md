@@ -76,7 +76,7 @@ C-I3p. This is invisible to the user.
 - **Discard changes** resets to the last saved version, after "Discard your changes? This can't be undone." (Cancel default.)
 - **Version history is not in I-3.** The side note shows the current version only; no history list, no restore (those
   operations exist in the contract but no I-3 story builds them). Flag in README Q8.
-- **Stale save** (`If-Match` mismatch, `409 conflict`): `Banner` (alert) "This profile was changed by someone else after you
+- **Stale save** (`If-Match` mismatch, `409 version_changed`): `Banner` (alert) "This profile was changed by someone else after you
   opened it. Nothing was saved. Your text is still here." Buttons: "Load their version" (replaces the form, after "This
   replaces what you typed. Continue?") and "Keep editing". Copy never names the other person unless the version record
   provides it.

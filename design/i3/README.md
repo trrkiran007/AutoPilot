@@ -8,7 +8,7 @@ only: no tokens, no brand (G-FE-18 is open).
 **Status:** Proposed. Written by bp-ux; owner taste-check items and open questions are at the end of this file.
 Source rulings used: I3-D1, I3-D9 (typed offline error), I3-D12a (seven fields), I3-D18 (approver is neither the submitter
 nor the author of the version). Pending rulings are named in each spec: **I3-D2** (sign-in), **I3-D15** (pause semantics),
-**I3-D17** (reject and request changes), **I3-D10** (plan size), **I3-D12b** (extraction trigger and extra fields).
+**I3-D17** (reject and request changes), **I3-D10** (plan size), **I3-D12b** (extraction trigger and extra fields), **I3-D3** (interim roles), **I3-D4** (policy stub), **I3-D6** (M2 and M3 contract direction), **I3-D13** (ownership gaps).
 
 Start with `00-shared.md` (shell, the five states, copy rules, accessibility baseline). `apps/web/src/ui/` does not exist
 yet, so the primitives are listed there as new.
@@ -104,3 +104,14 @@ build.
     owner of the answer is C-I3b with I3-D12b.
 13. **Q13. Unicode counting:** the caption limit counts characters in the contract's sense (code points); QA should assert an
     emoji caption at the boundary.
+
+## Answers needed before the stories start
+
+| Item | Must be answered before |
+|---|---|
+| Q3 (which roles are "owner") and Q6 (edit versus pending approval), with I3-D3 | BE-016-I3, C-11s, C-19 |
+| Q5 (how a second member joins) | C-11s |
+| Q9 (drafts exist as each finishes) | C-11g |
+| Q12 (extraction output and `source_ref`), with I3-D12b | P-12a |
+| T1 (one-tap Approve without a confirm step) | C-19 |
+| T5 (bottom tab bar at 375 px) | P-02 |

@@ -37,7 +37,7 @@ Row content: first 80 characters of the caption, platforms in words, "Sent by {n
 time in the row's `title`/accessible detail), provenance chip (**AI drafted**, or **Written by {name}**). Oldest first, so
 the longest-waiting item is on top. The whole row is one link to the detail page (44 px minimum height).
 Decided requests (approved, and in D17b rejected) move out of "Waiting for me" and appear under a third tab **Decided**
-(proposed, small): row shows "Approved by {name} · {date}".
+(proposed, small; **optional, beyond the story**, C-19 requires only the pending list and exact version): row shows "Approved by {name} · {date}".
 
 | State                     | What the user sees                                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
