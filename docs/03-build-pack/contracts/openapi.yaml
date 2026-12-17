@@ -2159,8 +2159,9 @@ paths:
         Approving a request whose version was superseded is refused. A decision is final; a changed
         mind is a new request.
         Self-approval is refused with `403 forbidden` (owner ruling I3-D18): the approver must be neither the
-        request's submitter nor the author of the exact version being approved. This is a fixed rule, not a
-        configurable policy.
+        request's submitter nor the author of the exact version being approved. The approver is always the
+        authenticated session principal; no request field names or overrides it. The rule binds every role,
+        including `tenant_owner` and `workspace_admin`. This is a fixed rule, not a configurable policy.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2179,9 +2180,12 @@ paths:
                 $ref: "#/components/schemas/ApprovalRequest"
         "403":
           description: |
-            `forbidden`. Returned when the approver is the request's submitter, or the approver is the author of
-            the exact version being approved (I3-D18; fixed rule, not configurable). Either condition alone is
-            enough. The request stays pending and no decision is recorded.
+            `forbidden`. Returned when the approver (the authenticated session principal, never a value the client
+            supplies) is the request's submitter, or the approver is the author of the exact version being approved
+            (I3-D18; fixed rule, not configurable). Either condition alone is enough, and it applies to every role,
+            including `tenant_owner` and `workspace_admin`. The same `403 forbidden` is also returned when the caller
+            lacks a role that may approve (I3-D3), so self-approval is not its only cause. The request stays pending
+            and no decision is recorded.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -3669,7 +3673,12 @@ components:
       required: [source, edited_by_human]
       properties:
         source: { type: string, enum: [user_typed, extracted_from_url, extracted_from_file, ai_suggested, default] }
-        source_ref: { type: [string, "null"], description: "Knowledge source id or URL host. Never a full URL with query string." }
+        source_ref:
+          type: [string, "null"]
+          maxLength: 253
+          description: >-
+            A knowledge source id or a host name (at most 253 characters, the DNS limit). Never a full URL. The server
+            validates it before anything is fetched.
         edited_by_human: { type: boolean }
         confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
 
@@ -3732,9 +3741,9 @@ components:
         story: SYNTHETIC. Home-style lunch boxes delivered to offices in one city.
         audience: SYNTHETIC. Office workers who want a simple, home-cooked lunch.
         products: [SYNTHETIC veg thali box, SYNTHETIC monthly lunch plan]
-        tone: Warm and plain
+        tone: SYNTHETIC. Warm and plain
         languages: [en, te]
-        prohibited_topics: [politics, competitor prices]
+        prohibited_topics: [SYNTHETIC politics, SYNTHETIC competitor prices]
 
     BrandProfileFieldProvenance:
       type: object
