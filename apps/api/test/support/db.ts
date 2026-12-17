@@ -70,6 +70,8 @@ export interface TenantWorld {
   approver: Person; // active approver in ws
   outsider: Person; // no membership at all
   revoked: Person; // membership in ws, revoked
+  owner: Person; // live tenant_owner (workspace_id NULL): tenant-wide
+  revokedOwner: Person; // tenant_owner membership, revoked
   expired: string; // token of an expired session (editor's user)
   signedOut: string; // token of a revoked session (editor's user)
 }
@@ -95,6 +97,8 @@ export function seedWorld(): World {
       approver: { userId: randomUUID(), token: `SYN-${label}-approver-${hex(24)}` },
       outsider: { userId: randomUUID(), token: `SYN-${label}-outsider-${hex(24)}` },
       revoked: { userId: randomUUID(), token: `SYN-${label}-revoked-${hex(24)}` },
+      owner: { userId: randomUUID(), token: `SYN-${label}-owner-${hex(24)}` },
+      revokedOwner: { userId: randomUUID(), token: `SYN-${label}-revowner-${hex(24)}` },
       expired: `SYN-${label}-expired-${hex(24)}`,
       signedOut: `SYN-${label}-signedout-${hex(24)}`,
     };
@@ -110,13 +114,15 @@ export function seedWorld(): World {
       ['approver', t.approver],
       ['viewer', t.outsider],
       ['editor', t.revoked],
+      ['tenant_owner', t.owner],
+      ['tenant_owner', t.revokedOwner],
     ] as const) {
       sql.push(
         `INSERT INTO users (id, email_hash, email_ciphertext, display_name) VALUES ('${p.userId}', decode('${hex(32)}', 'hex'), '\\x00', 'SYNTHETIC ${label} ${p.token.slice(6, 14)}');`,
       );
       if (p === t.outsider) continue; // a user of the tenant with no membership
       sql.push(
-        `INSERT INTO memberships (tenant_id, user_id, workspace_id, role, revoked_at) VALUES ('${id}', '${p.userId}', '${t.ws}', '${role}', ${p === t.revoked ? 'now()' : 'NULL'});`,
+        `INSERT INTO memberships (tenant_id, user_id, workspace_id, role, revoked_at) VALUES ('${id}', '${p.userId}', ${role === 'tenant_owner' ? 'NULL' : `'${t.ws}'`}, '${role}', ${p === t.revoked || p === t.revokedOwner ? 'now()' : 'NULL'});`,
       );
     }
     const session = (
@@ -129,7 +135,8 @@ export function seedWorld(): World {
       sql.push(
         `INSERT INTO auth_sessions (tenant_id, user_id, token_hash, csrf_hash, created_at, expires_at${extra ? ', revoked_at' : ''}) VALUES ('${id}', '${userId}', ${TOKEN_HASH_SQL(token)}, sha256('\\x00'::bytea), ${created}, ${expires}${extra ? `, ${extra}` : ''});`,
       );
-    for (const p of [t.editor, t.approver, t.outsider, t.revoked]) session(p.userId, p.token, '');
+    for (const p of [t.editor, t.approver, t.outsider, t.revoked, t.owner, t.revokedOwner])
+      session(p.userId, p.token, '');
     session(
       t.editor.userId,
       t.expired,
