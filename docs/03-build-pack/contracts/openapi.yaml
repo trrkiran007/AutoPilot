@@ -2342,11 +2342,11 @@ paths:
         Returns the URL once. Stores only a hash. Expires (default 72 hours, max 7 days), single use
         for a decision, and rate-limited per link. Every use is an approval event. Needed for the agency
         rollout; the pilot can use account-holding approvers (screen inventory EXT-01, `Gap` G-FE-13).
-        A link cannot be used for self-approval (owner ruling I3-D18): creation is refused with `403 forbidden`
-        when the creator is the request's submitter or the author of the exact version being approved. The
-        creator is always the authenticated session principal; no request field names or overrides it. The rule
-        binds every role, including `tenant_owner` and `workspace_admin`. This is a fixed rule, not a
-        configurable policy.
+        A link cannot be created by the request's submitter or the version's author (owner ruling I3-D18):
+        creation is refused with `403 forbidden` when the creator is the request's submitter or the author of the
+        exact version being approved. The creator is always the authenticated session principal; no request field
+        names or overrides it. The rule binds every role, including `tenant_owner` and `workspace_admin`. This is a
+        fixed rule, not a configurable policy.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2370,9 +2370,11 @@ paths:
             `forbidden`. Returned when the creator (the authenticated session principal, never a value the client
             supplies) is the request's submitter, or the creator is the author of the exact version being approved
             (I3-D18; fixed rule, not configurable). Either condition alone is enough, and it applies to every role,
-            including `tenant_owner` and `workspace_admin`. The author of an AI-generated version is the user who
-            triggered its generation, `requested_by` (I3-W0-3). A version whose `requested_by` is missing
+            including `tenant_owner` and `workspace_admin`. The submitter is the request's `requested_by`
+            (`ApprovalRequest.requested_by`). The author of an AI-generated version is the user who triggered the
+            version's generation (I3-W0-3). A null submitter (`requested_by` is null) or an unknown author
             fails closed with this same `403 forbidden` (I3-W0-4). No link, URL or token is created.
+            Self-approval is not necessarily its only cause; role rules follow I3-D3.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -2441,10 +2443,12 @@ paths:
       summary: Approve, reject or ask for changes (one decision per link)
       description: |
         A link created by the request's submitter, or by the author of the exact version being approved, can never
-        produce an approval (owner ruling I3-D18). That rule is enforced where links are made: link creation is
-        refused with `403 forbidden` (`createExternalApprovalLink`), so such a link is never issued. This statement
-        is defence in depth: this path declares no response code of its own for it. Both conditions are fixed,
-        not configurable.
+        produce an approval (owner ruling I3-D18). Link creation refuses such a creator with `403 forbidden`
+        (`createExternalApprovalLink`), and this path re-checks the rule at decision time, for every link,
+        including links that were seeded, migrated or issued before that check existed: it compares the link's
+        creator with the request's submitter and with the version's author. A link whose creator is null or
+        unknown is refused too. The refusal is this path's existing `410`; no other response code is used for it.
+        The request stays pending and no approval event is written. Both conditions are fixed, not configurable.
       security: []
       requestBody:
         required: true
@@ -2460,7 +2464,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ExternalDecisionResult"
         "410":
-          description: Link expired, used or revoked.
+          description: |
+            Link expired, used or revoked, or refused under I3-D18 because the link's creator is the request's
+            submitter, the version's author, or null or unknown. The request stays pending.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3280,8 +3286,9 @@ components:
         remembered for the signed-in user who sent it, within the tenant, so the same key from another user is an
         unrelated request. Two requests are the same request when their fingerprints match: the method, the
         concrete path (without the query string) and the canonical body (JSON with object keys sorted). Only 2xx
-        responses are stored; a 4xx or 5xx response frees the key, so a retry with it runs again. The same key
-        with the same request replays the stored status, body and `Location`, with `Idempotent-Replayed: true`.
+        responses are stored; a 4xx or 5xx response to the request that first used the key leaves no record, so a
+        retry with it runs again. The same key with the same request replays the stored status, body and
+        `Location`, with `Idempotent-Replayed: true`.
         `409 idempotency_conflict` (category `conflict`) is returned in two cases:
         - the same key with a different request (a fingerprint mismatch: another method, path or body):
           `retryable: false`. Send a new key.
