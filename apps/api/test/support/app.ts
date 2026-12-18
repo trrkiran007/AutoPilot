@@ -44,7 +44,11 @@ export async function internals(app: INestApplication): Promise<{
   requestDb: {
     query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
   };
-  repo: { tenant(): Promise<unknown> };
+  repo: {
+    tenant(): Promise<unknown>;
+    workspace(id: string): Promise<unknown>;
+    workspaces(limit: number): Promise<unknown>;
+  };
 }> {
   const dbPath = pathToFileURL(join(__dirname, '../../src/platform/database/index.ts')).href;
   const repoPath = pathToFileURL(
