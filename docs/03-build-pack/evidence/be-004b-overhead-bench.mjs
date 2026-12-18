@@ -32,7 +32,7 @@ const withCheck = await us(N, async () => {
   if (r.tenant !== 't1' || r.txn !== txn) throw new Error('check failed');
 });
 await c.query('COMMIT');
-const txn = await us(M, async () => {
+const plainTxn = await us(M, async () => {
   await c.query('BEGIN');
   await c.query('COMMIT');
 });
@@ -46,7 +46,7 @@ console.log(
     query_us: base,
     query_plus_check_us: withCheck,
     check_overhead_us_per_query: withCheck - base,
-    discard_all_us_per_request: txnReset - txn,
+    discard_all_us_per_request: txnReset - plainTxn,
   }),
 );
 await c.end();
