@@ -1,5 +1,10 @@
 // BE-007 QA part: scoping (tenant, user), concurrency (exactly one side effect) and expiry (24 hours) of Idempotency-Key.
 // NFR-IDEM-02, NFR-ISO-01 (the key space is tenant-scoped: another tenant's key must neither collide nor leak), Q-I3-1.
+// RULINGS (bp-architect's engineering interpretations of the contract and schema, NOT the owner's; the owner can overrule on review):
+// (1) principal = user id; (2) fingerprint = method + concrete path + canonical body, so another path or workspace is 409 idempotency_conflict;
+// (3) in-flight duplicate: replay of the winner or 409 idempotency_conflict retryable:true; (4) only 2xx is stored, a 4xx/5xx releases the key;
+// (5) 409 category conflict, retryable false for a mismatch; (6) operations that do not declare the key ignore it (spec §2.5.2);
+// (7) Idempotent-Replayed: true on replays, absent on originals.
 // Scoping and expiry come from the contract text ("valid for 24 hours") and the schema's `idempotency_keys`
 // (UNIQUE (tenant_id, principal_id, key); expires_at default now() + 24 h). SYNTHETIC data.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -138,7 +143,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       ).toEqual([w.A.editor.userId, w.A.approver.userId].sort());
     });
 
-    it('U2 the key belongs to the user, not to the session: a second session of the same user replays', async () => {
+    it('U2 (ruling 1: principal = user id) the key belongs to the user, not to the session: a second session of the same user replays', async () => {
       const key = newKey();
       const body = brandBody('SYNTHETIC two sessions');
       const second = `SYN-A-editor-second-${newKey()}`;
@@ -165,23 +170,29 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       expect(p.calls.createBrand).toBe(1);
       const ok = res.filter((r) => r.status === 201);
       expect(ok.length).toBeGreaterThanOrEqual(1);
+      // Ruling 3 and 7: exactly one original (no replay header); every other 201 is a replay of it.
+      expect(ok.filter((r) => r.headers['idempotent-replayed'] === undefined)).toHaveLength(1);
+      const original = ok.find((r) => r.headers['idempotent-replayed'] === undefined)!;
       for (const r of ok) {
-        expect(r.body).toEqual(ok[0]!.body);
-        expect(r.headers['location']).toBe(ok[0]!.headers['location']);
+        expect(r.body).toEqual(original.body);
+        expect(r.headers['location']).toBe(original.headers['location']);
+        if (r !== original) expect(r.headers['idempotent-replayed']).toBe('true');
       }
       for (const r of res.filter((r) => r.status !== 201)) {
-        // The contract is silent on a duplicate that arrives while the original is still running (question Q-3).
+        // Ruling 3: a lock-timeout loser is 409 idempotency_conflict, retryable true.
         expect(r.status, r.text).toBe(409);
-        expect(['idempotency_conflict', 'conflict']).toContain(r.body.error.code);
+        expect(r.body.error.code).toBe('idempotency_conflict');
+        expect(r.body.error.category).toBe('conflict');
+        expect(r.body.error.retryable).toBe(true);
         await expectValidEnvelope(r.body, 'X1 in-flight duplicate');
         expect(r.text).not.toContain(key);
-        expect(r.text).not.toContain(ok[0]!.body.id);
+        expect(r.text).not.toContain(original.body.id);
       }
       expect(keyRows(w.A.id, key)).toHaveLength(1);
       // Settled: the record is complete and replays.
       const after = await post(p, aPath(), { token: w.A.editor.token, key, body });
       expect(after.status).toBe(201);
-      expect(after.body).toEqual(ok[0]!.body);
+      expect(after.body).toEqual(original.body);
       expect(after.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(1);
     });
@@ -204,7 +215,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
         const r: J = res[i];
         if (sent[i]!.name !== winnerName) {
           expect(r.status, `the body that lost must not succeed: ${r.text}`).toBe(409);
-          expect(['idempotency_conflict', 'conflict']).toContain(r.body.error.code);
+          expect(r.body.error.code).toBe('idempotency_conflict');
         }
       }
     });

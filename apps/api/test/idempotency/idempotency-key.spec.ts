@@ -1,6 +1,11 @@
 // BE-007 QA part (QA-first, risk: medium): the Idempotency-Key contract on one principal. NFR-IDEM-02, Q-I3-1, DoD B4.
 // Same key + same body replays; same key + different body is 409 idempotency_conflict; a missing or malformed key is 422.
 // Bodies are compared as parsed JSON, not byte for byte: the schema stores the response as jsonb, which reorders keys.
+// RULINGS (bp-architect's engineering interpretations of the contract and schema, NOT the owner's; the owner can overrule on review):
+// (1) principal = user id; (2) fingerprint = method + concrete path + canonical body, so another path or workspace is 409 idempotency_conflict;
+// (3) in-flight duplicate: replay of the winner or 409 idempotency_conflict retryable:true; (4) only 2xx is stored, a 4xx/5xx releases the key;
+// (5) 409 category conflict, retryable false for a mismatch; (6) operations that do not declare the key ignore it (spec §2.5.2);
+// (7) Idempotent-Replayed: true on replays, absent on originals.
 // Written blind from openapi.yaml (line 23; components.parameters.IdempotencyKey; ErrorCode) and NFR-IDEM-02. SYNTHETIC data.
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
@@ -42,7 +47,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       const body = brandBody('SYNTHETIC replay brand');
       const first = await post(p, path(), { token: A(), key, body });
       expect(first.status, first.text).toBe(201);
-      expect(first.headers['idempotent-replayed']).not.toBe('true');
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
       const second = await post(p, path(), { token: A(), key, body });
       expect(second.status, second.text).toBe(201);
       expect(second.body).toEqual(first.body);
@@ -59,6 +64,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       const sourcePath = `/brands/${w.A.ws}/knowledge-sources`; // any uuid: the stub does not look at it
       const first = await post(p, sourcePath, { token: A(), key, body });
       expect(first.status, first.text).toBe(202);
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
       expect(first.headers['location']).toMatch(/^\/api\/v1\/jobs\/job_[0-9A-Za-z]+$/);
       const second = await post(p, sourcePath, { token: A(), key, body });
       expect(second.status, second.text).toBe(202);
@@ -140,7 +146,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       const e = res.body.error;
       expect(e.code).toBe('idempotency_conflict');
       expect(e.category).toBe('conflict');
-      expect(e.retryable).toBe(false);
+      expect(e.retryable).toBe(false); // ruling 5: a mismatch is not retryable
       expect(typeof e.message === 'string' && e.message.length > 0).toBe(true);
       expect(e.correlation_id).toBe(res.headers['x-correlation-id']);
       await expectValidEnvelope(res.body, 'C1 409');
@@ -299,7 +305,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       expect(res.status, res.text).toBe(201);
       expect(p.calls.createBrandProfileVersion).toBe(1);
     });
-    it('N2 a key sent to such an operation is ignored: the same key twice runs the handler twice and never replays', async () => {
+    it('N2 (ruling 6, spec §2.5.2) a key sent to such an operation is ignored: the same key twice runs the handler twice and never replays', async () => {
       const key = newKey();
       const one = await sendProfile({ 'Idempotency-Key': key });
       const two = await sendProfile({ 'Idempotency-Key': key });
@@ -311,7 +317,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
   });
 
   describe('a failed handler', () => {
-    it('F1 a handler fault is a 500 envelope with no key or body in it, and a retry with the same key is not answered 409 idempotency_conflict and does not hang', async () => {
+    it('F1 a handler fault is a 500 with no key or body in it; nothing is stored, the key is released, and a retry with the same key and body runs again and succeeds (ruling 4)', async () => {
       const key = newKey();
       const body = brandBody(`CANARY-FAULT-${newKey()}`);
       p.failNext = true;
@@ -319,9 +325,26 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       expect(failed.status).toBe(500);
       expect(JSON.stringify([failed.body, failed.headers])).not.toContain(key);
       expect(JSON.stringify([failed.body, failed.headers])).not.toContain(body.name);
+      expect(keyRows(w.A.id, key)).toHaveLength(0);
       const retry = await post(p, path(), { token: A(), key, body });
-      expect(retry.status, retry.text).not.toBe(409);
-      expect([201, 500]).toContain(retry.status);
+      expect(retry.status, retry.text).toBe(201);
+      expect(retry.headers['idempotent-replayed']).toBeUndefined();
+      expect(p.calls.createBrand).toBe(2);
+    });
+
+    it('F2 a 4xx is not stored either: a validation failure with a key, then a valid request with the same key, runs and is 201 (ruling 4)', async () => {
+      const key = newKey();
+      const bad = await post(p, path(), { token: A(), key, body: {} });
+      expect(bad.status).toBe(422);
+      expect(keyRows(w.A.id, key)).toHaveLength(0);
+      const good = await post(p, path(), {
+        token: A(),
+        key,
+        body: brandBody('SYNTHETIC after 422'),
+      });
+      expect(good.status, good.text).toBe(201);
+      expect(good.headers['idempotent-replayed']).toBeUndefined();
+      expect(p.calls.createBrand).toBe(1);
     });
   });
 
@@ -339,17 +362,14 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
         key,
         body: pauseBody('SYNTHETIC reason'),
       });
-      expect(pause.headers['location']).not.toBe(brand.headers['location']);
+      // Ruling 2: the fingerprint holds method and path, so another operation under the same key is a conflict; nothing runs.
+      expect(pause.status, pause.text).toBe(409);
+      expect(pause.body.error.code).toBe('idempotency_conflict');
+      expect(pause.body.error.category).toBe('conflict');
+      expect(pause.body.error.retryable).toBe(false);
       expect(pause.text).not.toContain(brand.body.id);
-      // Either the key is per operation (a fresh 201 Pause that ran) or per principal (409 idempotency_conflict, nothing ran).
-      if (pause.status === 201) {
-        expect(pause.body.scope).toBeDefined();
-        expect(p.calls.createPause).toBe(1);
-      } else {
-        expect(pause.status).toBe(409);
-        expect(pause.body.error.code).toBe('idempotency_conflict');
-        expect(p.calls.createPause).toBe(0);
-      }
+      expect(pause.headers['location']).toBeUndefined();
+      expect(p.calls.createPause).toBe(0);
       expect(p.calls.createBrand).toBe(1);
     });
 
@@ -358,10 +378,13 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       const body = brandBody('SYNTHETIC cross-path');
       const first = await post(p, brandsPath(w.A.ws), { token: A(), key, body });
       const other = await post(p, brandsPath(w.A.ws2!), { token: A(), key, body });
+      // Ruling 2: same key and body on another workspace path is a different request: 409, nothing runs.
+      expect(other.status, other.text).toBe(409);
+      expect(other.body.error.code).toBe('idempotency_conflict');
+      expect(other.body.error.retryable).toBe(false);
       expect(other.text).not.toContain(first.body.id);
-      expect(other.headers['idempotent-replayed']).not.toBe('true');
-      expect([201, 409]).toContain(other.status);
-      if (other.status === 201) expect(other.body.workspace_id).toBe(w.A.ws2);
+      expect(other.headers['idempotent-replayed']).toBeUndefined();
+      expect(p.calls.createBrand).toBe(1);
     });
   });
 });
