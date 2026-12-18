@@ -199,7 +199,7 @@ describe.skipIf(SKIPPED)('BE-004 tenancy: cross-tenant ids return 404 (S09.1 L1,
   });
 
   // QA-018 for getWorkspace: ETag present, stable while unchanged, changes when the row changes. The row is changed by SQL
-  // (updateWorkspace is not built yet), bumping `version` as a write through the API would.
+  // (updateWorkspace is not built yet), bumping `version` and `updated_at` as a write through the API would (PR #35 nit).
   it('QA-018: getWorkspace 200 carries an ETag', async () => {
     const res = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
     expect(res.status).toBe(200);
@@ -218,7 +218,7 @@ describe.skipIf(SKIPPED)('BE-004 tenancy: cross-tenant ids return 404 (S09.1 L1,
     const a = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
     expect(a.status).toBe(200);
     psqlOk(
-      `UPDATE workspaces SET name = 'SYNTHETIC renamed', version = version + 1 WHERE id = '${w.A.ws}'`,
+      `UPDATE workspaces SET name = 'SYNTHETIC renamed', version = version + 1, updated_at = now() WHERE id = '${w.A.ws}'`,
     );
     const b = await get(app, `/workspaces/${w.A.ws}`, w.A.editor.token);
     expect(b.status).toBe(200);

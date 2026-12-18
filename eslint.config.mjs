@@ -2,6 +2,33 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const dbBoundaryMessage =
+  'Database-pool access is allowed only inside apps/api/src/platform/database (SEC-POOL). Inject RequestDb so queries run in the request-scoped tenant transaction.';
+
+const pgModule = '/^pg($|[-/])/';
+// Covers @Inject(PG_POOL), namespace access (db.PG_POOL), re-exports and the string token; also createPool, which
+// builds a raw pool, and require()/import() of the driver in string or template-literal form.
+const poolSyntax = [
+  { selector: "Identifier[name='PG_POOL']", message: dbBoundaryMessage },
+  { selector: "Identifier[name='createPool']", message: dbBoundaryMessage },
+  { selector: "Literal[value='PG_POOL']", message: dbBoundaryMessage },
+  {
+    selector: `CallExpression[callee.name='require'] > Literal.arguments:first-child[value=${pgModule}]`,
+    message: dbBoundaryMessage,
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child[quasis.0.value.cooked=${pgModule}]`,
+    message: dbBoundaryMessage,
+  },
+  { selector: `ImportExpression > Literal.source[value=${pgModule}]`, message: dbBoundaryMessage },
+  {
+    selector: `ImportExpression > TemplateLiteral.source[quasis.0.value.cooked=${pgModule}]`,
+    message: dbBoundaryMessage,
+  },
+];
+// DB_CONFIG carries the database URL, which is enough to build a raw pool.
+const dbConfigSyntax = [{ selector: "Identifier[name='DB_CONFIG']", message: dbBoundaryMessage }];
+
 export default tseslint.config(
   {
     ignores: [
@@ -40,6 +67,47 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    // SEC-POOL (bp-security F6 on PR #38): the PG_POOL token and the `pg` driver belong to apps/api/src/platform/database
+    // only. A module that injects the pool or imports `pg` can query outside the request-scoped tenant transaction
+    // (RequestDb, BE-004): no app.tenant_id, no `closed` flag, no rollback guarantee. Modules take RequestDb instead.
+    // This block restates the AC-37 pattern because a later block replaces an earlier block's rule options.
+    files: ['apps/api/src/**/*.{ts,mts,cts}'],
+    ignores: ['apps/api/src/platform/database/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['pg', 'pg-pool', 'pg-native'].map((name) => ({
+            name,
+            message: dbBoundaryMessage,
+          })),
+          patterns: [
+            {
+              group: [
+                '**/contracts/src/generated',
+                '**/contracts/src/generated/**',
+                '@brandpilot/contracts/src/**',
+              ],
+              message:
+                'Import generated contract code through the package exports (@brandpilot/contracts/zod, /types, /client, /operations), not by path into src/generated.',
+            },
+            { group: ['pg/**', 'pg-pool/**', 'pg-native/**'], message: dbBoundaryMessage },
+            { group: ['**/pool.token', '**/pool.token.*'], message: dbBoundaryMessage },
+          ],
+        },
+      ],
+      'no-restricted-syntax': ['error', ...poolSyntax, ...dbConfigSyntax],
+    },
+  },
+  {
+    // The API shell reads DB_CONFIG once at boot (main.ts: the DATABASE_URL check). It is the only file outside
+    // platform/database that may; every other restriction above still applies to it.
+    files: ['apps/api/src/main.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...poolSyntax],
     },
   },
 );
