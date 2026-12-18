@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { defer, firstValueFrom, type Observable } from 'rxjs';
 import type pg from 'pg';
 import { UnauthenticatedError } from '../contract/errors';
+import { RELEASE, writeRecord } from '../contract/telemetry';
 import { PG_POOL } from './pool.token';
 import { PUBLIC_ROUTE_METADATA } from './public.decorator';
 import {
@@ -62,6 +63,16 @@ export class TenantTransactionInterceptor implements NestInterceptor {
     const client = await this.pool.connect();
     let broken = false;
     let ctx: RequestContext | undefined;
+    // While checked out nothing else listens to the client: an 'error' event (backend terminated, idle-in-transaction
+    // timeout, lost network) would be an uncaught exception that kills the process for every tenant. Record only THAT it
+    // happened (never the message: it can hold SQL, tenant data or the connection string); the request then fails with
+    // the generic 500 and the connection is destroyed, never returned to the pool.
+    const onClientError = (): void => {
+      if (!broken) writeRecord({ event: 'db.client_error', level: 'error', release: RELEASE });
+      broken = true;
+      if (ctx) ctx.broken = true;
+    };
+    client.on('error', onClientError);
     try {
       await client.query('BEGIN');
       const found = await client.query<{ session_id: string; tenant_id: string; user_id: string }>(
@@ -83,6 +94,7 @@ export class TenantTransactionInterceptor implements NestInterceptor {
         headers: new Map(),
         closed: false,
         poisoned: false,
+        broken,
       };
       ctx = bound;
       const result = await runInRequestContext(bound, () =>
@@ -90,7 +102,7 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       );
       // Check (b), last line of defence: a handler that swallowed a refusal, or changed the tenant in a way no per-query
       // check saw, cannot commit.
-      if (bound.poisoned) throw new TenantContextIntegrityError();
+      if (bound.poisoned || broken) throw new TenantContextIntegrityError();
       // Close the gate FIRST: a query a handler left unawaited can no longer enter between this check and COMMIT.
       bound.closed = true;
       await verifyBinding(bound);
@@ -99,10 +111,13 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       for (const [name, value] of bound.headers) res.setHeader(name, value);
       return result;
     } catch (e) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        broken = true; // the connection is in an unknown state: destroy it rather than return it to the pool
+      // A dead connection cannot roll back (the server already ended the transaction): do not wait on it.
+      if (!broken) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          broken = true; // the connection is in an unknown state: destroy it rather than return it to the pool
+        }
       }
       throw e;
     } finally {
@@ -118,6 +133,9 @@ export class TenantTransactionInterceptor implements NestInterceptor {
           broken = true;
         }
       }
+      // A healthy client goes back with the pool's own idle listener; a failed one keeps ours (its socket may still emit
+      // a late 'error') and the pool destroys it.
+      if (!broken) client.removeListener('error', onClientError);
       client.release(broken);
     }
   }
