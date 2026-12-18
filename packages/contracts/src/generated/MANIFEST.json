@@ -1,7 +1,7 @@
 {
   "contract": {
     "path": "docs/03-build-pack/contracts/openapi.yaml",
-    "sha256": "afb8e099f76d4d0457dcb17e84bd1c122c8afed265fb5d855a4e465467638e5f"
+    "sha256": "b13b64d2c80583f03c5a123d01b212a6c8eee950bc220c9fdc9c8f8c99b42bb1"
   },
   "generators": [
     "@redocly/cli@2.91.0",
@@ -14,9 +14,9 @@
     "docs/03-build-pack/contracts/redocly.generate.yaml": "be870d3ba27369b90733f3320a78d3f69217cfbbdda8779c2c9b37393e8ed59d"
   },
   "files": {
-    "operations.gen.ts": "cd0d2cadf53068d40b8b205e15d44bba4099da6b22b691913998c70af7193c22",
-    "type-conformance.gen.ts": "4c8d05384cada31938d727e0ee66fe8e9bca5e0fa34f2626fbecda950e94ae32",
-    "types.gen.ts": "3f1e45565ee8baca0e49c0720ec6d986951454a17fff109d3d6ce54acec91a6b",
-    "zod.gen.ts": "968926d0a89f429d068685d68c89c7a93e3b35de7fed3ee3467d0e863a2ec18d"
+    "operations.gen.ts": "c4addf18345d0347f4a97958e5eaa13624ab52257917f0669c29830667fc1f2e",
+    "type-conformance.gen.ts": "06fe9e971bd464a1b6a6ef9b3264f33d218cdb12f4858f3080e9fbe89971deb6",
+    "types.gen.ts": "0176e2a00d61489d4a19ae21a40b2a8cc79823ac3d3aa2af82626ab1153f1dac",
+    "zod.gen.ts": "31a36d08b42251146ce718a2696ab99841d14d260a28678fe3a9471d124c9a28"
   }
 }
