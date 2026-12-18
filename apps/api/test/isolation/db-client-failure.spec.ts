@@ -16,7 +16,7 @@
 //   5. no SQL text and no tenant data in the logs.
 import type { INestApplication } from '@nestjs/common';
 import type pg from 'pg';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PG_POOL } from '../../src/platform/database';
 import { bootApp, get, internals } from '../support/app';
 import { SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
@@ -78,8 +78,33 @@ const envelopeOk = (res: { status: number; body: unknown }) => {
 describe.skipIf(SKIPPED)('BE-004c: the API survives a database client dying', () => {
   let w: World;
   let app: INestApplication | undefined;
+  // A crash that lands AFTER the last test (a late client error) would be lost when the worker exits, so the file records
+  // every uncaught error itself and `afterAll` drains briefly, then asserts none arrived. (`contained` restores these.)
+  const lateUncaught: string[] = [];
+  let savedLate:
+    { u: NodeJS.UncaughtExceptionListener[]; r: NodeJS.UnhandledRejectionListener[] } | undefined;
   beforeAll(() => {
     w = seedWorld();
+    savedLate = {
+      u: process.listeners('uncaughtException'),
+      r: process.listeners('unhandledRejection'),
+    };
+    process.removeAllListeners('uncaughtException');
+    process.removeAllListeners('unhandledRejection');
+    process.on('uncaughtException', (e) => lateUncaught.push(String(e)));
+    process.on('unhandledRejection', (e) => lateUncaught.push(`rejection: ${String(e)}`));
+  });
+  afterAll(async () => {
+    await app?.close().catch(() => {});
+    await sleep(1500);
+    process.removeAllListeners('uncaughtException');
+    process.removeAllListeners('unhandledRejection');
+    for (const l of savedLate?.u ?? []) process.on('uncaughtException', l);
+    for (const l of savedLate?.r ?? []) process.on('unhandledRejection', l);
+    expect(
+      lateUncaught,
+      'no uncaught error outside a contained scenario, including after the last test',
+    ).toEqual([]);
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -204,6 +229,8 @@ describe.skipIf(SKIPPED)('BE-004c: the API survives a database client dying', ()
     async (_n, how) => {
       app = await bootApp();
       const pool = poolOf(app);
+      // Assumes PG_POOL is a raw `pg.Pool` (its `options.max` is read when a client is requested). If the pool is ever
+      // wrapped, this setup and the `totalCount` check below must change with it.
       (pool as unknown as { options: { max: number } }).options.max = 1;
       let pid1 = '';
       await inRequest(app, async (q) => {
@@ -241,6 +268,7 @@ describe.skipIf(SKIPPED)('BE-004c: the API survives a database client dying', ()
       vi.restoreAllMocks();
       expect(pids).toHaveLength(3);
       expect(pids, 'the dead connection (backend) is never used again').not.toContain(pid1);
+      // (same raw `pg.Pool` assumption as above: `totalCount` is the pool's own client count)
       expect(pool.totalCount, 'a one-connection pool').toBeLessThanOrEqual(1);
     },
   );
@@ -248,11 +276,17 @@ describe.skipIf(SKIPPED)('BE-004c: the API survives a database client dying', ()
   it('4: a backend killed while its client sits idle in the pool does not crash the process, and the next requests succeed', async () => {
     app = await bootApp();
     expect((await get(app, '/tenant', w.A.editor.token)).status).toBe(200); // a connection now sits idle in the pool
-    const { uncaught } = await contained(async () => {
-      psqlOk(
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'bp_test_app' AND datname = 'bp_api' AND pid <> pg_backend_pid()",
-      );
-    });
+    const { value: terminated, uncaught } = await contained(async () =>
+      Number(
+        psqlOk(
+          "SELECT count(*) FROM (SELECT pg_terminate_backend(pid) AS t FROM pg_stat_activity WHERE usename = 'bp_test_app' AND datname = 'bp_api' AND pid <> pg_backend_pid()) k WHERE t",
+        ),
+      ),
+    );
+    expect(
+      terminated,
+      'control: at least one idle backend was really terminated',
+    ).toBeGreaterThanOrEqual(1);
     expect(uncaught, 'nothing uncaught: the process stays up').toEqual([]);
     await bothTenantsStillServed(app);
   });
