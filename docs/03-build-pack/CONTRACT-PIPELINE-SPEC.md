@@ -713,8 +713,10 @@ these rules in order:
 2. **Abort-shaped.** Otherwise, if the value is a `DOMException` named `AbortError` or `TimeoutError`, re-throw it
    unchanged. It is never Offline.
 3. **Transport failure.** Otherwise, if the value is a `TypeError`, reject with a new `OfflineError` whose `cause` is
-   that value. A value counts as a `TypeError` if it is `instanceof TypeError`, or if it is an `Error` whose `name`
-   is `'TypeError'` (the second test catches errors from another realm). The Fetch standard reports every network
+   that value. A value counts as a `TypeError` only if both of these hold:
+   `Object.prototype.toString.call(value) === '[object Error]'` and `value.name === 'TypeError'`. This works across
+   realms, where `instanceof` does not. A plain object such as `{ name: 'TypeError' }` is not a `TypeError`. The
+   Fetch standard reports every network
    error as a `TypeError`. Browsers word the message differently ("Failed to fetch", "NetworkError when attempting
    to fetch resource.", "Load failed"), so the message is never inspected.
 4. **Anything else.** Re-throw the value unchanged. It is never Offline.
@@ -733,6 +735,14 @@ handling (§2.8 above) is preserved:
 - A non-2xx whose body fails to read, for example because the stream errors mid-body, is a body that is not a valid
   envelope. It becomes `ApiError` `internal_error` with the response's status. P-NET makes this explicit; today the
   read error escapes raw.
+- **Known limitation: look-alike transport failures.** Under the Fetch standard, some failures reject with the same
+  bare `TypeError` as a network failure, so they classify as Offline. They are a CORS block, a CSP block, a
+  mixed-content block, and a `TypeError` thrown by code inside the client's `fetch` wrapper.
+  - CORS does not arise in production, because the base URL `/api/v1` is same-origin.
+  - Three things bound the risk. First, the wrapper is one line (`globalThis.fetch(input)`). Second, CSP and
+    mixed-content blocks are deployment errors, and they show on every call, so they surface at once in
+    development and staging rather than intermittently. Third, misclassifying one as Offline only shows the Offline
+    copy with "Try again": no data is shown or lost, and nothing is retried automatically.
 - **Known limitation.** A 2xx whose body fails to read is outside I3-D9. It keeps its present behaviour: it rejects
   with the read error, unchanged. It is never `OfflineError`, and `ResourceState` shows it as Error.
 
@@ -744,8 +754,10 @@ handling (§2.8 above) is preserved:
   generic `internal_error` copy.
 - **No other test for Offline.** `ResourceState` and screens never decide Offline from `instanceof TypeError`, an
   error message, `navigator.onLine` or an HTTP status. No screen catches `TypeError` itself.
-- **Cancellation.** The data layer (P-02 and P-07's query set-up) does not pass a cancelled request to
-  `ResourceState` as an error. If one reaches it anyway, it is never shown as Offline.
+- **Cancellation.** The data layer (P-02 and P-07's query set-up) suppresses only the cancellations it started
+  itself, for example on unmount or a query-key change. It does not pass those to `ResourceState`. Any other
+  cancellation-shaped rejection that reaches `ResourceState` shows Error, never Offline and never silence. That
+  includes a `TimeoutError`, an `AbortError` the data layer did not start, and a custom abort reason.
 - **Forms.** In the form variant (`design/i3/00-shared.md` §3), a failed save shows the Offline banner for an
   `OfflineError` and the Error banner for anything else. Typed values are kept either way.
 
@@ -1194,14 +1206,14 @@ networking disabled (container run with `--network none`). The contract has only
 **AC-48 Every API route is a bound contract operation, and modules stay in their seats.** This text was amended by
 S-I3n on 2026-12-18, under owner ruling I3-W0-8. The history follows the rule.
 
-- **(a) Bound.** Every route handler that Nest registers from `apps/api/src` carries exactly one
-  `@ContractOperation('<operationId>')`. Its argument is an `operationId` in `openapi.yaml`. No route handler is
-  unbound.
+- **(a) Bound.** Every route handler that Nest registers from `apps/api/src` is bound, by
+  `@ContractOperation('<operationId>')`, to exactly one `operationId`, and that `operationId` is in `openapi.yaml`.
+  No route handler is unbound.
 - **(b) Bound once.** No `operationId` is bound by more than one route handler anywhere in `apps/api/src`.
 - **(c) Seated modules.** `apps/api/src/modules/` contains only directories. Each is named in a `CLAUDE.md` §3 row of
   the form `apps/api/src/modules/{...}`. A file directly in `modules/`, or a directory not named there, fails.
-- **(d) Web.** `apps/web/src` gains no feature or screen: there is no `features/`, `screens/` or `pages/` directory.
-  This sentence is unchanged from the original wording; see the open question under "History".
+- **(d) Web.** `apps/web/src` gains no feature or screen. This is the original sentence, unchanged. I3-W0-8 covers
+  only what BE-004 changed; any change to this sentence needs its own owner ruling.
 
 (a) and (b) apply to every registered route, whichever file declares it. Three checks test them:
 - the static test in `tests/contracts/repo.test.ts`, which reads the source;
@@ -1216,11 +1228,14 @@ S-I3n on 2026-12-18, under owner ruling I3-W0-8. The history follows the rule.
    a binding, so it can make an unbound route look bound. A commented-out route decorator also changes the count.
 3. **File names.** Only files named `*.controller.ts` are scanned, so a controller in a file with another name is
    not checked.
+4. **A second decorator on the same handler.** The test compares the number of route decorators with the number of
+   bindings in a file. Two `@ContractOperation` decorators on one handler can offset an unbound handler elsewhere in
+   the same file.
 
-The runtime checks cover all three. The §2.5.1 registry refuses an unbound route, and a second handler for one
+The runtime checks cover all four. The §2.5.1 registry refuses an unbound route, and a second handler for one
 `operationId`, whatever the file. It reads metadata, not text. AC-4 compares the full production route table with
 the implemented list and with the contract. The static test is an early warning; the runtime checks enforce the
-rule. `bp-qa` owes one of two things: a fix to the static test for these three gaps, or a note in the test that it
+rule. `bp-qa` owes one of two things: a fix to the static test for these four gaps, or a note in the test that it
 relies on AC-3 and AC-4 for them. Until then they stay listed here.
 
 **History.**
@@ -1238,11 +1253,9 @@ relies on AC-3 and AC-4 for them. Until then they stay listed here.
 - **Owner ruling I3-W0-8 (2026-12-18).** The ruling says "Record the normative `CONTRACT-PIPELINE-SPEC.md` §3.8
   amendment in **S-I3n**, rather than treating it as a new product decision in `DECISIONS.md`." The text above is
   that amendment. The ruling is in PR #40, which is open. It is not yet on `main`; see `CLAUDE.md` §4.10b.
-- **Open question for the owner: (d).** BE-004 left the web half unchanged, and I3-W0-8 does not address it. P-03a
-  (W1) creates `apps/web/src/features/auth`, the first path under `features/` that `CLAUDE.md` §3 assigns. At that
-  point (d) fails for the same reason the API half did. The proposed replacement mirrors (c):
-  `apps/web/src/features/` contains only the directories that `CLAUDE.md` §3 names, and there is no `screens/` or
-  `pages/` directory. It needs the owner's ruling before P-03a.
+- **The web sentence (d)** is unchanged, as it was in BE-004's test. The test reads it as "no `features/`,
+  `screens/` or `pages/` directory", so it will fail at P-03a (`features/auth`). A proposal is with the owner in
+  PR #42, and it must be ruled before P-03a.
 
 **AC-49 Production dependencies.** `pnpm audit --prod --audit-level high` stays green. The new production
 dependencies are exactly `zod` and `openapi-fetch` (through `@brandpilot/contracts`); every generator is a
@@ -1642,8 +1655,8 @@ options. Each case below rejects with a value for which `isOfflineError` is `fal
   `new DOMException('SYNTHETIC', 'AbortError')`: the rejection is that same object.
 
 **AC-73 Other rejections pass through, and nothing is latched.** **(neg)** The stub rejects, in turn, with
-`new Error('SYNTHETIC')`, `new RangeError('SYNTHETIC')`, `new DOMException('SYNTHETIC', 'SecurityError')` and the
-string `'SYNTHETIC'`. Each call rejects with that same value (`toBe`), and `isOfflineError` is `false`.
+`new Error('SYNTHETIC')`, `new RangeError('SYNTHETIC')`, `new DOMException('SYNTHETIC', 'SecurityError')`, the
+plain object `{ name: 'TypeError' }` and the string `'SYNTHETIC'`. Each call rejects with that same value (`toBe`), and `isOfflineError` is `false`.
 - **Not latched.** A call that gave `OfflineError` is followed by a call whose stub returns a valid `200`; the second
   call resolves.
 - **`navigator.onLine` ignored.** With `navigator.onLine` stubbed to `false`, a `200` resolves. With it stubbed to
@@ -1652,17 +1665,38 @@ string `'SYNTHETIC'`. Each call rejects with that same value (`toBe`), and `isOf
   `ApiError`, `new TypeError('Failed to fetch')`, `new DOMException('x', 'AbortError')`, `new Error()`,
   `{ name: 'OfflineError' }`, `null`, `undefined` and `'OfflineError'`.
 
-**AC-74 `ResourceState` shows Offline only for the typed error (C-02a).** Render `ResourceState` with each rejection
-value below and a retry spy.
-- **Offline.** An `OfflineError`, produced by the client through the AC-70 stub, gives `data-state="offline"`. The
-  heading "You're offline." from `design/i3/00-shared.md` §3 is shown, and "Try again" calls the retry spy once.
+**AC-74 `ResourceState` shows Offline only for the typed error (C-02a).**
+
+**Harness.** `ResourceState` is `apps/web/src/ui/ResourceState.tsx`, built by C-02a (`apps/web/src/ui/`, `CLAUDE.md`
+§3). Its test is `apps/web/src/ui/ResourceState.spec.tsx`, owned by `bp-qa`.
+- **Why a DOM.** The web Vitest environment today is `node`, with no DOM library; `App.spec.tsx` uses
+  `renderToString`. AC-74 needs a DOM to click.
+- **DOM.** The spec file selects jsdom with the per-file pragma `// @vitest-environment jsdom`, so
+  `apps/web/vitest.config.mts` (`bp-qa`'s) needs no change. If `bp-qa` prefers a config-level environment, that
+  change is theirs.
+- **Packages.** It needs three devDependencies in `apps/web/package.json`, which `bp-frontend-platform` owns: `jsdom`,
+  `@testing-library/react` and `@testing-library/user-event`, each at an exact version, with the lockfile in the
+  same PR. `bp-frontend-platform` adds them in P-NET, which merges before C-02a. If P-NET has merged without them,
+  they are added in C-02a with a `Handoff:` line.
+- **Fixtures.** `bp-ux`'s `design/i3/00-shared.md` §3 is the source of the Offline copy, and the test reads the
+  expected strings from there. The spec does not restate or fix that wording.
+
+**Cases.** Render `ResourceState` with each rejection value below and a retry spy (`vi.fn()`).
+- **Offline.** An `OfflineError`, produced by the client through the AC-70 stub, gives `data-state="offline"`.
+  - The Offline heading of `design/i3/00-shared.md` §3 is shown.
+  - `await userEvent.click(screen.getByRole('button', { name: 'Try again' }))` calls the retry spy exactly once,
+    with no arguments.
 - **Error.** These give `data-state="error"` and no Offline copy:
   - an `ApiError` for `500`, `503`, `504`, `422 validation_failed` and `internal_error`;
   - a raw `new TypeError('Failed to fetch')` passed directly, which shows that the state keys on the typed error and
     not on `TypeError`;
   - `new Error('SYNTHETIC')` and the string `'SYNTHETIC'`.
-- **End to end.** On one I-3 screen that loads through `api`, stubbing `fetch` to reject with a `TypeError` shows
-  Offline, and a `503` envelope shows Error.
+- **End to end.** The screen is the workspace landing (`design/i3/02-workspace-landing.md`, P-07), which loads
+  `getMe` through `api` inside `ResourceState`.
+  - Stubbing `fetch` to reject with `new TypeError('Failed to fetch')` gives `data-state="offline"`.
+  - A `503` envelope gives `data-state="error"`.
+  - Until P-07's screen exists, C-02a's spec runs the same two cases on a test-only component. It renders
+    `ResourceState` around `api.GET('/health')`. P-07 then repeats the cases on the real screen.
 - **Static.** Outside `apps/web/src/app/api/`, no source file under `apps/web/src` contains `instanceof TypeError`,
   `'Failed to fetch'` or `navigator.onLine`. Test files are excluded. This holds until a spec amendment allows it.
 
@@ -1844,9 +1878,18 @@ Removed or weakened: none. No AC changes; the amendment brings §2.5.4 and §6.2
 - **Changed (AC-48):** the scaffold-era absence rule is replaced by the structural rule that BE-004 put into
   `tests/contracts/repo.test.ts` (`caf6756`, PR #35): every route is bound once to a real `operationId`, and modules
   sit only in their `CLAUDE.md` §3 directories. The original wording, the reason for the change and the ruling are in
-  AC-48's "History". The static test's three known gaps are listed there, owed to `bp-qa`. The web sentence (d) is
-  unchanged and has an open question for the owner.
+  AC-48's "History". The static test's four known gaps are listed there, owed to `bp-qa`. The web sentence (d) is
+  unchanged; a proposal for it is with the owner (PR #42) and must be ruled before P-03a.
 - **Changed:** the R1 row and the traceability row for AC-48, and the CP-R11 mitigation.
+- **Review round 1 (bp-reviewer, PR #42):**
+  - the cross-realm `TypeError` test now uses `Object.prototype.toString`, and AC-73 adds a plain-object case;
+  - the look-alike transport failures (CORS, CSP, mixed content, the wrapper) are a known limitation, with what bounds
+    the risk;
+  - AC-74 is runnable: the jsdom pragma, the packages and who adds them, an exact "Try again", and the end-to-end
+    screen;
+  - only cancellations the data layer started itself are suppressed, and a `TimeoutError` shows Error;
+  - AC-48 (a) is reworded, and the static test has a fourth gap;
+  - AC-48 (d) is restored to the original sentence, and its proposal moved to the PR.
 
 Removed or weakened, disclosed: AC-48 no longer forbids application controllers or module directories. That is the
 weakening BE-004 already made in the test and disclosed in PR #35; this amendment only makes the spec say the same.
