@@ -5,7 +5,8 @@
 // It stops only that container, by exact name.
 //
 // Never skips silently (delivery-lead ruling): Docker missing => the project FAILS, unless BP_DB_TESTS=skip is set
-// explicitly, in which case one loud line is printed. Nothing in the `verify` job sets that variable.
+// explicitly, in which case one loud line is printed. Nothing in the `verify` job sets that variable, and the skip is
+// refused outright when GITHUB_ACTIONS=true (QA-I3o).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,8 +27,8 @@ declare module 'vitest' {
   }
 }
 
-/** Number of tests in test/isolation (71) and test/idempotency (41, BE-007 QA part). A dropped or silently skipped test fails the run (checked in teardown). */
-export const EXPECTED_DB_TESTS = 112;
+/** Number of tests in test/isolation (98: 71 + 6 repository L2 + 21 RLS write paths) and test/idempotency (42: BE-007 QA part 41 + F2 from QA-I3o). A dropped or silently skipped test fails the run (checked in teardown). */
+export const EXPECTED_DB_TESTS = 140;
 export const DB_NAME = 'bp_api';
 
 const REPO = resolve(__dirname, '../../../..');
@@ -56,6 +57,13 @@ export default async function setup(project: TestProject): Promise<(() => void) 
     );
   }
   const skipValue = process.env.BP_DB_TESTS;
+  // QA-I3o item 4 (bp-reviewer hardening on PR #34): GitHub Actions' own jobs have Docker and must run the db tests. The
+  // fresh-checkout container (no Docker, CI=true) is not GitHub Actions, so it can still skip, loudly.
+  if (skipValue === 'skip' && process.env.GITHUB_ACTIONS === 'true') {
+    throw new Error(
+      'BP_DB_TESTS=skip is refused when GITHUB_ACTIONS=true: a CI job must run the database-backed tests, not skip them',
+    );
+  }
   if (skipValue === 'skip') {
     console.warn(
       '\n!!! BP_DB_TESTS=skip: the DATABASE-BACKED ISOLATION TESTS (apps/api/test/isolation) ARE NOT RUNNING IN THIS RUN !!!\n',
