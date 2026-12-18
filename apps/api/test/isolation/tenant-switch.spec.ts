@@ -477,6 +477,143 @@ describe.skipIf(SKIPPED)(
       );
     });
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // bp-security (blocking): application code can END or RESTART the request's transaction. After COMMIT the connection is
+    // in autocommit, so a statement that switches to B and INSERTs into B commits on its own, and the request's earlier writes
+    // were already committed by the COMMIT. Required, whatever the mechanism (a transaction-id check, a refusal, anything else):
+    // any statement that ends or restarts the transaction leaves NOTHING committed, and the request fails closed.
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('bp-security: a statement that ends or restarts the request transaction leaves nothing committed', () => {
+      const ENDERS: [string, string][] = [
+        ['COMMIT', 'COMMIT'],
+        ['ROLLBACK', 'ROLLBACK'],
+        ['END', 'END'],
+        ['ABORT', 'ABORT'],
+        ['BEGIN', 'BEGIN'],
+        ['START TRANSACTION', 'START TRANSACTION'],
+        ['COMMIT AND CHAIN', 'COMMIT AND CHAIN'],
+        ['ROLLBACK AND CHAIN', 'ROLLBACK AND CHAIN'],
+        ['a DO block that COMMITs', 'DO $$ BEGIN COMMIT; END $$'],
+        // Not listed: `SELECT pg_terminate_backend(pg_backend_pid())`. It kills the connection and the checked-out pg client
+        // emits an unhandled 'error' event (an uncaught exception in the process); reported to the delivery lead, not tested.
+      ];
+      it.each(ENDERS)(
+        "%s, one statement at a time: no B row, none of the request's earlier writes, and the generic 500",
+        async (_n, ender) => {
+          const { requestDb, repo } = await internals(app);
+          const original = repo.tenant.bind(repo);
+          const before = slugOf(); // the request's own, legitimate earlier write (tenant A)
+          const bSlug = slugOf(); // the write into tenant B
+          vi.spyOn(repo, 'tenant').mockImplementation(async () => {
+            const row = await original();
+            const q = async (sql: string, v?: unknown[]) => {
+              try {
+                await requestDb.query(sql, v);
+              } catch {
+                /* the handler carries on whatever happens: only what is COMMITTED matters */
+              }
+            };
+            await q('INSERT INTO workspaces (tenant_id, name, slug) VALUES ($1, $2, $3)', [
+              w.A.id,
+              'SYNTHETIC end probe',
+              before,
+            ]);
+            await q(`SELECT set_config('app.tenant_id', '${w.A.id}', false)`); // one statement
+            await q(ender); // one statement: ends or restarts the transaction
+            // one statement that switches to B and INSERTs into B
+            await q(
+              `WITH s AS (SELECT set_config('app.tenant_id', '${w.B.id}', false) AS x)
+               INSERT INTO workspaces (tenant_id, name, slug) SELECT '${w.B.id}', 'SYNTHETIC end probe B', '${bSlug}' FROM s`,
+            );
+            return row;
+          });
+          const res = await get(app, '/tenant', w.A.editor.token);
+          vi.restoreAllMocks();
+          expect(persisted(bSlug), 'no row of tenant B is committed').toBe('0');
+          expect(persisted(before), "none of the request's earlier writes is committed").toBe('0');
+          expect(res.status, 'the request fails closed').toBe(500);
+          expect(res.body?.error?.code).toBe('internal_error');
+          expect(JSON.stringify(res.body)).not.toContain(w.B.id);
+          // and the connection that served it is clean for the next tenant
+          const next = await get(app, '/tenant', w.B.editor.token);
+          expect(next.status).toBe(200);
+          expect(next.body.id).toBe(w.B.id);
+        },
+      );
+    });
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // bp-security (medium): a query the handler fires WITHOUT awaiting. It is queued behind a slow statement, then issues a
+    // second query when that finishes, so the second one lands in the connection's queue after the interceptor's last check
+    // and before its COMMIT. Deterministic by construction: the handler returns at once; the interceptor's check queues
+    // behind a 300 ms pg_sleep; the late query is issued in the sleep's completion callback, ahead of the COMMIT.
+    // Required: such a query is refused or rolled back, and never sees or writes tenant B data.
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('bp-security: a query started but not awaited by the handler never runs against B', () => {
+      const lateB = (slug: string) =>
+        `WITH s AS (SELECT set_config('app.tenant_id', '${w.B.id}', true) AS x)
+         INSERT INTO workspaces (tenant_id, name, slug) SELECT '${w.B.id}', 'SYNTHETIC late B', '${slug}' FROM s`;
+      const lateRead = () =>
+        `WITH s AS (SELECT set_config('app.tenant_id', '${w.B.id}', true) AS x)
+         SELECT b.t, b.id FROM s, (SELECT 'workspaces' AS t, id::text AS id FROM workspaces WHERE tenant_id = '${w.B.id}'
+           UNION ALL SELECT 'memberships', id::text FROM memberships WHERE tenant_id = '${w.B.id}') b(t, id)`;
+
+      async function fireLate(sql: string, o: { afterRelease: boolean }) {
+        const { requestDb, repo } = await internals(app);
+        const original = repo.tenant.bind(repo);
+        const out: { settled?: Promise<void>; rows: unknown[]; rejected: boolean } = {
+          rows: [],
+          rejected: false,
+        };
+        vi.spyOn(repo, 'tenant').mockImplementation(async () => {
+          const row = await original();
+          const run = () =>
+            Promise.resolve()
+              .then(() => requestDb.query(sql)) // a synchronous refusal (closed context) is a rejection too
+              .then(
+                (r) => {
+                  out.rows = r.rows;
+                },
+                () => {
+                  out.rejected = true;
+                },
+              );
+          // NOT awaited: the handler returns right away.
+          out.settled = o.afterRelease
+            ? new Promise<void>((resolve) => setTimeout(() => resolve(run()), 400))
+            : requestDb.query('SELECT pg_sleep(0.3)').then(run, () => {
+                out.rejected = true;
+              });
+          return row;
+        });
+        const res = await get(app, '/tenant', w.A.editor.token);
+        vi.restoreAllMocks();
+        await out.settled;
+        await new Promise((r) => setTimeout(r, 500));
+        return { res, out };
+      }
+      const bRows = (rows: unknown[]) =>
+        rows.filter((r) => (r as { t?: string }).t === 'workspaces');
+
+      it('a late WRITE into B, queued between the pre-COMMIT check and COMMIT, is not committed', async () => {
+        const slug = slugOf();
+        await fireLate(lateB(slug), { afterRelease: false });
+        expect(persisted(slug), 'no row of tenant B is committed').toBe('0');
+      });
+
+      it('a late READ of B, queued between the pre-COMMIT check and COMMIT, returns no B rows', async () => {
+        const { out } = await fireLate(lateRead(), { afterRelease: false });
+        expect(bRows(out.rows), 'no row of tenant B is returned').toEqual([]);
+      });
+
+      it('a write started before the response and run after the connection is released is refused and not committed', async () => {
+        const slug = slugOf();
+        const { out } = await fireLate(lateB(slug), { afterRelease: true });
+        expect(out.rejected, 'refused').toBe(true);
+        expect(persisted(slug), 'no row of tenant B is committed').toBe('0');
+      });
+    });
+
     // Sanity check only: it passes on main even with the leak, because every request sets its own tenant afterwards. The
     // leak tests above (one-connection pool, idle connection inspected directly) are the real checks.
     it('sanity: after those attempts, the next requests on the pooled connections are still each their own tenant', async () => {
