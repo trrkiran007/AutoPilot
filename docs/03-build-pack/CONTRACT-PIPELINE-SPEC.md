@@ -22,6 +22,12 @@ verbatim (§7). It also corrects what §1.3 says about `openapi-typescript`, def
 **D-3 closed (owner, 2026-12-15):** orval 8.53.0 with the round-2 candidate configuration is locked; the owner's
 rulings and independent verification are quoted in §7. B1 may be dispatched once PR #11 is merged.
 
+**S-I3n amendment (2026-12-18).** Two changes, both recorded in §3.10 ("S-I3n"):
+- §2.8.1 (new) specifies the typed offline error, per owner ruling I3-D9. AC-70 to AC-74 (new) say how QA tests it.
+  P-NET implements it and C-02a consumes it.
+- AC-48 now states the structural rule that BE-004 put into the test, per owner ruling I3-W0-8. It keeps the
+  original wording and its history.
+
 **Story ID.** `BACKLOG.md` has no item for the pipeline itself. The nearest items are **C-03** (typed client,
 `openapi-typescript` and `openapi-fetch`, drift check in CI; Decided) and **BE-001** (service skeleton, error envelope,
 OpenAPI published from CI). `STATUS.md` lists the story as "Contract and codegen pipeline from openapi.yaml" with no
@@ -46,7 +52,7 @@ C-03 and BE-001; PR #5 (the monorepo scaffold) and its review finding F1.
 
 | # | Requirement | ACs (§3) |
 |---|---|---|
-| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-69 |
+| R1 | "Contract is authoritative: OpenAPI remains the source of truth for API interfaces." | AC-1 to AC-6, AC-48, AC-53, AC-54, AC-60 to AC-62, AC-64 to AC-69 |
 | R2 | "Deterministic generation: The same contract and generator versions always produce the same output." | AC-7 to AC-11, AC-51 |
 | R3 | "Type safety: Generated TypeScript types and client interfaces must match the contract." | AC-12 to AC-17, AC-52, AC-59 |
 | R4 | "Runtime validation: Zod validation must protect runtime boundaries; generated TypeScript types alone are insufficient." | AC-18 to AC-31, AC-53, AC-55 to AC-57 |
@@ -648,6 +654,101 @@ infrastructure that every feature, content or platform, imports).
   generated API client only".
 - No screen or feature is added. A test proves a typed call compiles and runs against a mocked fetch.
 
+#### 2.8.1 Network failures: the typed offline error (S-I3n; owner ruling I3-D9)
+
+**Ruling.** I3-D9 (owner, 2026-12-17) is recorded in full in `docs/DECISIONS.md`, I-3 register. Its operative
+sentences, verbatim:
+- "The shared web API client must map genuine transport-level network failures to the typed offline error."
+- "`ResourceState` must use that error to display the Offline state."
+- "Screens must not each implement their own raw `TypeError` handling."
+- "Preserve the existing handling of HTTP responses and application errors."
+- "Do not classify ordinary HTTP 4xx/5xx responses, validation failures or intentional request cancellation as
+  offline network failures."
+- "QA must verify that a genuine network failure produces the Offline state and that ordinary server/application
+  errors do not incorrectly produce it."
+
+**Before this amendment,** a `fetch` that threw reached the caller as the platform's own error, usually a raw
+`TypeError`. The `client.ts` header comment says so, and the B4 review (PR #28) left it open.
+
+**Who does what.**
+- **P-NET** (`bp-frontend-platform`) implements this in `apps/web/src/app/api/`.
+- **C-02a** (`bp-frontend-content`) consumes it in `ResourceState`.
+- `bp-qa` tests it blind from AC-70 to AC-74 (Q-I3-4).
+
+The contract does not change. Offline is not a server response, so it has no `ErrorCode`, no envelope and no entry
+in `openapi.yaml`.
+
+**What `client.ts` exports.** After P-NET, `apps/web/src/app/api/client.ts` exports exactly:
+- the runtime values `api`, `ApiError`, `OfflineError` and `isOfflineError`;
+- the type `ApiClientError`, which is `ApiError | OfflineError`.
+
+`OfflineError` may be defined in a sibling module, but consumers import it from `client.ts`.
+
+**`OfflineError`.**
+
+| Member | Value |
+|---|---|
+| base class | `globalThis.Error`. It is **not** an `ApiError`, because it has no HTTP status and no envelope, and it is not a `TypeError`. |
+| `name` | `'OfflineError'` |
+| `message` | A fixed, non-empty developer string, the same for every instance. It contains no URL, path, query, method, header or body text, and no text from the original error. Screens never render it; they use the Offline copy of `design/i3/00-shared.md` §3. |
+| `retryable` | `true` |
+| `correlation_id` | The UUID this request was sent with in `X-Correlation-Id` (§2.5.4). The request may have reached the server even though no response came back, so the id is kept for diagnosis. |
+| `cause` | The original rejection value, unchanged. It is for debugging only and is never rendered. |
+
+`OfflineError` has no `status`, `code`, `category`, `details` or `body`.
+
+**`isOfflineError(value: unknown): value is OfflineError`.** It returns `true` for every `OfflineError` the client
+raises. It returns `false` for anything else: an `ApiError`, a `TypeError`, a `DOMException`, a plain `Error`, a
+plain object such as `{ name: 'OfflineError' }`, `null`, `undefined` and strings. It is a class check, not a name
+check, so a look-alike object is never Offline.
+
+**Classification has one decision point.** The client decides Offline only when the `fetch(request)` call itself
+rejects, before any `Response` exists. In openapi-fetch this is the `onError` middleware hook. Errors thrown in
+`onRequest`, and anything that happens after a `Response` exists, never reach it. At that point the client applies
+these rules in order:
+
+1. **Cancelled.** If `request.signal.aborted` is `true`, re-throw the original value unchanged. It is never Offline.
+   This covers an `AbortError`, a `TimeoutError` from `AbortSignal.timeout`, and a custom `abort(reason)`. A
+   `TypeError` that races an abort is also cancelled, not Offline.
+2. **Abort-shaped.** Otherwise, if the value is a `DOMException` named `AbortError` or `TimeoutError`, re-throw it
+   unchanged. It is never Offline.
+3. **Transport failure.** Otherwise, if the value is a `TypeError`, reject with a new `OfflineError` whose `cause` is
+   that value. A value counts as a `TypeError` if it is `instanceof TypeError`, or if it is an `Error` whose `name`
+   is `'TypeError'` (the second test catches errors from another realm). The Fetch standard reports every network
+   error as a `TypeError`. Browsers word the message differently ("Failed to fetch", "NetworkError when attempting
+   to fetch resource.", "Load failed"), so the message is never inspected.
+4. **Anything else.** Re-throw the value unchanged. It is never Offline.
+
+The client never consults `navigator.onLine`, the error message or `status === 0`. It does not retry, so a failed
+call makes exactly one `fetch`. It keeps no "offline" state between calls: each call is classified only by its own
+outcome. Retrying is the caller's choice, for example through "Try again". A mutating retry reuses its
+`Idempotency-Key` (`design/i3/00-shared.md` §3).
+
+**Never Offline.** Once a `Response` exists, the outcome is never Offline, whatever the status. The existing
+handling (§2.8 above) is preserved:
+- Any non-2xx response rejects with `ApiError`, as today. That includes a `502`, `503` or `504` from a proxy with an
+  HTML or empty body: such a response is `ApiError` `internal_error` with that status, and it shows as Error.
+- `422 validation_failed`, and every other envelope code, is `ApiError`.
+- A 2xx that breaks the contract in development and tests is `ApiError` `internal_error`, as today (D-7).
+- A non-2xx whose body fails to read, for example because the stream errors mid-body, is a body that is not a valid
+  envelope. It becomes `ApiError` `internal_error` with the response's status. P-NET makes this explicit; today the
+  read error escapes raw.
+- **Known limitation.** A 2xx whose body fails to read is outside I3-D9. It keeps its present behaviour: it rejects
+  with the read error, unchanged. It is never `OfflineError`, and `ResourceState` shows it as Error.
+
+**How `ResourceState` uses the error (C-02a).**
+- **The state comes from the rejection value alone.** If `isOfflineError(error)` is true, the state is Offline:
+  `data-state="offline"`, the shared Offline copy of `design/i3/00-shared.md` §3, and a "Try again" button that
+  calls the screen's retry. Any other rejection value is Error (`data-state="error"`). An `ApiError` uses its
+  `message` and `retryable`. Any other value, including a raw `TypeError` the client did not produce, uses the
+  generic `internal_error` copy.
+- **No other test for Offline.** `ResourceState` and screens never decide Offline from `instanceof TypeError`, an
+  error message, `navigator.onLine` or an HTTP status. No screen catches `TypeError` itself.
+- **Cancellation.** The data layer (P-02 and P-07's query set-up) does not pass a cancelled request to
+  `ResourceState` as an error. If one reaches it anyway, it is never shown as Offline.
+- **Forms.** In the form variant (`design/i3/00-shared.md` §3), a failed save shows the Offline banner for an
+  `OfflineError` and the Error banner for anything else. Typed values are kept either way.
+
 ### 2.9 How a contract change flows
 
 1. **Contract PR** (`bp-architect`): edits `openapi.yaml`, runs `contracts:generate`, commits the contract, the
@@ -1090,8 +1191,58 @@ networking disabled (container run with `--network none`). The contract has only
 
 ### 3.8 Cross-cutting
 
-**AC-48 No application API.** After ARC-001, `apps/api/src` contains no controller other than health and no module
-under `apps/api/src/modules/`. `apps/web/src` gains no feature or screen.
+**AC-48 Every API route is a bound contract operation, and modules stay in their seats.** This text was amended by
+S-I3n on 2026-12-18, under owner ruling I3-W0-8. The history follows the rule.
+
+- **(a) Bound.** Every route handler that Nest registers from `apps/api/src` carries exactly one
+  `@ContractOperation('<operationId>')`. Its argument is an `operationId` in `openapi.yaml`. No route handler is
+  unbound.
+- **(b) Bound once.** No `operationId` is bound by more than one route handler anywhere in `apps/api/src`.
+- **(c) Seated modules.** `apps/api/src/modules/` contains only directories. Each is named in a `CLAUDE.md` §3 row of
+  the form `apps/api/src/modules/{...}`. A file directly in `modules/`, or a directory not named there, fails.
+- **(d) Web.** `apps/web/src` gains no feature or screen: there is no `features/`, `screens/` or `pages/` directory.
+  This sentence is unchanged from the original wording; see the open question under "History".
+
+(a) and (b) apply to every registered route, whichever file declares it. Three checks test them:
+- the static test in `tests/contracts/repo.test.ts`, which reads the source;
+- AC-3, the start-up registry of §2.5.1, which reads decorator metadata and refuses to start;
+- AC-4, the runtime route-table test in `apps/api/test/contract/routes.spec.ts`. It runs in `apps/api`'s `main`
+  Vitest project, so it runs under `pnpm test` in CI.
+
+**Known limitations of the static test, owed to `bp-qa`.** bp-reviewer noted these on BE-004:
+1. **Same operation, two files.** The test checks double binding within one file only. The same `operationId`
+   bound in two different controller files passes it.
+2. **Comment-only bindings.** Matching is textual. A `@ContractOperation('…')` inside a comment or a string counts as
+   a binding, so it can make an unbound route look bound. A commented-out route decorator also changes the count.
+3. **File names.** Only files named `*.controller.ts` are scanned, so a controller in a file with another name is
+   not checked.
+
+The runtime checks cover all three. The §2.5.1 registry refuses an unbound route, and a second handler for one
+`operationId`, whatever the file. It reads metadata, not text. AC-4 compares the full production route table with
+the implemented list and with the contract. The static test is an early warning; the runtime checks enforce the
+rule. `bp-qa` owes one of two things: a fix to the static test for these three gaps, or a note in the test that it
+relies on AC-3 and AC-4 for them. Until then they stay listed here.
+
+**History.**
+- **Original wording (ARC-001 phase A, D-1):** "After ARC-001, `apps/api/src` contains no controller other than
+  health and no module under `apps/api/src/modules/`. `apps/web/src` gains no feature or screen."
+- **Why it changed.** The intent was a sequencing rule for the ARC-001 pipeline PRs. The owner's words were: "Do not
+  start implementing application APIs or business modules in this story." No application code was to be smuggled in,
+  and the boundary layer was not to grow into an application framework (CP-R11). An absence check like that ends
+  when the first feature story starts, and it can never pass again.
+- **BE-004.** BE-004 (PRs #35 and #38, merged) added `apps/api/src/modules/tenancy` and three routes. Under
+  SPRINT-PLAYBOOK §2.1 step 4, `bp-qa` replaced the absence check (commit `caf6756`) with the structural checks (a)
+  to (c). PR #35 disclosed the replacement as a removed assertion (`CLAUDE.md` §4.6). It also explained that the
+  guarantee against unbound or invented routes is stronger, and that a new module directory named in §3 is now
+  allowed. AC-4's exact route set was amended in the same PR, to the implemented set plus a structural test.
+- **Owner ruling I3-W0-8 (2026-12-18).** The ruling says "Record the normative `CONTRACT-PIPELINE-SPEC.md` §3.8
+  amendment in **S-I3n**, rather than treating it as a new product decision in `DECISIONS.md`." The text above is
+  that amendment. The ruling is in PR #40, which is open. It is not yet on `main`; see `CLAUDE.md` §4.10b.
+- **Open question for the owner: (d).** BE-004 left the web half unchanged, and I3-W0-8 does not address it. P-03a
+  (W1) creates `apps/web/src/features/auth`, the first path under `features/` that `CLAUDE.md` §3 assigns. At that
+  point (d) fails for the same reason the API half did. The proposed replacement mirrors (c):
+  `apps/web/src/features/` contains only the directories that `CLAUDE.md` §3 names, and there is no `screens/` or
+  `pages/` directory. It needs the owner's ruling before P-03a.
 
 **AC-49 Production dependencies.** `pnpm audit --prod --audit-level high` stays green. The new production
 dependencies are exactly `zod` and `openapi-fetch` (through `@brandpilot/contracts`); every generator is a
@@ -1100,7 +1251,7 @@ devDependency and is absent from `pnpm --filter @brandpilot/api build` output an
 **AC-50 Removed or weakened assertions.** Every PR in this story lists removed or weakened test assertions, or says
 "none" (`CLAUDE.md` §4.6).
 
-### 3.9 Added after the owner's reviews (AC-51 to AC-69)
+### 3.9 Added after the owner's reviews (AC-51 to AC-74)
 
 AC-53 and AC-54 were revised after the owner's second review (2026-12-14); §3.10 lists what changed. After the
 third review (2026-12-14), AC-54 states its coverage and enforces it, and AC-64 (lint gate before generation) was added.
@@ -1433,6 +1584,88 @@ date and the decision it rests on.
 - **(neg)** Remove `minProperties` from `TenantUpdate`: fails (stale register pointer).
 - **(pos)** Add `uniqueItems` to the register's supported keywords: the static part passes.
 
+**Added by S-I3n (AC-70 to AC-74): the typed offline error (§2.8.1, owner ruling I3-D9).**
+
+The tests for AC-70 to AC-73 live in `apps/web/src/app/api/` (`client.spec.ts` or a sibling `*.spec.ts`; `bp-qa`
+owns both). They stub `globalThis.fetch` as the B4 tests do, and import only from `client.ts`.
+- **Cancellable stub.** A test that needs a cancellable request uses a stub that settles from the request's own
+  signal. If `request.signal.aborted` is already true, the stub rejects with `request.signal.reason`. Otherwise it
+  waits for the `abort` event, then rejects with that reason.
+- **Fixtures.** Every value is SYNTHETIC.
+
+AC-74 lives with `ResourceState` (C-02a).
+
+**AC-70 A transport failure becomes `OfflineError`.** Stub `fetch` to reject with `new TypeError(m)`, once for each
+`m` in `"Failed to fetch"`, `"NetworkError when attempting to fetch resource."`, `"Load failed"` and `""`. For each,
+`api.GET('/health')` rejects with a value `v` such that:
+- `v instanceof OfflineError` and `isOfflineError(v)` are true;
+- `v instanceof ApiError` is false;
+- `v.name` is `'OfflineError'` and `v.retryable` is `true`;
+- `v.cause` is the same object the stub threw (`toBe`);
+- `v.correlation_id` equals the `X-Correlation-Id` header of the `Request` the stub received;
+- `v.message` is identical across all four cases, is non-empty, and contains none of `/api/v1`, `/health`, `GET`,
+  or `m` when `m` is non-empty.
+
+The stub is called exactly once per call. Also:
+- **Other realm.** A `TypeError` from another realm (`vm.runInNewContext('new TypeError("Failed to fetch")')`) gives
+  `OfflineError`.
+- **Mutation.** A mutating call gives `OfflineError`: `api.POST('/auth/otp/start')` with
+  `{ email: 'synthetic+1@example.test' }`.
+- **Exports.** The runtime export names of `client.ts` are exactly `api`, `ApiError`, `OfflineError` and
+  `isOfflineError`.
+- **Type.** A type test shows that `ApiClientError` accepts both an `ApiError` and an `OfflineError`.
+
+**AC-71 HTTP responses are never Offline.** **(neg)** Each case below rejects with a value for which
+`isOfflineError` is `false`.
+- **Valid envelope.** For each status in 400, 401, 403, 404, 409, 412, 415, 422, 429, 500, 502, 503 and 504, a valid
+  envelope gives `ApiError` with that status and the envelope's `code`.
+- **No envelope.** The same statuses with a `text/html` body (`<html>SYNTHETIC bad gateway</html>`), and with an
+  empty body, give `ApiError` `internal_error` with that status.
+- **Validation failure.** A `422 validation_failed` with `details.field_errors` gives `ApiError`.
+- **Contract violation.** A `200` whose body breaks the contract (development and tests, D-7) gives `ApiError`
+  `internal_error`.
+- **Failed read, non-2xx.** A `500` whose body stream errors mid-read gives `ApiError` `internal_error` with status
+  `500`. The stream is `new ReadableStream({ start(c) { c.error(new TypeError('terminated')) } })`.
+- **Failed read, 2xx.** A `200` with the same erroring stream rejects with a value that is not an `OfflineError`.
+  This is the known limitation in §2.8.1; the test pins only that it is not Offline.
+
+**AC-72 Cancellation is never Offline.** **(neg)** Use the cancellable stub, with `{ signal }` passed in the call's
+options. Each case below rejects with a value for which `isOfflineError` is `false`.
+- **(a) Aborted before the call.** The rejection's `name` is `'AbortError'`.
+- **(b) Aborted while in flight.** The same.
+- **(c) Custom reason.** `controller.abort(reason)`, where `reason` is `new Error('SYNTHETIC reason')`: the rejection
+  is that same object (`toBe`).
+- **(d) Timeout.** `AbortSignal.timeout(1)`: the rejection's `name` is `'TimeoutError'`.
+- **(e) Race.** The signal is aborted, and then the stub rejects with `new TypeError('Failed to fetch')` instead of
+  the reason: the rejection is that `TypeError`, unchanged (rule 1 of §2.8.1).
+- **(f) Abort-shaped, no signal.** No signal is aborted, and the stub rejects with
+  `new DOMException('SYNTHETIC', 'AbortError')`: the rejection is that same object.
+
+**AC-73 Other rejections pass through, and nothing is latched.** **(neg)** The stub rejects, in turn, with
+`new Error('SYNTHETIC')`, `new RangeError('SYNTHETIC')`, `new DOMException('SYNTHETIC', 'SecurityError')` and the
+string `'SYNTHETIC'`. Each call rejects with that same value (`toBe`), and `isOfflineError` is `false`.
+- **Not latched.** A call that gave `OfflineError` is followed by a call whose stub returns a valid `200`; the second
+  call resolves.
+- **`navigator.onLine` ignored.** With `navigator.onLine` stubbed to `false`, a `200` resolves. With it stubbed to
+  `true`, a `TypeError` gives `OfflineError`.
+- **`isOfflineError` truth table.** It is `true` only for the `OfflineError` from AC-70. It is `false` for an
+  `ApiError`, `new TypeError('Failed to fetch')`, `new DOMException('x', 'AbortError')`, `new Error()`,
+  `{ name: 'OfflineError' }`, `null`, `undefined` and `'OfflineError'`.
+
+**AC-74 `ResourceState` shows Offline only for the typed error (C-02a).** Render `ResourceState` with each rejection
+value below and a retry spy.
+- **Offline.** An `OfflineError`, produced by the client through the AC-70 stub, gives `data-state="offline"`. The
+  heading "You're offline." from `design/i3/00-shared.md` §3 is shown, and "Try again" calls the retry spy once.
+- **Error.** These give `data-state="error"` and no Offline copy:
+  - an `ApiError` for `500`, `503`, `504`, `422 validation_failed` and `internal_error`;
+  - a raw `new TypeError('Failed to fetch')` passed directly, which shows that the state keys on the typed error and
+    not on `TypeError`;
+  - `new Error('SYNTHETIC')` and the string `'SYNTHETIC'`.
+- **End to end.** On one I-3 screen that loads through `api`, stubbing `fetch` to reject with a `TypeError` shows
+  Offline, and a `503` envelope shows Error.
+- **Static.** Outside `apps/web/src/app/api/`, no source file under `apps/web/src` contains `instanceof TypeError`,
+  `'Failed to fetch'` or `navigator.onLine`. Test files are excluded. This holds until a spec amendment allows it.
+
 ### 3.10 Traceability
 
 **The owner's eight items, mapped:**
@@ -1467,7 +1700,7 @@ date and the decision it rests on.
 | AC-13 | R3 | — | AC-45 | R7 | — |
 | AC-14 | R3 | — | AC-46 | R7 | — |
 | AC-15 | R3 | — | AC-47 | R7 | — |
-| AC-16 | R3, R1 | — | AC-48 | sequencing rule | D-1 |
+| AC-16 | R3, R1 | — | AC-48 | R1, `CLAUDE.md` §3 (sequencing rule until S-I3n) | D-1, I3-W0-8 |
 | AC-17 | R3 | — | AC-49 | R4 (supply chain) | D-3 |
 | AC-18 | R4 | — | AC-50 | D-019 | — |
 | AC-19 | R4 | D-8 | AC-51 | R2, R6 | D-5 |
@@ -1489,6 +1722,11 @@ date and the decision it rests on.
 | | | | AC-67 | R1 | D-11 |
 | | | | AC-68 | R1 | D-4, B0R2-CD |
 | | | | AC-69 | R1, R4 | D-3 |
+| | | | AC-70 | `CLAUDE.md` §4.9 | I3-D9 |
+| | | | AC-71 | `CLAUDE.md` §4.9 | I3-D9, D-7 |
+| | | | AC-72 | `CLAUDE.md` §4.9 | I3-D9 |
+| | | | AC-73 | `CLAUDE.md` §4.9 | I3-D9 |
+| | | | AC-74 | `CLAUDE.md` §4.9 | I3-D9 |
 
 **AC-53 and AC-54, second review (2026-12-14).**
 
@@ -1594,6 +1832,26 @@ and fail-closed references. AC-6 is unchanged.
   `not_found` is already in `ErrorCode`; `openapi.yaml` is unchanged.
 
 Removed or weakened: none. No AC changes; the amendment brings §2.5.4 and §6.2 into line with AC-27 and AC-29.
+
+**S-I3n (2026-12-18; documentation only; owner rulings I3-D9 and I3-W0-8).**
+- **Added (§2.8.1):** the typed offline error. `client.ts` exports `OfflineError`, `isOfflineError` and the type
+  `ApiClientError` beside `api` and `ApiError`. Offline is decided at one point only: the `fetch` call rejecting
+  with a `TypeError` while the request's signal is not aborted. Cancellation, other rejections and every received
+  `Response` are never Offline. `ResourceState` shows Offline only when `isOfflineError` is true. The one
+  behavioural change to existing handling: a non-2xx body that fails to read becomes `ApiError` `internal_error`
+  instead of escaping raw. P-NET implements it; C-02a consumes it.
+- **Added:** AC-70 to AC-74, the tests `bp-qa` writes blind for §2.8.1 (Q-I3-4).
+- **Changed (AC-48):** the scaffold-era absence rule is replaced by the structural rule that BE-004 put into
+  `tests/contracts/repo.test.ts` (`caf6756`, PR #35): every route is bound once to a real `operationId`, and modules
+  sit only in their `CLAUDE.md` §3 directories. The original wording, the reason for the change and the ruling are in
+  AC-48's "History". The static test's three known gaps are listed there, owed to `bp-qa`. The web sentence (d) is
+  unchanged and has an open question for the owner.
+- **Changed:** the R1 row and the traceability row for AC-48, and the CP-R11 mitigation.
+
+Removed or weakened, disclosed: AC-48 no longer forbids application controllers or module directories. That is the
+weakening BE-004 already made in the test and disclosed in PR #35; this amendment only makes the spec say the same.
+The guarantee that replaces it is stronger against unbound or invented routes. No other AC or assertion is removed or
+weakened. `openapi.yaml` is unchanged.
 
 ---
 
@@ -1725,7 +1983,7 @@ implementation, and must disclose every removed or weakened assertion (D-019; `C
 | CP-R8 | Large generated diffs swamp review at 0.5 FTE. | Medium / Medium | `linguist-generated`; reviewer reads the contract diff; CI proves the rest; generated files are never edited by hand. |
 | CP-R9 | Format semantics differ between zod and JSON Schema (email, date-time). | High / Low | Differential test finds them; each becomes a config change or a listed exception. |
 | CP-R10 | Webhooks: automatic body parsing would break signature verification. | Medium / High | Webhook routes excluded from automatic body validation until the webhook story, recorded in the registry (§2.5.2). |
-| CP-R11 | The boundary layer grows into an application framework and pulls business logic in. | Low / Medium | AC-48; this story adds no module; reviewer checks scope. |
+| CP-R11 | The boundary layer grows into an application framework and pulls business logic in. | Low / Medium | AC-48 (structural since S-I3n: every route bound to a contract operation, modules only in their `CLAUDE.md` §3 seats); reviewer checks scope. |
 | CP-R12 | orval fails a round-2 gate on the C-1 contract (for example, formats, patterns or type agreement). | Low / High | The trial stops and returns to the owner (§2.11); no other generator is substituted (an alternative needs its own trial); B1 stays blocked. Round 1: orval strict matches the D-4-revised contract on every unknown-field case; hey-api was rejected (strips provider fields, accepts unknown fields on closed objects). |
 | CP-R17 | orval strict is used against a contract that still has objects with no `additionalProperties` value, so valid payloads are rejected (round 1: 102 nodes on the committed contract). | Medium / High | C-1 (D-4) merges before B1; AC-54 makes a missing value a lint error, so the condition cannot return. |
 | CP-R13 | Classification mistakes in the D-4 review: an object marked `closed` that clients extend, `extensible` that should be closed, or a node missed (the first draft missed `Job.progress` and miscounted wrappers). | Medium / Medium | Machine inventory with a reviewed-data table and refusal rules (§2.3.2); `verify-appendices.mjs` ties the appendices to it; row-by-row owner review (D-4); AC-53 tests every retained object against an independent QA walker; a reclassification is an ordinary contract PR. |
