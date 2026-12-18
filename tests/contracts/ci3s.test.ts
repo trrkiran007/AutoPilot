@@ -207,6 +207,26 @@ describe('BE-007 ruling 7: Idempotent-Replayed is declared on every 2xx response
     expect(shapes.size, 'one shape for every declaration (at least one declared)').toBe(1);
   });
 
+  it('ruling 7: every declaration is a $ref to ONE shared components/headers entry (the contract style of Location and CorrelationId), not an inline copy per response', () => {
+    // Why this is pinned: spec L-1 (unsupported-constructs.yaml) counts response-header schema LOCATIONS, so thirty inline
+    // copies would be thirty new locations where one shared header is one. It is also how Location is declared on main.
+    const refs = new Set<string>();
+    let declared = 0;
+    for (const k of keyOps)
+      for (const c of Object.keys(k.op.responses).filter(is2xx)) {
+        const r = deref(doc, k.op.responses[c]);
+        const name = Object.keys(r.headers ?? {}).find((h) => h.toLowerCase() === REPLAYED);
+        if (name === undefined) continue;
+        declared++;
+        const ref = r.headers[name].$ref;
+        expect(typeof ref, `${k.id} ${c}: a $ref`).toBe('string');
+        refs.add(String(ref));
+      }
+    expect(declared, 'at least one declaration').toBeGreaterThan(0);
+    expect([...refs], 'one shared header').toHaveLength(1);
+    expect([...refs][0]).toMatch(/^#\/components\/headers\//);
+  });
+
   it('ruling 7: the header is declared on NO other response: no response of an operation without Idempotency-Key, no non-2xx response of any operation, and no shared response or header collection', () => {
     const offenders: string[] = [];
     for (const o of ops)
