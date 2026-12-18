@@ -2,6 +2,8 @@
 // PR #34), and keeps its other contracts: skip is loud and provided as skipped, anything but "skip" is not understood,
 // and BP_DB_TESTS_COUNT=any is refused when CI=true. Runs in the `main` project (no Docker is needed: every case below
 // returns or throws before the setup reaches Docker).
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestProject } from 'vitest/node';
 import setup from './db-global-setup';
@@ -69,5 +71,20 @@ describe('QA-I3o db global setup: the skip switch and its CI guards', () => {
     process.env.BP_DB_TESTS_COUNT = 'any';
     process.env.CI = 'true';
     await expect(setup(project)).rejects.toThrow(/BP_DB_TESTS_COUNT=any is refused when CI=true/);
+  });
+});
+
+describe('QA-I3o item 4: the fresh-checkout container can never trip the GITHUB_ACTIONS guard', () => {
+  const script = readFileSync(resolve(__dirname, '../../../../scripts/fresh-checkout.sh'), 'utf8');
+  const code = script
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  it('control: the script is the one that passes BP_DB_TESTS=skip into its Docker-less container', () => {
+    expect(code).toMatch(/-e BP_DB_TESTS=skip/);
+  });
+  it('scripts/fresh-checkout.sh never passes GITHUB_ACTIONS into the container (no -e, no env file)', () => {
+    expect(code).not.toMatch(/GITHUB_ACTIONS/);
+    expect(code).not.toMatch(/--env-file/);
   });
 });

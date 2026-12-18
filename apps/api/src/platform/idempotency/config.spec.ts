@@ -21,12 +21,12 @@ describe('loadIdempotencyConfig', () => {
   it.each(['99', '15001', '0', '-1', '100000'])('refuses %s (outside 100 to 15000)', (v) => {
     expect(() => load(v)).toThrow(MSG);
   });
-  it.each(['abc', '1.5', '5e3x', 'NaN', 'Infinity', ' '])(
-    'refuses the non-whole-number %j',
-    (v) => {
-      expect(() => load(v)).toThrow(MSG);
-    },
-  );
+  it.each(['abc', '1.5', '5e3x', 'NaN', 'Infinity'])('refuses the non-whole-number %j', (v) => {
+    expect(() => load(v)).toThrow(MSG);
+  });
+  it('refuses a blank value that is not empty (whitespace coerces to 0, which is below 100)', () => {
+    expect(() => load(' ')).toThrow(MSG);
+  });
   it('the error is the fixed message and never echoes the value', () => {
     expect(() => load('SYNTHETIC-SECRET-VALUE')).toThrow(MSG);
     try {

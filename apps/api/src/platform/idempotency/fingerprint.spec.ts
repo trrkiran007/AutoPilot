@@ -74,8 +74,11 @@ describe('requestFingerprint: method and path are part of the fingerprint; the b
     expect(hex('POST', '/x', { a: 1 })).not.toBe(hex('POST', '/x', { a: 2 }));
     expect(hex('POST', '/x', undefined)).not.toBe(hex('POST', '/x', {}));
   });
-  it('method, path and body cannot be shifted into one another (the parts are delimited)', () => {
-    expect(hex('POST', '/x', 'y')).not.toBe(hex('POST', '/xy', undefined));
-    expect(hex('POST', '/x\n', undefined)).not.toBe(hex('POST', '/x', ''));
+  it('the method/path boundary is real: a character moved from the path to the method gives a different fingerprint', () => {
+    expect(hex('POS', 'T/x', body)).not.toBe(hex('POST', '/x', body));
+  });
+  it('the path/body boundary is real: a body spelled into the path gives a different fingerprint', () => {
+    // canonicalJson('abc') is "abc" (with quotes); without a delimiter these two would hash the same text
+    expect(hex('POST', '/x', 'abc')).not.toBe(hex('POST', '/x"abc"', undefined));
   });
 });
