@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { defer, firstValueFrom, type Observable } from 'rxjs';
 import type pg from 'pg';
 import { UnauthenticatedError } from '../contract/errors';
+import { correlationIdOf } from '../contract/correlation';
 import { RELEASE, writeRecord } from '../contract/telemetry';
 import { PG_POOL } from './pool.token';
 import { PUBLIC_ROUTE_METADATA } from './public.decorator';
@@ -52,10 +53,16 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       return next.handle();
     const token = sessionTokenFrom(context.switchToHttp().getRequest<Req>().headers.cookie);
     const res = context.switchToHttp().getResponse<Res>();
-    return defer(() => this.run(token, next, res));
+    const correlationId = correlationIdOf(context.switchToHttp().getRequest<Req>());
+    return defer(() => this.run(token, next, res, correlationId));
   }
 
-  private async run(token: string | null, next: CallHandler, res: Res): Promise<unknown> {
+  private async run(
+    token: string | null,
+    next: CallHandler,
+    res: Res,
+    correlationId: string,
+  ): Promise<unknown> {
     // Without a token nothing touches the database.
     if (token === null) throw new UnauthenticatedError();
     // No pool is a deployment fault, not a client error: the generic 500, never a default tenant.
@@ -68,7 +75,13 @@ export class TenantTransactionInterceptor implements NestInterceptor {
     // happened (never the message: it can hold SQL, tenant data or the connection string); the request then fails with
     // the generic 500 and the connection is destroyed, never returned to the pool.
     const onClientError = (): void => {
-      if (!broken) writeRecord({ event: 'db.client_error', level: 'error', release: RELEASE });
+      if (!broken)
+        writeRecord({
+          event: 'db.client_error',
+          level: 'error',
+          correlation_id: correlationId,
+          release: RELEASE,
+        });
       broken = true;
       if (ctx) ctx.broken = true;
     };
@@ -133,10 +146,11 @@ export class TenantTransactionInterceptor implements NestInterceptor {
           broken = true;
         }
       }
-      // A healthy client goes back with the pool's own idle listener; a failed one keeps ours (its socket may still emit
-      // a late 'error') and the pool destroys it.
-      if (!broken) client.removeListener('error', onClientError);
       client.release(broken);
+      // Safe on every path: pg-pool's release re-attaches its own idle 'error' listener on EVERY release, healthy or
+      // destroyed (pg-pool 3.14 `_release`, before `_remove`), so a late socket error on a destroyed client goes to
+      // `pool.on('error')` and never becomes uncaught.
+      client.removeListener('error', onClientError);
     }
   }
 }
