@@ -30,6 +30,12 @@ export interface RequestContext {
    * the interceptor rolls back instead of COMMIT, even if the handler swallowed the error (ADR-0003 §4).
    */
   poisoned: boolean;
+  /**
+   * Set when the connection itself failed (the client emitted `error`: backend terminated, idle-in-transaction timeout,
+   * network loss). The connection is dead: every later query throws at once, the request cannot commit, and the
+   * connection is destroyed on release instead of returned to the pool.
+   */
+  broken: boolean;
 }
 
 /**
@@ -76,7 +82,7 @@ export async function verifyBinding(ctx: RequestContext): Promise<void> {
 
 /** Check (b) for one query. After the request's transaction is over it refuses instead (N1: never touch a released connection). */
 export async function assertTenantBound(ctx: RequestContext): Promise<void> {
-  if (ctx.closed) throw new TenantContextIntegrityError();
+  if (ctx.closed || ctx.broken) throw new TenantContextIntegrityError();
   await verifyBinding(ctx);
 }
 
@@ -180,7 +186,7 @@ export class RequestDb {
     values?: unknown[],
   ): Promise<QueryResult<R>> {
     const ctx = this.ctx;
-    if (ctx.poisoned) throw new TenantContextIntegrityError();
+    if (ctx.poisoned || ctx.broken) throw new TenantContextIntegrityError();
     // Refused before it reaches the server (see isTransactionControl); the transaction-identity check below is the backstop.
     if (isTransactionControl(text)) {
       ctx.poisoned = true;
