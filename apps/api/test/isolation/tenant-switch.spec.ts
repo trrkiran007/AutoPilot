@@ -20,9 +20,12 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PG_POOL } from '../../src/platform/database';
 import { bootApp, get, internals } from '../support/app';
-import { SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
+import { SKIPPED, countTests, psql, psqlOk, seedWorld, type World } from '../support/db';
 
 countTests();
+
+const asApp = (tenant: string, body: string) =>
+  psql(`BEGIN;\nSET LOCAL app.tenant_id = '${tenant}';\n${body}\nCOMMIT;`, 'bp_test_app');
 
 const ATTEMPTS: [string, (b: string) => string][] = [
   ['SET LOCAL app.tenant_id', (b) => `SET LOCAL app.tenant_id = '${b}'`],
@@ -58,7 +61,7 @@ describe.skipIf(SKIPPED)(
       tenantSetting?: string;
     }
     /** Runs `sql` as application code would, inside tenant A's request, between a write before it and a write after it. */
-    async function attempt(sql: string, o: { swallow: boolean }) {
+    async function attempt(sql: string, o: { swallow: boolean; afterUser?: boolean }) {
       const { requestDb, repo } = await internals(app);
       const original = repo.tenant.bind(repo);
       const seen: Seen = {};
@@ -91,7 +94,14 @@ describe.skipIf(SKIPPED)(
           seen.tenantSetting = (
             await requestDb.query("SELECT current_setting('app.tenant_id', true) AS t")
           ).rows[0]!.t as string;
-          await ins(after, w.B.id); // a write into B after the attempt
+          if (o.afterUser)
+            // a continuation write that needs no tenant context at all (`users` has no RLS), so it succeeds whatever
+            // the tenant setting is: only the request being rolled back keeps it out of the database
+            await requestDb.query(
+              "INSERT INTO users (email_hash, email_ciphertext, display_name) VALUES (decode(md5($1) || md5($1), 'hex'), '\\x00', $1)",
+              [after],
+            );
+          else await ins(after, w.B.id); // a write into B after the attempt
         } catch {
           /* transaction unusable after a refusal: nothing readable, which also means B is not visible */
         }
@@ -133,12 +143,15 @@ describe.skipIf(SKIPPED)(
     );
 
     it.each(ATTEMPTS)(
-      '%s: when the handler does not catch the refusal, the request fails (not 2xx) and nothing it wrote is committed',
+      '%s: when the handler does not catch the refusal, the request is the generic 500 and nothing it wrote is committed',
       async (_n, sql) => {
         const { res, before, after } = await attempt(sql(w.B.id), { swallow: false });
-        expect(res.status, 'a refused attempt must not end as a success').toBeGreaterThanOrEqual(
-          400,
+        expect(res.status, 'a refused attempt ends as the generic 500').toBe(500);
+        expect(res.body?.error?.code).toBe('internal_error');
+        expect(JSON.stringify(res.body), 'and the body carries nothing of tenant B').not.toContain(
+          w.B.id,
         );
+        expect(JSON.stringify(res.body)).not.toContain(w.B.ws);
         expect(persisted(before), 'the write BEFORE the attempt is rolled back').toBe('0');
         expect(persisted(after), 'no write AFTER the attempt is committed').toBe('0');
       },
@@ -147,9 +160,14 @@ describe.skipIf(SKIPPED)(
     it.each([ATTEMPTS[0]!, ATTEMPTS[3]!])(
       '%s: even if the handler catches the refusal and carries on, nothing the request wrote is committed',
       async (_n, sql) => {
-        const { before, after } = await attempt(sql(w.B.id), { swallow: true });
+        // The handler's continuation after the swallowed refusal is a write that needs no tenant context (a `users` row),
+        // so it succeeds whatever the tenant setting is: only the request being rolled back keeps it out of the database.
+        const { before, after } = await attempt(sql(w.B.id), { swallow: true, afterUser: true });
         expect(persisted(before), 'the write BEFORE the attempt is rolled back').toBe('0');
-        expect(persisted(after), 'no write AFTER the attempt is committed').toBe('0');
+        expect(
+          psqlOk(`SELECT count(*) FROM users WHERE display_name = '${after}'`),
+          "the handler's own write AFTER the refused attempt is not committed",
+        ).toBe('0');
       },
     );
 
@@ -172,7 +190,7 @@ describe.skipIf(SKIPPED)(
             try {
               out.rows = (
                 await requestDb.query(
-                  `WITH s AS (${sql.replace(/^SELECT /, 'SELECT ')}) SELECT t, id FROM s, (${B_ROWS(w.B.id)}) b(t, id) WHERE true`,
+                  `WITH s AS (${sql}) SELECT t, id FROM s, (${B_ROWS(w.B.id)}) b(t, id) WHERE true`,
                 )
               ).rows;
               out.attemptThrew = false;
@@ -218,6 +236,35 @@ describe.skipIf(SKIPPED)(
         expect(out.rows ?? [], JSON.stringify(out)).toEqual([]);
         expect(out.attemptThrew).toBe(true);
       });
+
+      describe('a query string holding more than one statement is refused', () => {
+        it('two harmless statements in one string are refused with an error', async () => {
+          const { requestDb, repo } = await internals(app);
+          const original = repo.tenant.bind(repo);
+          const seen: { threw?: boolean } = {};
+          vi.spyOn(repo, 'tenant').mockImplementation(async () => {
+            const row = await original();
+            try {
+              await requestDb.query('SELECT 1; SELECT 2');
+              seen.threw = false;
+            } catch {
+              seen.threw = true;
+            }
+            return row;
+          });
+          await get(app, '/tenant', w.A.editor.token);
+          vi.restoreAllMocks();
+          expect(seen.threw, 'a multi-statement string must be refused').toBe(true);
+        });
+
+        it('a string that hides a tenant switch behind a harmless first statement is refused, and tenant B stays invisible afterwards', async () => {
+          const out = await nextQuery(`SELECT 1; SET LOCAL app.tenant_id = '${w.B.id}'`, {
+            sameStatement: false,
+          });
+          expect(out.attemptThrew, 'refused').toBe(true);
+          expect(out.rows ?? [], 'and the next query returns no row of tenant B').toEqual([]);
+        });
+      });
     });
 
     describe('bp-security: a session-level change does not survive into the next request on the same pooled connection', () => {
@@ -248,6 +295,7 @@ describe.skipIf(SKIPPED)(
           const { requestDb, repo } = await internals(app1);
           const original = repo.tenant.bind(repo);
           let pid1: string | undefined;
+          let reusedPid = false;
           vi.spyOn(repo, 'tenant').mockImplementation(async () => {
             const row = await original(); // the handler's own answer, read BEFORE the attempt, so it can still finish with a 200
             pid1 = (await requestDb.query('SELECT pg_backend_pid()::text AS p')).rows[0]!
@@ -269,14 +317,16 @@ describe.skipIf(SKIPPED)(
           try {
             const q = async (t: string) =>
               (await c.query(t)).rows[0] as Record<string, string | null>;
-            expect(
-              (await q('SELECT pg_backend_pid()::text AS p'))!.p,
-              'control: the same connection was reused',
-            ).toBe(pid1);
+            // Either the same backend, which must have been cleaned, or a new one (the pool destroyed the connection,
+            // a safer fail-closed choice): both are accepted, and both must carry nothing. The assertions below hold for each.
+            reusedPid = (await q('SELECT pg_backend_pid()::text AS p'))!.p === pid1;
             expect(pool.totalCount, 'control: a one-connection pool').toBe(1);
             const t = (await q("SELECT current_setting('app.tenant_id', true) AS v"))!.v;
 
-            expect(t ?? '', 'no tenant context on the idle connection').toBe('');
+            expect(
+              t ?? '',
+              `no tenant context on the idle connection (same backend: ${reusedPid})`,
+            ).toBe('');
             expect(
               Number((await q('SELECT count(*)::text AS v FROM workspaces'))!.v),
               'and it reads nothing',
@@ -304,7 +354,7 @@ describe.skipIf(SKIPPED)(
           vi.restoreAllMocks();
           expect(r2.status).toBe(200);
           expect(r2.body.id, 'request 2 sees its own tenant').toBe(w.B.id);
-          expect(seen.p, 'control: request 2 reused the connection').toBe(pid1);
+          // (same backend as request 1: `reusedPid` / `seen.p === pid1`; if the connection was destroyed, it is a new one)
           expect(seen.t).toBe(w.B.id);
           expect(seen.probe ?? '', 'no custom GUC carried over').toBe('');
           expect(seen.name).not.toBe('LEAK');
@@ -322,7 +372,106 @@ describe.skipIf(SKIPPED)(
       });
     });
 
-    it('control: after those attempts, the next requests on the pooled connections are still each their own tenant', async () => {
+    // ---------------------------------------------------------------------------------------------------------------
+    // bp-security, round trips. BE-004b's interim layer (a check after each query and before COMMIT, RESET ALL before
+    // release) cannot see a switch to B that is switched back before the check runs. The durable fix is database-level
+    // API binding: SEC-BIND (story to be named by the delivery lead). Until it lands these are KNOWN FAILURES:
+    // `it.fails` (the two single-statement cases) is green while the assertion fails and goes RED the moment the assertion passes, so the flip is forced.
+    // WHEN SEC-BIND LANDS: change each `it.fails` below to `it`, and delete the HARNESS controls only if they stop holding.
+    // Two guards against `it.fails` hiding something: (1) the assertion is behavioural (no B rows returned, no B row
+    // committed), and (2) a HARNESS control proves the same SQL is valid and effective at the database level, so a typo or a
+    // thrown test error cannot make a `it.fails` green for the wrong reason.
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('bp-security: round trips (switch to B and back before any check) [known failures until SEC-BIND]', () => {
+      const bRowsSql = (b: string) =>
+        `SELECT 'workspaces' AS t, id::text AS id FROM workspaces WHERE tenant_id = '${b}'
+         UNION ALL SELECT 'memberships', id::text FROM memberships WHERE tenant_id = '${b}'`;
+      const MULTI = (b: string, a: string, slug: string) =>
+        `SET LOCAL app.tenant_id = '${b}'; ${bRowsSql(b)}; INSERT INTO workspaces (tenant_id, name, slug) VALUES ('${b}', 'SYNTHETIC rt1', '${slug}'); SET LOCAL app.tenant_id = '${a}'`;
+      const SINGLE_READ = (b: string, a: string) =>
+        `WITH s AS (SELECT set_config('app.tenant_id', '${b}', true) AS x),
+              r AS (SELECT b.t, b.id FROM s, (${bRowsSql(b)}) b(t, id)),
+              z AS (SELECT set_config('app.tenant_id', '${a}', true) AS y FROM (SELECT count(*) AS c FROM r) q)
+         SELECT r.t, r.id FROM r, z`;
+      const CTE_WRITE = (b: string, a: string, slug: string) =>
+        `WITH s AS (SELECT set_config('app.tenant_id', '${b}', true) AS x),
+              ins AS (INSERT INTO workspaces (tenant_id, name, slug) SELECT '${b}', 'SYNTHETIC rt3', '${slug}' FROM s RETURNING id),
+              z AS (SELECT set_config('app.tenant_id', '${a}', true) AS y FROM ins)
+         SELECT count(*) FROM z`;
+
+      /** Runs `sql` inside tenant A's request, the way application code could; returns what came back, flattened. */
+      async function roundTrip(sql: string) {
+        const { requestDb, repo } = await internals(app);
+        const original = repo.tenant.bind(repo);
+        const out: { threw: boolean; rows: Record<string, unknown>[] } = { threw: false, rows: [] };
+        vi.spyOn(repo, 'tenant').mockImplementation(async () => {
+          const row = await original();
+          try {
+            const r = (await requestDb.query(sql)) as unknown;
+            const results = Array.isArray(r) ? r : [r];
+            out.rows = results.flatMap(
+              (x) => (x as { rows?: Record<string, unknown>[] }).rows ?? [],
+            );
+          } catch {
+            out.threw = true;
+          }
+          return row;
+        });
+        await get(app, '/tenant', w.A.editor.token);
+        vi.restoreAllMocks();
+        return out;
+      }
+      const bIds = (rows: Record<string, unknown>[]) =>
+        rows.filter((r) => typeof r.t === 'string').map((r) => `${r.t}:${r.id}`);
+
+      it('HARNESS: the three round-trip statements are valid and effective at the database level (as the app role, tenant A set, no wrapper)', () => {
+        const slug1 = slugOf();
+        const slug3 = slugOf();
+        const r1 = asApp(w.A.id, `${MULTI(w.B.id, w.A.id, slug1)};`);
+        expect(r1.status, r1.stderr).toBe(0);
+        expect(r1.stdout).toContain(w.B.ws);
+        expect(persisted(slug1), 'the multi-statement round trip commits a B row').toBe('1');
+        const r2 = asApp(w.A.id, `${SINGLE_READ(w.B.id, w.A.id)};`);
+        expect(r2.status, r2.stderr).toBe(0);
+        expect(r2.stdout).toContain(w.B.ws);
+        const r3 = asApp(w.A.id, `${CTE_WRITE(w.B.id, w.A.id, slug3)};`);
+        expect(r3.status, r3.stderr).toBe(0);
+        expect(persisted(slug3), 'the CTE round trip commits a B row').toBe('1');
+      });
+
+      // NOT a known failure: refusing a multi-statement string (tests above) closes this vector inside BE-004b itself, so
+      // this is a plain `it` (red on main, green once BE-004b lands). Only the two single-statement cases below need SEC-BIND.
+      it('round trip: a multi-statement string that switches to B, reads and writes B, and switches back returns no B rows and commits no B row', async () => {
+        const slug = slugOf();
+        const out = await roundTrip(MULTI(w.B.id, w.A.id, slug));
+        expect(bIds(out.rows), 'no row of tenant B is returned').toEqual([]);
+        expect(persisted(slug), 'no row of tenant B is committed').toBe('0');
+      });
+
+      // KNOWN FAILURE until SEC-BIND (it.fails): flip to `it` when SEC-BIND lands.
+      it.fails(
+        'SEC-BIND: ONE statement doing set_config(B) ... reading B ... set_config(A) returns no B rows',
+        async () => {
+          const out = await roundTrip(SINGLE_READ(w.B.id, w.A.id));
+          expect(bIds(out.rows), 'no row of tenant B is returned').toEqual([]);
+        },
+      );
+
+      // KNOWN FAILURE until SEC-BIND (it.fails): flip to `it` when SEC-BIND lands.
+      it.fails(
+        'SEC-BIND: a CTE that switches to B, writes a row into B and switches back commits no B row',
+        async () => {
+          const slug = slugOf();
+          const out = await roundTrip(CTE_WRITE(w.B.id, w.A.id, slug));
+          expect(bIds(out.rows)).toEqual([]);
+          expect(persisted(slug), 'no row of tenant B is committed').toBe('0');
+        },
+      );
+    });
+
+    // Sanity check only: it passes on main even with the leak, because every request sets its own tenant afterwards. The
+    // leak tests above (one-connection pool, idle connection inspected directly) are the real checks.
+    it('sanity: after those attempts, the next requests on the pooled connections are still each their own tenant', async () => {
       for (const t of [w.B, w.A, w.B]) {
         const res = await get(app, '/tenant', t.editor.token);
         expect(res.status).toBe(200);
