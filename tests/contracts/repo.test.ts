@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 import { GENERATED, REPO } from './support/repo';
 import { sh } from './support/run';
+import { bindingViolations, handlersOf } from './support/ac48';
 import type { J } from './support/contract';
 
 const read = (p: string) => readFileSync(join(REPO, p), 'utf8');
@@ -153,7 +154,7 @@ describe('AC-48 no application API', () => {
     readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
     );
-  it('AC-48: every controller route under apps/api/src is bound to a contract operation by @ContractOperation', () => {
+  it('AC-48 (a)(b): every route handler under apps/api/src is bound by exactly one @ContractOperation to a contract operationId, and no operationId is bound twice anywhere (QA-I3o: repo-wide, comments stripped, any file name, per handler)', () => {
     const operationIds = new Set(
       [
         ...read('docs/03-build-pack/contracts/openapi.yaml').matchAll(
@@ -162,23 +163,14 @@ describe('AC-48 no application API', () => {
       ].map((m) => m[1]!),
     );
     expect(operationIds.size).toBeGreaterThan(100);
-    const controllers = walk(apiSrc).filter(
-      (f) => /\.controller\.ts$/.test(f) && !/\.spec\.ts$/.test(f),
-    );
-    expect(controllers.length, 'health is a controller, so at least one exists').toBeGreaterThan(0);
-    for (const f of controllers) {
-      const src = readFileSync(f, 'utf8');
-      const routes = [...src.matchAll(/^\s*@(Get|Post|Put|Patch|Delete|Head|Options|All)\(/gm)]
-        .length;
-      const bound = [...src.matchAll(/@ContractOperation\(\s*['"]([A-Za-z0-9]+)['"]\s*\)/g)].map(
-        (m) => m[1]!,
-      );
-      const where = f.slice(REPO.length + 1);
-      expect(bound.length, `${where}: every route decorator has a @ContractOperation`).toBe(routes);
-      for (const id of bound)
-        expect(operationIds.has(id), `${where}: ${id} is not a contract operationId`).toBe(true);
-      expect(new Set(bound).size, `${where}: an operation is bound twice`).toBe(bound.length);
-    }
+    const files = walk(apiSrc)
+      .filter((f) => /\.ts$/.test(f) && !/\.(spec|test)\.ts$/.test(f) && !/\.d\.ts$/.test(f))
+      .map((f) => ({ path: f.slice(REPO.length + 1), src: readFileSync(f, 'utf8') }));
+    expect(
+      files.flatMap((f) => handlersOf(f.src)).length,
+      'health is a route handler, so at least one exists',
+    ).toBeGreaterThan(0);
+    expect(bindingViolations(files, operationIds)).toEqual([]);
   });
   it('AC-48: apps/api/src/modules holds only the module directories that CLAUDE.md §3 assigns to a seat', () => {
     const allowed = new Set<string>();
@@ -465,5 +457,91 @@ describe('AC-63 QA independence is visible', () => {
     ).toBeTruthy();
     const anc = sh('git', ['merge-base', '--is-ancestor', qa!, impl!], { cwd: REPO });
     expect(anc.status, `QA commit ${qa} must precede implementation commit ${impl}`).toBe(0);
+  });
+});
+
+// QA-I3o item 6: the four known gaps of the static AC-48 check (spec §3.8, "Known limitations"), each proven on synthetic
+// sources, independently of the repo. The same four are also proven against the real test in a throwaway worktree (PR body).
+describe('AC-48 static check closes its four known gaps (synthetic sources)', () => {
+  const IDS = new Set(['getTenant', 'listWorkspaces', 'getHealth']);
+  const ctl = (body: string) =>
+    `import { Controller, Get, Post } from '@nestjs/common';\n@Controller('x')\nexport class C {\n${body}\n}\n`;
+  const check = (files: Record<string, string>) =>
+    bindingViolations(
+      Object.entries(files).map(([path, src]) => ({ path, src })),
+      IDS,
+    );
+
+  it('control: a correctly bound handler passes, and a bound handler in another file with another name passes', () => {
+    const ok = ctl("@Get()\n@ContractOperation('getTenant')\nasync a() {}");
+    expect(check({ 'a.controller.ts': ok })).toEqual([]);
+    expect(
+      check({ 'a.ts': ok, 'b.ts': ctl("@Get() @ContractOperation('getHealth') b() {}") }),
+    ).toEqual([]);
+  });
+  it('gap 1: the same operationId bound in two different files is refused', () => {
+    const one = ctl("@Get()\n@ContractOperation('getTenant')\na() {}");
+    const v = check({ 'a.controller.ts': one, 'b.controller.ts': one });
+    expect(v).toHaveLength(1);
+    expect(v[0]).toMatch(
+      /getTenant is bound 2 times: a\.controller\.ts:\d+, b\.controller\.ts:\d+/,
+    );
+  });
+  it('gap 2: a binding inside a line comment, a block comment, a string or a template literal does not count', () => {
+    for (const fake of [
+      "// @ContractOperation('listWorkspaces')",
+      "/* @ContractOperation('listWorkspaces') */",
+      "/**\n * @ContractOperation('listWorkspaces')\n */",
+      'const s = "@ContractOperation(\'listWorkspaces\')";',
+      "const s = '@ContractOperation(\\'listWorkspaces\\')';",
+      "const s = `@ContractOperation('listWorkspaces') ${1 + 1}`;",
+    ]) {
+      const v = check({ 'a.controller.ts': ctl(`${fake}\n@Get()\nunbound() {}`) });
+      expect(v, fake).toEqual([
+        expect.stringMatching(/a route handler \(@Get\) with no @ContractOperation/),
+      ]);
+    }
+  });
+  it('gap 2 (control): a commented-out route decorator is not a route, and a real binding after a comment still counts', () => {
+    expect(
+      check({
+        'a.ts': ctl("// @Post()\n@Get() // the real one\n@ContractOperation('getTenant') a() {}"),
+      }),
+    ).toEqual([]);
+  });
+  it('gap 3: a route in a file that is not named *.controller.ts is checked by the repo test (the scan covers every non-spec .ts)', () => {
+    const v = check({ 'routes.ts': ctl('@Get()\nunbound() {}') });
+    expect(v).toEqual([
+      expect.stringMatching(/^routes\.ts:\d+: a route handler \(@Get\) with no @ContractOperation/),
+    ]);
+  });
+  it('gap 4: two @ContractOperation on one handler cannot offset an unbound handler in the same file', () => {
+    const src = ctl(
+      "@Get()\n@ContractOperation('getTenant')\n@ContractOperation('listWorkspaces')\ndouble() {}\n@Post()\nunbound() {}",
+    );
+    const v = check({ 'a.controller.ts': src });
+    expect(v).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/a route handler with 2 @ContractOperation decorators/),
+        expect.stringMatching(/a route handler \(@Post\) with no @ContractOperation/),
+      ]),
+    );
+  });
+  it('an id that is not in openapi.yaml, and a binding on a declaration with no route decorator, are refused', () => {
+    expect(check({ 'a.ts': ctl("@Get()\n@ContractOperation('nope')\na() {}") })).toEqual([
+      expect.stringMatching(/nope is not a contract operationId/),
+    ]);
+    expect(check({ 'a.ts': ctl("@ContractOperation('getTenant')\na() {}") })).toEqual([
+      expect.stringMatching(/no route decorator/),
+    ]);
+  });
+  it('parameter decorators are not handlers', () => {
+    expect(
+      check({
+        'a.ts': ctl(
+          "@Get(':id')\n@ContractOperation('getTenant')\na(@Param('id') id: string, @Query() q: Q) {}",
+        ),
+      }),
+    ).toEqual([]);
   });
 });
