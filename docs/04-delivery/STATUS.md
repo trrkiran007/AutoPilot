@@ -48,15 +48,46 @@ Each story's QA part is written and frozen before its implementer starts (§2.1)
 | DR1 plan approved; story's decisions decided on `main` | Met (I3-D1, I3-D5, I3-D14) | Met | Met | Met (I3-D12a, I3-D18) | Met (I3-D9) |
 | DR2 branch protection active | Met | Met | Met | Met | Met |
 | DR3 backlog ID, seat, size, acceptance, §4.5 row | When this PR merges | When this PR merges | When this PR merges | When this PR merges | When this PR merges |
-| DR4 dependencies merged | Met (B3) | Waits for BE-004 | Met | Met | Met (sequenced after C-I3p in its lane) |
+| DR4 dependencies merged | Met (B3) | Waits for BE-004 to merge | Met | Met | Met when C-I3p merges (it follows C-I3p in the contract lane) |
 | DR5 QA part frozen and reviewed | Not yet (Q-I3-1 and QA-002a part) | Not yet | No QA part (design files) | Not yet (Q-I3-3 contract tests) | No QA part (spec text); reviewed by `bp-reviewer` |
 | DR6 one writer, own worktree, no other session on the branch | At dispatch | At dispatch | At dispatch | At dispatch | At dispatch |
-| DR7 fewer than 5 PRs awaiting review; at most 3 writers | Met today (0 open PRs) | — | — | — | — |
+| DR7 fewer than 5 PRs awaiting review; at most 3 writers | Checked at each dispatch against the open-PR count (see the dispatch record) | — | — | — | — |
 | DR9 `main` green on the six required checks | Met: post-merge run 49964897897 on `8650e19` succeeded; rechecked at dispatch | Met | Met | Met | Met |
 
-**First dispatch, once this PR merges:** `bp-qa` writes the frozen QA parts for BE-004 (Q-I3-1 with QA-002a's first
-part) and C-I3p (Q-I3-3 contract tests), and `bp-ux` starts UX-I3 (no QA part). BE-004 and C-I3p start from their QA
-freeze SHAs after `bp-reviewer` has reviewed those parts.
+### Wave 0 dispatch record
+
+**2026-12-17**, after the owner merged PR #32 (`b09fa6c`) and said "go ahead with Wave 0". At dispatch: open PRs 0
+(below 5); `main`'s last completed run green (`8650e19`), the post-merge run on `b09fa6c` in progress; one
+orchestrating session (this one); no other branch or worktree for these stories.
+
+| Story | Agent (model, D-017) | Branch and worktree | State | Writer slot |
+|---|---|---|---|---|
+| BE-004 QA part (Q-I3-1, with QA-002a's first part) | `bp-qa` (Sonnet) | `bp/BE-004-qa`, `AutoPilot-wt-be004qa` | TestsFirst. Phase 1 first: bp-qa proposes the test seam (how a request carries the caller's tenant before sign-in, BE-002a, exists) and how the DB-backed tests run inside the required checks, for the delivery lead's go-ahead before the suite is written | QA, not counted |
+| C-I3p QA part (Q-I3-3 contract tests) | `bp-qa` (Sonnet) | `bp/C-I3p-qa`, `AutoPilot-wt-ci3pqa` | TestsFirst | QA, not counted |
+| UX-I3 | `bp-ux` (Sonnet) | `bp/UX-I3-journey-screens`, `AutoPilot-wt-uxi3` | Building (design files; the delivery lead commits for bp-ux, which has no shell) | Slot 2 |
+| OPS-DBSKIP **NEW** (S): `scripts/fresh-checkout.sh` passes `BP_DB_TESTS=skip` into its Docker-less container | `bp-devops` (Sonnet) | `bp/OPS-DBSKIP-fresh-checkout`, `AutoPilot-wt-opsdbskip` | Building. Must merge before BE-004's joint PR | Slot 1 (short) |
+| BE-004 | `bp-backend` | — | Waits for DR5 (its QA part frozen and reviewed) and OPS-DBSKIP | Slot 1 when dispatched |
+| C-I3p | `bp-architect` (Opus) | — | Waits for DR5 | Slot 3 when dispatched |
+
+Active writers: 2 of 3 (UX-I3, OPS-DBSKIP). BE-004 and C-I3p start from their QA freeze SHAs after `bp-reviewer` has reviewed those
+parts, and only if `main` is green then (DR9).
+
+**Risk found at dispatch.** BE-004's tests need a running Postgres inside a required check, and the plan put that
+harness in QA-001a, which BE-004 does not depend on. bp-qa's phase 1 says whether it fits in QA's own paths (a Vitest
+setup that starts the pinned Postgres image) or needs a `bp-devops` change; if the latter, it becomes a small
+prerequisite story before BE-004 merges.
+
+**Resolved the same day (delivery lead, from bp-qa's phase 1).**
+- **CI path:** the DB-backed API tests run as a separate Vitest project `db` in `apps/api` (QA's paths). It starts the
+  digest-pinned Postgres image through Docker inside the required `lint, typecheck, test, build, audit` job, with no
+  workflow change; `db/tests` and its count of 119 are untouched. The project fails if Docker is missing unless
+  `BP_DB_TESTS=skip` is set, and only the `fresh checkout` container (no Docker) sets it: story **OPS-DBSKIP** above.
+- **Seam:** no test-only bypass. Tests seed SYNTHETIC sessions in `auth_sessions` and send the contract's `bp_session`
+  cookie; `resolve_session` in the schema resolves it. Assumption for review: the stored hash is sha256 of the
+  random token (BE-002a must create tokens the same way; `bp-security` reviews it).
+- **BE-004 scope, clarified:** BE-004 also resolves the session cookie into the per-request tenant transaction and
+  serves the read-only `getTenant`, `listWorkspaces` and `getWorkspace`, which no other I-3 story had. BE-002a keeps
+  creating and revoking sessions. Size stays M; re-checked when the QA part is reviewed.
 
 ### Sprint 0 authorisation (history)
 
