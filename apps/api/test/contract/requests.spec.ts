@@ -253,7 +253,7 @@ describe('AC-53 over HTTP: closed and extensible parts of request bodies', () =>
     expect(spies.putBrandRule.mock.calls[0]![0].body.synth_new_key).toBe('SYNTHETIC');
   });
 
-  it('AC-53 (neg): an unknown key in a closed object nested inside a typed map value (field_provenance.<key>.<unknown>) -> 422', async () => {
+  it('AC-53 (neg): an unknown key in the closed FieldProvenance object under a named field_provenance property (field_provenance.<field>.<unknown>; no longer a typed map, I3-D12a) -> 422', async () => {
     const body = synth(
       doc,
       doc.components.schemas.BrandProfileVersionCreate,
