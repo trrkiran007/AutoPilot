@@ -1,4 +1,4 @@
-// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 fd56d4e855a768b0d0f6a4873a95393c0db3d12de50493ef8d72dc8ee439b6a2).
+// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 1495a2ea85ff7b6b504c6ef3c14d1327b16d965e90b861c45e7927b47b81e96e).
 // Generators: @redocly/cli@2.91.0, openapi-typescript@7.13.0, orval@8.53.0, prettier@3.10.2. Regenerate with: pnpm contracts:generate
 import type { output } from 'zod';
 import type { components, operations } from './types.gen.js';

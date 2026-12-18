@@ -1,0 +1,38 @@
+{
+  "input_sha256": "1495a2ea85ff7b6b504c6ef3c14d1327b16d965e90b861c45e7927b47b81e96e",
+  "scope": "every Schema Object location of OpenAPI 3.1: components (schemas, parameters, requestBodies, responses, headers, callbacks, pathItems), paths and webhooks (path-item and operation parameters, request bodies, responses, response headers, callbacks recursively), media-type schemas and encoding headers, parameter and header content; recursively through every JSON Schema 2020-12 subschema keyword, including the siblings of $ref (a $ref is never followed; a node with $ref counts only if its own keywords make it an object or composition node); field names of every OAS 3.1 object type validated (unknown field fails the run); free-form values (examples, defaults, enums, const, link parameters) and name-keyed map keys not validated",
+  "totals": {
+    "all_nodes": 178,
+    "object_nodes": 177,
+    "composition_nodes": 1
+  },
+  "objects_by_current_value": {
+    "absent": 0,
+    "false": 157,
+    "true": 15,
+    "schema": 5
+  },
+  "objects_by_kind": {
+    "object": 172,
+    "map": 5
+  },
+  "composition_by_kind": {
+    "oneOf": 1
+  },
+  "groups": {
+    "appendix_A1_no_value_retained_objects": 0,
+    "appendix_A2_no_value_folded_object_branch": 0,
+    "appendix_B_open_declared_objects": 20,
+    "appendix_D_composition_nodes": 1,
+    "appendix_E_already_false_objects": 157
+  },
+  "retained_objects_after_d4": {
+    "total": 177,
+    "closed": 157,
+    "extensible": 17,
+    "provider": 3,
+    "typed_maps": 5,
+    "note": "Retained objects = object/map nodes (AuditEventDetail is already flattened in this contract)."
+  },
+  "errors": []
+}
