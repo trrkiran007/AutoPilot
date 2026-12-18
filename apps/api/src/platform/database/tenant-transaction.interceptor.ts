@@ -11,7 +11,13 @@ import type pg from 'pg';
 import { UnauthenticatedError } from '../contract/errors';
 import { PG_POOL } from './pool.token';
 import { PUBLIC_ROUTE_METADATA } from './public.decorator';
-import { runInRequestContext, type RequestContext } from './request-context';
+import {
+  TenantContextIntegrityError,
+  BINDING_SQL,
+  verifyBinding,
+  runInRequestContext,
+  type RequestContext,
+} from './request-context';
 import { hashSessionToken, sessionTokenFrom } from './session';
 
 interface Req {
@@ -29,7 +35,8 @@ interface Res {
  *
  * The tenant comes only from the session row, never from a header, query or body. A missing, empty, unknown, expired or
  * revoked token is 401 `unauthenticated` (the same answer for each; nothing about the token is returned or logged).
- * Any error rolls back. The setting is transaction-local, so a pooled connection carries no tenant to the next request.
+ * Any error rolls back. The setting is transaction-local, and the connection is wiped (DISCARD ALL) before it is
+ * released, so a pooled connection carries no tenant to the next request.
  */
 @Injectable()
 export class TenantTransactionInterceptor implements NestInterceptor {
@@ -64,18 +71,29 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       const session = found.rows[0];
       if (!session) throw new UnauthenticatedError();
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [session.tenant_id]);
+      // Record the transaction this tenant is bound in; every later check must see the same one.
+      const txn = (await client.query<{ txn: string }>(BINDING_SQL)).rows[0]?.txn;
+      if (!txn) throw new TenantContextIntegrityError();
       const bound: RequestContext = {
         tenantId: session.tenant_id,
         userId: session.user_id,
         sessionId: session.session_id,
+        txn,
         client,
         headers: new Map(),
         closed: false,
+        poisoned: false,
       };
       ctx = bound;
       const result = await runInRequestContext(bound, () =>
         firstValueFrom(next.handle(), { defaultValue: undefined }),
       );
+      // Check (b), last line of defence: a handler that swallowed a refusal, or changed the tenant in a way no per-query
+      // check saw, cannot commit.
+      if (bound.poisoned) throw new TenantContextIntegrityError();
+      // Close the gate FIRST: a query a handler left unawaited can no longer enter between this check and COMMIT.
+      bound.closed = true;
+      await verifyBinding(bound);
       await client.query('COMMIT');
       // Only now, committed: the headers the handler asked for (for example ETag).
       for (const [name, value] of bound.headers) res.setHeader(name, value);
@@ -90,6 +108,16 @@ export class TenantTransactionInterceptor implements NestInterceptor {
     } finally {
       // Close the context BEFORE the connection goes back to the pool: late work from this request must throw.
       if (ctx) ctx.closed = true;
+      // Check (d): wipe everything the session can carry to the next tenant (settings, SET ROLE, temp tables, advisory
+      // locks, LISTEN, prepared statements) before the connection returns to the pool. DISCARD ALL, not RESET ALL:
+      // RESET ALL clears settings only. If the reset fails the connection's state is unknown: destroy it.
+      if (!broken) {
+        try {
+          await client.query('DISCARD ALL');
+        } catch {
+          broken = true;
+        }
+      }
       client.release(broken);
     }
   }
