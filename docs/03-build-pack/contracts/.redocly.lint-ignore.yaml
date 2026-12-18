@@ -109,7 +109,6 @@ openapi.yaml:
     - '#/paths/~1approvals~1{approvalId}:request-changes/post/responses'
     - '#/paths/~1approval-events/get/responses'
     - '#/paths/~1approvals~1{approvalId}~1external-links/get/responses'
-    - '#/paths/~1approvals~1{approvalId}~1external-links/post/responses'
     - '#/paths/~1external-links~1{linkId}:revoke/post/responses'
     - '#/paths/~1workspaces~1{workspaceId}~1publish-jobs/get/responses'
     - '#/paths/~1workspaces~1{workspaceId}~1publish-jobs/post/responses'

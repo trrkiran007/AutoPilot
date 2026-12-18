@@ -9,9 +9,12 @@ import { CONTRACT, EVIDENCE } from './support/repo';
 import { loadDoc, objectClassOf, objectNodes, operations, walkSchemas } from './support/contract';
 
 // C-I3p (QA change, SPRINT-PLAYBOOK 2.1 step 4): evidence is new-files-only (CLAUDE.md), so the ARC-001 record
-// `arc-001-c1/d4-inventory.json` stays as history and the walker compares against the inventory C-I3p adds, named here.
+// `arc-001-c1/d4-inventory.json` stays as history and the walker compares against the inventory the latest contract PR adds,
+// named here. C-I3s (QA change): moved from `i3-c-i3p` to `i3-c-i3s`, which bp-architect generates (recipe in the C-I3s QA PR).
+// The counts below do NOT change: C-I3s adds no object or composition node (a 403 response body is a `$ref` to Error, the
+// `Idempotent-Replayed` header schema is a scalar, and the PR adds no schema). Expected delta: 0.
 // It is read lazily so a missing file fails the tests that need it, with its path.
-const INV_DIR = 'i3-c-i3p';
+const INV_DIR = 'i3-c-i3s';
 type InvRow = { pointer: string; kind: string; classification?: string; group: string };
 const readInv = (): InvRow[] =>
   JSON.parse(readFileSync(join(EVIDENCE, INV_DIR, 'd4-inventory.json'), 'utf8'));
@@ -23,7 +26,7 @@ describe('QA walker vs the committed D-4 inventory (AC-53 precondition)', () => 
   const objs = objectNodes(doc);
   const all = walkSchemas(doc);
 
-  it("AC-53: the C-I3p inventory is the inventory of THIS contract (its input sha256 equals the contract file's)", () => {
+  it("AC-53: the C-I3s inventory is the inventory of THIS contract (its input sha256 equals the contract file's)", () => {
     expect(readSummary().input_sha256).toBe(
       createHash('sha256').update(readFileSync(CONTRACT)).digest('hex'),
     );

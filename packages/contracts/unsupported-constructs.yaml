@@ -79,7 +79,8 @@ not_validated_locations:
   - id: L-1
     class: response-header
     reason: >-
-      Response header schemas (CorrelationId, ETag, Location, RateLimit-*, Retry-After, Set-Cookie, Cache-Control).
+      Response header schemas (CorrelationId, ETag, Location, Idempotent-Replayed, RateLimit-*, Retry-After, Set-Cookie,
+      Cache-Control).
       orval generates no zod for response headers, and the API boundary validates response bodies only (spec
       §2.5.3). The server sets these headers itself; they are not input.
     approved_by: product owner

@@ -40,7 +40,7 @@ from their committed location. Tests use that to mutate scratch copies; the work
 - **Gate (spec §2.3.1, AC-64).** Redocly CLI 2.91.0 with `redocly.yaml` and `.redocly.lint-ignore.yaml` runs first.
   openapi-typescript only ever gets `redocly.generate.yaml`, which must be exactly `{ extends: [minimal] }`.
   `scripts/lib/generators.ts` is the only file allowed to invoke a generator; no `package.json` script may.
-- **Baseline and exceptions (AC-60, AC-61, AC-67).** `lint-baseline.json` (133 entries; 134 at capture) only shrinks. Every
+- **Baseline and exceptions (AC-60, AC-61, AC-67).** `lint-baseline.json` (132 entries; 134 at capture) only shrinks. Every
   ignore-file entry is either in the baseline or an approved exception (E-1 to E-3) with a reason, approver, PR,
   and an expiry of at most 90 days or a review trigger. A review trigger is pinned by `review_scope` and
   `reviewed_sha256`. The fingerprint covers the scope, an operation's implicit inputs (path-level `parameters` and `servers`, root
