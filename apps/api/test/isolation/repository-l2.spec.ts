@@ -4,7 +4,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootApp, get, internals } from '../support/app';
-import { SKIPPED, countTests, psqlOk, seedWorld, type World } from '../support/db';
+import { SKIPPED, countTests, seedWorld, type World } from '../support/db';
 
 countTests();
 
