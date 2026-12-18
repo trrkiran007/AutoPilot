@@ -67,6 +67,12 @@ with the I-3 plan, PR #29, decision I3-D14; it replaces the earlier "bp-qa tests
 1. `bp-qa` writes the story's tests from the acceptance criteria and the contract, blind to the implementation, in
    its own worktree on `bp/<story>-qa`, branched from `main`. It opens a **draft** PR that says it does not merge on
    its own.
+   Before asking for review, `bp-qa` runs the **full** root `pnpm test` to completion on its branch, covering every
+   workspace project, `test:scripts` and `test:contracts`. It also writes a minimal throwaway stand-in implementation
+   in a separate worktree, never committed, and runs the full suite against it. Any red outside the new tests means a
+   test conflicts with a legitimate implementation, and is fixed before the freeze. The draft PR reports both runs.
+   (Added after Wave 0, where three freezes had to be renewed: older ARC-001 tests hard-coded the scaffold-era state,
+   and only an implementer's full run found it.)
 2. `bp-reviewer` reviews the tests: each assertion traces to an acceptance ID, and each test fails for the right
    reason on `main` (correctly red, red because of a test defect, or unexpectedly green). The delivery lead records
    the reviewed head as the story's **QA freeze SHA** in the dispatch.
