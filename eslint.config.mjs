@@ -2,6 +2,9 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const dbBoundaryMessage =
+  'Database-pool access is allowed only inside apps/api/src/platform/database (SEC-POOL). Inject RequestDb so queries run in the request-scoped tenant transaction.';
+
 export default tseslint.config(
   {
     ignores: [
@@ -38,6 +41,53 @@ export default tseslint.config(
                 'Import generated contract code through the package exports (@brandpilot/contracts/zod, /types, /client, /operations), not by path into src/generated.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // SEC-POOL (bp-security F6 on PR #38): the PG_POOL token and the `pg` driver belong to apps/api/src/platform/database
+    // only. A module that injects the pool or imports `pg` can query outside the request-scoped tenant transaction
+    // (RequestDb, BE-004): no app.tenant_id, no `closed` flag, no rollback guarantee. Modules take RequestDb instead.
+    // This block restates the AC-37 pattern because a later block replaces an earlier block's rule options.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/platform/database/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['pg', 'pg-pool', 'pg-native'].map((name) => ({
+            name,
+            message: dbBoundaryMessage,
+          })),
+          patterns: [
+            {
+              group: [
+                '**/contracts/src/generated',
+                '**/contracts/src/generated/**',
+                '@brandpilot/contracts/src/**',
+              ],
+              message:
+                'Import generated contract code through the package exports (@brandpilot/contracts/zod, /types, /client, /operations), not by path into src/generated.',
+            },
+            { group: ['pg/**', 'pg-pool/**', 'pg-native/**'], message: dbBoundaryMessage },
+            { group: ['**/pool.token', '**/pool.token.*'], message: dbBoundaryMessage },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        // Covers @Inject(PG_POOL), namespace access (db.PG_POOL) and re-exports.
+        { selector: "Identifier[name='PG_POOL']", message: dbBoundaryMessage },
+        { selector: "Literal[value='PG_POOL']", message: dbBoundaryMessage },
+        {
+          selector:
+            "CallExpression[callee.name='require'] > Literal.arguments:first-child[value=/^pg($|[-/])/]",
+          message: dbBoundaryMessage,
+        },
+        {
+          selector: 'ImportExpression > Literal.source[value=/^pg($|[-/])/]',
+          message: dbBoundaryMessage,
         },
       ],
     },
