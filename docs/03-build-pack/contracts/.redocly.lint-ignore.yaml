@@ -4,7 +4,8 @@
 #
 # Policy: docs/03-build-pack/CONTRACT-PIPELINE-SPEC.md §2.3.3 (baseline) and §2.3.4 (exceptions) (D-11).
 # This file holds exactly two kinds of entry, and nothing else:
-#   - BASELINE: the findings frozen in lint-baseline.json (134: 110 operation-4xx-response, 24 tag-description),
+#   - BASELINE: the findings frozen in lint-baseline.json (133: 109 operation-4xx-response, 24 tag-description;
+#     134 at capture, less approveRequest's, fixed by C-I3p),
 #     captured from main at the C1 base (after C0, before C1); frozen when C1 merges.
 #     The baseline only shrinks; a fixed finding is removed here and from lint-baseline.json in the same PR.
 #   - EXCEPTIONS: each listed in lint-exceptions.yaml with its reason, approver and expiry or review trigger.
@@ -19,7 +20,7 @@ openapi.yaml:
   #   Enforced by E-1's review_trigger in lint-exceptions.yaml (spec §2.3.4).
   operation-2xx-response:
     - '#/paths/~1social~1oauth~1callback/get/responses'
-  # BASELINE (110 operations that return errors through `default`) plus EXCEPTION E-2 (getHealth, last entry).
+  # BASELINE (109 operations that return errors through `default`) plus EXCEPTION E-2 (getHealth, last entry).
   operation-4xx-response:
     - '#/paths/~1auth~1otp~1start/post/responses'
     - '#/paths/~1auth~1otp~1verify/post/responses'
@@ -104,7 +105,6 @@ openapi.yaml:
     - '#/paths/~1workspaces~1{workspaceId}~1approvals/get/responses'
     - '#/paths/~1workspaces~1{workspaceId}~1approvals/post/responses'
     - '#/paths/~1approvals~1{approvalId}/get/responses'
-    - '#/paths/~1approvals~1{approvalId}:approve/post/responses'
     - '#/paths/~1approvals~1{approvalId}:reject/post/responses'
     - '#/paths/~1approvals~1{approvalId}:request-changes/post/responses'
     - '#/paths/~1approval-events/get/responses'

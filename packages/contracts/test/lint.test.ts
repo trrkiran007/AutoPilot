@@ -250,7 +250,7 @@ describe('AC-60: the baseline only shrinks', () => {
     expect(checks(r)).toEqual([`baseline-shrink-only ${ptr}`]);
   });
 
-  it('fixing a tag description and removing its entry passes, with 133 entries', () => {
+  it('fixing a tag description and removing its entry passes, with 132 entries', () => {
     const s = scratch();
     node(s.doc, '#/tags/0').description = 'SYNTHETIC tag description.';
     s.save();
@@ -263,7 +263,7 @@ describe('AC-60: the baseline only shrinks', () => {
     bl.entries = (bl.entries as Array<{ pointer: string }>).filter((e) => e.pointer !== ptr);
     bl.count = (bl.entries as unknown[]).length;
     s.writeJson('lint-baseline.json', bl);
-    expect(bl.count).toBe(133);
+    expect(bl.count).toBe(132);
     expect(s.lint().findings).toEqual([]);
   });
 
