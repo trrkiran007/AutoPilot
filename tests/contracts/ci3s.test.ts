@@ -49,6 +49,19 @@ const headerOf = (resp: J, name: string): J | undefined => {
   return k === undefined ? undefined : deref(doc, r.headers[k]);
 };
 
+// Round 2 (missing vs null): sentence-level reading, so a term in one sentence cannot satisfy a condition about another.
+const sentences = (t: string): string[] =>
+  t
+    .replace(/\s+/g, ' ')
+    .split(/(?<=\.)\s+(?=[A-Z`])/)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0);
+// "missing or null ... submitter" (either order, `absent` accepted for `missing`), within one clause, not across a full stop.
+const MISSING_OR_NULL_SUBMITTER =
+  /\b(missing|absent)\s+or\s+null\b[^.]{0,60}\b(submitter|requested_by)\b|\bnull\s+or\s+(missing|absent)\b[^.]{0,60}\b(submitter|requested_by)\b/i;
+const MISSING_OR_UNKNOWN_AUTHOR =
+  /\b(missing|absent)\s+or\s+unknown\s+author\b|\bunknown\s+or\s+(missing|absent)\s+author\b/i;
+
 /* ----------------------------------------- (A) createExternalApprovalLink 403 ----------------------------------------- */
 describe('I3-D18 / I3-W0-3 / I3-W0-4: createExternalApprovalLink refuses the submitter and the author with 403 forbidden', () => {
   const o = byId(CREATE_LINK);
@@ -108,6 +121,34 @@ describe('I3-D18 / I3-W0-3 / I3-W0-4: createExternalApprovalLink refuses the sub
     expect(t403()).toMatch(/fail(s|ed)? closed/i);
   });
 
+  // Round 2 (owner's external reviewer): the 403 text must separate a MISSING (absent) submitter from a NULL one.
+  // The wording on 47f3ae6 is null-only, so the "missing" checks are red there and the "null" checks are green.
+  it('round 2 / I3-W0-4: the 403 text says a NULL submitter (`requested_by` is null) fails closed (guard; null-only wording passes this)', () => {
+    expect(t403()).toMatch(/\bnull\b/i);
+  });
+
+  it('round 2 / I3-W0-4: the 403 text says a MISSING (absent) submitter fails closed, as its own statement, not folded into "null"', () => {
+    expect(t403()).toMatch(/\b(missing|absent)\b/i);
+  });
+
+  it('round 2 / I3-W0-4: the 403 text says "missing or null" about the submitter (`ApprovalRequest.requested_by`)', () => {
+    expect(t403()).toMatch(MISSING_OR_NULL_SUBMITTER);
+  });
+
+  it('round 2 / I3-W0-4: the 403 text says a missing or unknown AUTHOR fails closed as well', () => {
+    expect(t403()).toMatch(/\bunknown\s+author\b/i);
+    expect(t403()).toMatch(MISSING_OR_UNKNOWN_AUTHOR);
+  });
+
+  it('round 2 / I3-W0-4: one sentence carries fails closed + 403 + missing + null (the fail-closed rule is behavioural, not a data-shape note)', () => {
+    const hit = sentences(t403()).filter((x) => /fail(s|ed)? closed/i.test(x));
+    expect(hit.length, 'a sentence that says "fails closed"').toBeGreaterThan(0);
+    expect(
+      hit.some((x) => /\b403\b/.test(x) && /\b(missing|absent)\b/i.test(x) && /\bnull\b/i.test(x)),
+      'a "fails closed" sentence naming 403, missing and null',
+    ).toBe(true);
+  });
+
   it('I3-D18: the existing documentation of createExternalApprovalLink is kept (hash-only storage, expiry, single use)', () => {
     expect(o.op.description).toMatch(/hash/i);
     expect(o.op.description).toMatch(/expire/i);
@@ -142,6 +183,35 @@ describe('I3-D18: the decide path states that a link made by the submitter or th
   it('I3-D18: it says such a link can NEVER produce an approval', () => {
     expect(text()).toMatch(/\bnever\b/i);
     expect(text()).toMatch(/\bapprov(al|e|ed)\b/i);
+  });
+
+  // Round 2: the decide path must refuse a MISSING or NULL request submitter (not only a null link creator), with the
+  // EXISTING 410, request still pending, no approval event. No new response code (covered by the scope tests).
+  it('round 2: a null or unknown link CREATOR is refused (guard; already worded on 47f3ae6)', () => {
+    expect(text()).toMatch(/\bnull\s+or\s+unknown\b|\bunknown\s+or\s+null\b/i);
+  });
+
+  it('round 2: the decide path says a MISSING (absent) request submitter is refused', () => {
+    expect(text()).toMatch(/\b(missing|absent)\b/i);
+  });
+
+  it('round 2: the decide path says a "missing or null" request submitter (`requested_by`) is refused', () => {
+    expect(text()).toMatch(MISSING_OR_NULL_SUBMITTER);
+  });
+
+  it('round 2: the refusal is the existing 410 (named), for the submitter case, and no approval is produced', () => {
+    const hit = sentences(text()).filter((x) => MISSING_OR_NULL_SUBMITTER.test(x));
+    expect(hit.length, 'a sentence about a missing or null submitter').toBeGreaterThan(0);
+    expect(
+      hit.some((x) => /\brefus(ed|al|es)\b/i.test(x)),
+      'that sentence says refused',
+    ).toBe(true);
+    expect(text()).toMatch(/\b410\b/);
+  });
+
+  it('round 2: the request stays pending and no approval event is written', () => {
+    expect(text()).toMatch(/\b(stays?|remains?)\s+pending\b/i);
+    expect(text()).toMatch(/\bno approval event\b/i);
   });
 
   it('I3-D18 / I3-W0-5: both conditions are fixed and not configurable', () => {
