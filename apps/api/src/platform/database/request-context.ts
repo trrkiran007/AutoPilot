@@ -14,6 +14,8 @@ export interface RequestContext {
   readonly tenantId: string;
   readonly userId: string;
   readonly sessionId: string;
+  /** The transaction the tenant was bound in (`pg_current_xact_id()`); a different one means it was ended or restarted. */
+  readonly xid: string;
   readonly client: PoolClient;
   /** Response headers a handler asked for; applied only after COMMIT, so a failed request never carries them. */
   readonly headers: Map<string, string>;
@@ -42,26 +44,94 @@ export class TenantContextIntegrityError extends Error {
   }
 }
 
+/** What the check reads: the setting and the id of the transaction the statement ran in. */
+export interface TenantBinding {
+  readonly tenant: string | null | undefined;
+  readonly xid: string | null | undefined;
+}
+
+/** SQL for the binding read; `pg_current_xact_id()` is the 64-bit, wraparound-proof transaction id. */
+export const BINDING_SQL =
+  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, pg_catalog.pg_current_xact_id()::pg_catalog.text AS xid";
+
 /**
- * Check (b): the transaction's `app.tenant_id` is still the request's tenant. Fully qualified and compared here, in
- * the application, so the comparison cannot be redirected by a changed search_path. A mismatch, an unreadable value
+ * Read the binding on `client` and compare it with the request's tenant and bind-time transaction id. Fully
+ * qualified and compared here, in the application, so a changed search_path cannot redirect the comparison. A
+ * different tenant, a different transaction (the request's transaction ended or was restarted), an unreadable value
  * or a failing check poisons the context and fails closed.
  */
-export async function assertTenantBound(ctx: RequestContext): Promise<void> {
-  let current: string | null | undefined;
+export async function verifyBinding(ctx: RequestContext): Promise<void> {
+  let seen: TenantBinding | undefined;
   try {
-    const r = await ctx.client.query<{ t: string | null }>(
-      extended("SELECT pg_catalog.current_setting('app.tenant_id', true) AS t", []),
-    );
-    current = r.rows[0]?.t;
+    seen = (await ctx.client.query<TenantBinding>(extended(BINDING_SQL, []))).rows[0];
   } catch {
     ctx.poisoned = true;
     throw new TenantContextIntegrityError();
   }
-  if (current !== ctx.tenantId) {
+  if (seen?.tenant !== ctx.tenantId || seen.xid !== ctx.xid) {
     ctx.poisoned = true;
     throw new TenantContextIntegrityError();
   }
+}
+
+/** Check (b) for one query. After the request's transaction is over it refuses instead (N1: never touch a released connection). */
+export async function assertTenantBound(ctx: RequestContext): Promise<void> {
+  if (ctx.closed) throw new TenantContextIntegrityError();
+  await verifyBinding(ctx);
+}
+
+const SKIPPED_BEFORE_KEYWORD = /[\s;]/;
+/** Keywords that end, restart or nest the request's transaction, or run code that might. */
+const TRANSACTION_CONTROL = new Set([
+  'BEGIN',
+  'START',
+  'COMMIT',
+  'END',
+  'ABORT',
+  'ROLLBACK',
+  'SAVEPOINT',
+  'RELEASE',
+  'PREPARE',
+  'DO',
+  'CALL',
+]);
+
+/**
+ * True when the statement starts with a transaction-control keyword. Defence in depth, NOT the control: the control is
+ * the transaction-id comparison in `verifyBinding`, which poisons the request. This refusal exists because a check
+ * after the fact cannot un-commit, so the statement must not reach the server at all.
+ *
+ * It looks only at the first keyword, after skipping what PostgreSQL itself skips there: whitespace, empty statements
+ * (`;`), `-- line` comments and `/* nested *\/` comments. So case, whitespace, comments and a leading `;` do not hide
+ * it. It fails closed: an unterminated comment is refused. A second statement cannot follow, because the extended
+ * protocol rejects multi-statement strings. Anything it does not recognise is left to the server and to the check.
+ */
+export function isTransactionControl(text: string): boolean {
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i]!;
+    if (SKIPPED_BEFORE_KEYWORD.test(c)) i++;
+    else if (c === '-' && text[i + 1] === '-') {
+      const nl = text.indexOf('\n', i);
+      i = nl === -1 ? n : nl + 1;
+    } else if (c === '/' && text[i + 1] === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < n && depth > 0) {
+        if (text[i] === '/' && text[i + 1] === '*') {
+          depth++;
+          i += 2;
+        } else if (text[i] === '*' && text[i + 1] === '/') {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      if (depth > 0) return true; // unterminated comment: refuse
+    } else break;
+  }
+  const m = /^[A-Za-z]+/.exec(text.slice(i, i + 32));
+  return m !== null && TRANSACTION_CONTROL.has(m[0].toUpperCase());
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -101,7 +171,7 @@ export class RequestDb {
    * Run one statement in the request's transaction. Every call uses the extended protocol (Parse/Bind/Execute), even
    * with no values: PostgreSQL itself then refuses a string holding more than one statement ("cannot insert multiple
    * commands into a prepared statement"), so no parsing of SQL text is involved. After each statement the tenant
-   * check (b) runs; if it fails the request is poisoned and cannot commit.
+   * check (b) runs (tenant and transaction id); if it fails the request is poisoned and cannot commit.
    */
   async query<R extends QueryResultRow = QueryResultRow>(
     text: string,
@@ -109,6 +179,11 @@ export class RequestDb {
   ): Promise<QueryResult<R>> {
     const ctx = this.ctx;
     if (ctx.poisoned) throw new TenantContextIntegrityError();
+    // Refused before it reaches the server (see isTransactionControl); the xid check below is the real control.
+    if (isTransactionControl(text)) {
+      ctx.poisoned = true;
+      throw new TenantContextIntegrityError();
+    }
     const result = await ctx.client.query<R>(extended(text, values ?? []));
     await assertTenantBound(ctx);
     return result;

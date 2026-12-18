@@ -13,7 +13,8 @@ import { PG_POOL } from './pool.token';
 import { PUBLIC_ROUTE_METADATA } from './public.decorator';
 import {
   TenantContextIntegrityError,
-  assertTenantBound,
+  BINDING_SQL,
+  verifyBinding,
   runInRequestContext,
   type RequestContext,
 } from './request-context';
@@ -70,10 +71,14 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       const session = found.rows[0];
       if (!session) throw new UnauthenticatedError();
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [session.tenant_id]);
+      // Record the transaction this tenant is bound in; every later check must see the same one.
+      const xid = (await client.query<{ xid: string }>(BINDING_SQL)).rows[0]?.xid;
+      if (!xid) throw new TenantContextIntegrityError();
       const bound: RequestContext = {
         tenantId: session.tenant_id,
         userId: session.user_id,
         sessionId: session.session_id,
+        xid,
         client,
         headers: new Map(),
         closed: false,
@@ -86,7 +91,9 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       // Check (b), last line of defence: a handler that swallowed a refusal, or changed the tenant in a way no per-query
       // check saw, cannot commit.
       if (bound.poisoned) throw new TenantContextIntegrityError();
-      await assertTenantBound(bound);
+      // Close the gate FIRST: a query a handler left unawaited can no longer enter between this check and COMMIT.
+      bound.closed = true;
+      await verifyBinding(bound);
       await client.query('COMMIT');
       // Only now, committed: the headers the handler asked for (for example ETag).
       for (const [name, value] of bound.headers) res.setHeader(name, value);
