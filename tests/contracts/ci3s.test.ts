@@ -56,11 +56,56 @@ const sentences = (t: string): string[] =>
     .split(/(?<=\.)\s+(?=[A-Z`])/)
     .map((x) => x.trim())
     .filter((x) => x.length > 0);
-// "missing or null ... submitter" (either order, `absent` accepted for `missing`), within one clause, not across a full stop.
-const MISSING_OR_NULL_SUBMITTER =
-  /\b(missing|absent)\s+or\s+null\b[^.]{0,60}\b(submitter|requested_by)\b|\bnull\s+or\s+(missing|absent)\b[^.]{0,60}\b(submitter|requested_by)\b/i;
-const MISSING_OR_UNKNOWN_AUTHOR =
-  /\b(missing|absent)\s+or\s+unknown\s+author\b|\bunknown\s+or\s+(missing|absent)\s+author\b/i;
+// Behavioural matcher: the SUBJECT (submitter / `requested_by`, or the author) is tied directly to BOTH "missing" (or
+// `absent`) AND the second state (`null`, or `unknown` for the author), in either word order, subject first or last, within
+// one clause (no full stop or semicolon; between a leading pair and its subject, no comma either). The word `creator` may
+// not appear in the gap: a text about the link's CREATOR being missing or null must not satisfy a condition about the
+// SUBMITTER.
+const nullish = (subject: string, second: string): RegExp => {
+  const m = '(?:missing|absent)';
+  const pair = `(?:${m}\\s*(?:,|or)\\s*${second}|${second}\\s*(?:,|or)\\s*${m})`;
+  const gap = (n: number): string => `(?:(?!creator)[^.;]){0,${n}}?`;
+  const tight = (n: number): string => `(?:(?!creator)[^.;,]){0,${n}}?`;
+  return new RegExp(
+    `\\b${pair}\\b${tight(25)}\\b(?:${subject})\\b|\\b(?:${subject})\\b${gap(40)}\\b(?:${pair}|${m}${gap(30)}\\b${second}|${second}${gap(30)}\\b${m})\\b`,
+    'i',
+  );
+};
+const MISSING_OR_NULL_SUBMITTER = nullish('submitter|requested_by', 'null');
+const MISSING_OR_UNKNOWN_AUTHOR = nullish('author', 'unknown');
+
+/* ---- the matchers themselves: only correct wording may pass (planted texts) ---- */
+describe('round 2: the missing/null matchers accept the behaviour in any order and reject look-alikes', () => {
+  const ok = [
+    'A missing or null submitter (`requested_by` absent from the request, or null) fails closed.',
+    'A null or missing request submitter fails closed.',
+    'If `requested_by` is absent or null the request is refused.',
+    'The request submitter is missing or null, so the link is refused.',
+  ];
+  const bad = [
+    'A link whose creator is missing or null, or whose creator is the submitter, is refused too.',
+    'A link whose creator is null or unknown is refused.',
+    'A null submitter (`requested_by` is null) or an unknown author fails closed with this same `403 forbidden`.',
+  ];
+  it.for(ok.map((t) => [t] as const))('submitter matcher accepts: %s', ([t]) => {
+    expect(t).toMatch(MISSING_OR_NULL_SUBMITTER);
+  });
+  it.for(bad.map((t) => [t] as const))('submitter matcher rejects: %s', ([t]) => {
+    expect(t).not.toMatch(MISSING_OR_NULL_SUBMITTER);
+  });
+  it.for(
+    [
+      'a missing or unknown author fails closed',
+      'the author is absent or unknown',
+      'an unknown or missing author',
+    ].map((t) => [t] as const),
+  )('author matcher accepts: %s', ([t]) => {
+    expect(t).toMatch(MISSING_OR_UNKNOWN_AUTHOR);
+  });
+  it('author matcher rejects an unknown-only author', () => {
+    expect('or an unknown author fails closed').not.toMatch(MISSING_OR_UNKNOWN_AUTHOR);
+  });
+});
 
 /* ----------------------------------------- (A) createExternalApprovalLink 403 ----------------------------------------- */
 describe('I3-D18 / I3-W0-3 / I3-W0-4: createExternalApprovalLink refuses the submitter and the author with 403 forbidden', () => {
@@ -136,7 +181,6 @@ describe('I3-D18 / I3-W0-3 / I3-W0-4: createExternalApprovalLink refuses the sub
   });
 
   it('round 2 / I3-W0-4: the 403 text says a missing or unknown AUTHOR fails closed as well', () => {
-    expect(t403()).toMatch(/\bunknown\s+author\b/i);
     expect(t403()).toMatch(MISSING_OR_UNKNOWN_AUTHOR);
   });
 
