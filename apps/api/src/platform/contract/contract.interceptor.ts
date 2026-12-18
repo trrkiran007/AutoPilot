@@ -1,11 +1,9 @@
 import {
   Injectable,
-  RequestMethod,
   type CallHandler,
   type ExecutionContext,
   type NestInterceptor,
 } from '@nestjs/common';
-import { HTTP_CODE_METADATA } from '@nestjs/common/constants.js';
 import { catchError, map, throwError, type Observable } from 'rxjs';
 import { CORRELATION_HEADER } from './constants';
 import { correlationIdOf } from './correlation';
@@ -18,6 +16,7 @@ import {
 import { fieldErrors, MAX_VIOLATIONS, violations } from './issues';
 import type { OperationSpec, RequestPart } from './operations';
 import { ContractRegistry } from './registry';
+import { successStatusOf } from './status';
 import { countViolation, recordBoundaryFault, RELEASE, writeRecord } from './telemetry';
 
 interface Req {
@@ -68,7 +67,7 @@ export class ContractInterceptor implements NestInterceptor {
     }
 
     const restoreHeaders = this.validateRequest(op, req, id);
-    const status = this.statusOf(handler, req.method);
+    const status = successStatusOf(handler, req.method);
     return next.handle().pipe(
       map((body) => {
         restoreHeaders();
@@ -139,12 +138,6 @@ export class ContractInterceptor implements NestInterceptor {
     return () => {
       req.headers = raw;
     };
-  }
-
-  private statusOf(handler: object, method: string): number {
-    const declared: unknown = Reflect.getMetadata(HTTP_CODE_METADATA, handler);
-    if (typeof declared === 'number') return declared;
-    return method.toUpperCase() === RequestMethod[RequestMethod.POST] ? 201 : 200;
   }
 
   private validateResponse(op: OperationSpec, status: number, body: unknown, id: string): void {

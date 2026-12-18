@@ -47,6 +47,10 @@ export class RequestDb {
   setResponseHeader(name: string, value: string): void {
     this.ctx.headers.set(name, value);
   }
+  /** A header the request has asked for so far (not yet sent), or undefined. */
+  responseHeader(name: string): string | undefined {
+    return this.ctx.headers.get(name);
+  }
   query<R extends QueryResultRow = QueryResultRow>(
     text: string,
     values?: unknown[],
