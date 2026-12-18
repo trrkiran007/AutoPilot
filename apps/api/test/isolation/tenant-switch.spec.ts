@@ -354,7 +354,15 @@ describe.skipIf(SKIPPED)(
           vi.restoreAllMocks();
           expect(r2.status).toBe(200);
           expect(r2.body.id, 'request 2 sees its own tenant').toBe(w.B.id);
-          // (same backend as request 1: `reusedPid` / `seen.p === pid1`; if the connection was destroyed, it is a new one)
+          // For the non-tenant settings the proof is that the connection was RESET and reused, not replaced: request 2 ran on the
+          // SAME backend as request 1, and the setting made in request 1 is gone (asserted below and on the idle connection).
+          // For the tenant cases a destroyed connection (a new backend) is an equally safe, fail-closed outcome and is accepted.
+          if (kind !== 'tenant') {
+            expect(reusedPid, 'the idle connection is the same backend that ran request 1').toBe(
+              true,
+            );
+            expect(seen.p, 'request 2 ran on the same backend as request 1').toBe(pid1);
+          }
           expect(seen.t).toBe(w.B.id);
           expect(seen.probe ?? '', 'no custom GUC carried over').toBe('');
           expect(seen.name).not.toBe('LEAK');
