@@ -395,7 +395,7 @@ person. M1 does not include AI generation (I3-D1).
 | BE-011a | `createBrand`, profile versions with `If-Match`/ETag against the closed M1 schema; provenance stored as sent | bp-backend | M | 4 | M1 · W1 | — | BE-004, BE-007, C-I3p | Cut of BE-011 | FR-010, FR-012 | S02.2, S02.3; a field outside the M1 schema 422; stale `If-Match` 409; QA-018 `ETag` (Q-I3-3) | Not started |
 | BE-023a | `listMembers` only, so a reviewer can be named | bp-backend | S | 2 | M1 · W2 | — | BE-004 | Cut of BE-023 | FR-005 | Lists only the caller's workspace members; a second-tenant caller gets 404 | Not started |
 | BE-015a | Existing row (E3): campaigns (brief stored), content items, immutable versions with `content_hash` | bp-backend | M | 4 | M1 · W2 | — | BE-004, BE-007, BE-006a | Existing | FR-020, FR-023 | The existing row's acceptance; `content_hash` = sha256; caption over 2,200 characters 422 (Q-I3-3) | Not started |
-| BE-016-I3 | Submit, list, get, approve; approval bound to the exact version (`version_seen`); I3-D3 interim role rule; self-approval refused as a fixed I-3 rule (I3-D18); scope per I3-D17 | bp-backend | M | 4 | M1 · W2 | H | BE-015a, BE-023a, C-I3p; I3-D18 ✔; **I3-D3, I3-D4, I3-D17 (pending)** | Cut of BE-016a and BE-016b (§4.5 below) | FR-040, FR-041, FR-042 | S05.1 (submit, approve), S05.2, S05.6 as the fixed rule: the submitter and the author of the approved version each get `403 forbidden` even with the approver or owner role, the request stays pending and no decision row is written; wrong `version_seen` 409. **Not claimed:** S05.3, S05.4 | Not started |
+| BE-016-I3 | Submit, list, get, approve; approval bound to the exact version (`version_seen`); I3-D3 interim role rule; self-approval refused as a fixed I-3 rule (I3-D18); scope per I3-D17 | bp-backend | M | 4 | M1 · W2 | H | BE-015a, BE-023a, C-I3p ✔, C-I3s; I3-D18 ✔; I3-W0-3, I3-W0-4 (PR #40); **I3-D3, I3-D4, I3-D17 (pending)** | Cut of BE-016a and BE-016b (§4.5 below) | FR-040, FR-041, FR-042 | S05.1 (submit, approve), S05.2, S05.6 as the fixed rule: the submitter and the author of the approved version each get `403 forbidden` even with the approver or owner role, the request stays pending and no decision row is written; wrong `version_seen` 409. The author of an AI-generated version is the human requester (I3-W0-3); a missing `requested_by` is refused with 403 (I3-W0-4); a submitter who lists themselves as a reviewer is refused (Wave 0 security follow-up, PR #39). **Not claimed:** S05.3, S05.4 | Not started |
 | P-02 | Existing row (E1): router, layouts, auth guard, 404 and 500 pages | bp-frontend-platform | M | 4 | M1 · W1 | — | ARC-001 B4 (merged) | Existing | FR-009 | The existing row's acceptance | Not started |
 | P-NET | `apps/web/src/app/api/`: map genuine `fetch` transport failures to S-I3n's typed offline error, so no raw `TypeError` reaches a screen | bp-frontend-platform | S | 2 | M1 · W1 | — | S-I3n | New (B4 follow-up) | NFR-A11Y-01 | Q-I3-4: a genuine network failure gives the typed offline error; HTTP 4xx/5xx, validation failures and intentional cancellation do not (I3-D9) | Not started |
 | P-03a | Sign-in screen for I3-D2 | bp-frontend-platform | S | 2 | M1 · W1 | H | P-02; **I3-D2 (pending)** | Cut of P-03 | FR-001 | Q-I3-2 (UI part) | Not started |
@@ -403,7 +403,7 @@ person. M1 does not include AI generation (I3-D1).
 | P-07 | Existing row (E1): workspace from `/me`; workspace-scoped query keys | bp-frontend-platform | M | 4 | M1 · W1 | — | P-04 | Existing | FR-009 | Query keys carry the workspace (Q-I3-4) | Not started |
 | P-11a | Brand profile: create and edit the seven M1 fields; save makes a version | bp-frontend-platform | M | 4 | M1 · W2 | — | P-07, C-I3p | Cut of P-11 and P-12a | FR-010, FR-012 | S02.2 edit creates a version; five states | Not started |
 | C-02a | `ResourceState` with the five states, without tokens; Offline driven only by P-NET's typed error | bp-frontend-content | S | 2 | M1 · W2 | — | UX-I3, P-NET | Split of C-02 | NFR-A11Y-01 | Five states on every I-3 screen; Offline shown for the typed error and not for server or application errors (Q-I3-4) | Not started |
-| C-07a | Campaign brief form (goal, audience, offers, dates) | bp-frontend-content | S | 2 | M1 · W2 | — | C-02a, P-07 | Cut of C-07 | FR-020 | Brief fields captured and saved; five states | Not started |
+| C-07a | Campaign brief form (name, goal, audience, offers, dates; `name` added from UX-I3 Q4, PR #36) | bp-frontend-content | S | 2 | M1 · W2 | — | C-02a, P-07 | Cut of C-07 | FR-020 | Brief fields captured and saved; five states | Not started |
 | C-11s | Draft editor (2,200-character caption), "My posts", "Send for approval" with a reviewer picker | bp-frontend-content | M | 4 | M1 · W2 | — | C-02a, P-07 | Cut of C-11a | FR-023, FR-040 | Caption limit enforced; sending names a distinct reviewer; five states | Not started |
 | C-19 | Existing row (E3): approver's pending list and the exact version; one-tap Approve at 375 px | bp-frontend-content | M | 4 | M1 · W2 | H | C-02a, P-07 | Existing | FR-040 | One-tap approve at 375×812; Approve sends the displayed version id; axe clean (Q-I3-4) | Not started |
 | OPS-e2e | CI job that runs the journey test | bp-devops | S | 2 | M1 · W2 | — | QA-001a | New | — | Q-I3-E2E's M1 part runs in CI against the real API and database | Not started |
@@ -439,6 +439,28 @@ person. M1 does not include AI generation (I3-D1).
 | P-15a | Add a website URL and see ingestion status | bp-frontend-platform | S | 2 | M3 · W4 | — | BE-013a | Cut of P-15 | FR-014 | S02.6 error shown in plain words | Not started |
 
 File uploads (BE-014, S3 via OPS-002b) stay out of I-3.
+
+**Follow-ups from the Wave 0 reviews (2026-12-17/18).** The reviews of BE-004 (PR #38), C-I3p (PR #39) and UX-I3
+(PR #36) raised these. Each is a story of its own, with its QA part first where it has tests. Sizes are estimates.
+
+| ID | Story | Seat | Size | Days | Wave | Risk | Depends on | Source | Status |
+|---|---|---|---|---:|---|---|---|---|---|
+| C-I3s | External-approval links cannot bypass the self-approval rule. Refuse link creation (or the external decision) when the link creator is the submitter or the author of the version, with `403 forbidden`; the contract text and its QA part. **Must merge before BE-016-I3** | bp-architect, then bp-backend in BE-016-I3 | S | 2 | M1 · W1 | H | C-I3p ✔ | bp-security on PR #39 (Medium) | Not started |
+| C-I3r | The self-approval 403 carries `error.details.reason` as a closed enum: `approver_is_submitter`, `approver_is_author`, `missing_role`; no user IDs or names | bp-architect | S | 1 | M1 · W2 | M | C-I3p ✔; I3-W0-5 (PR #40) | Owner ruling I3-W0-5 | Not started |
+| C-I3f | Bound `FieldProvenance.source_ref` (`maxLength` about 253, a host or identifier, never a full URL) and validate it on the server before anything is fetched. bp-qa widens or retires the C-I3p scope test (`tests/contracts/ci3p.test.ts`) in the same story | bp-architect | S | 1 | M3, before C-I3b | M | C-I3p ✔ | bp-security and bp-reviewer on PR #39 (Low) | Not started |
+| SEC-DB1 | Database transport and pool safety: `sslmode=verify-full` required outside development; pool `connectionTimeoutMillis` and `statement_timeout`; rate limiting on session lookup, since any cookie value costs one query | bp-backend (bp-devops for the environment) | M | 3 | M1 · W2 | H | BE-004 ✔ | bp-security on PR #38 (F1, F2) | Not started |
+| SEC-SES2 | Refuse sessions for suspended or closed tenants and for disabled users | bp-backend | S | 2 | M1 · W2 | H | BE-004 ✔, BE-002a | bp-security on PR #38 (F4) | Not started |
+| SEC-POOL | A lint or ownership rule allowing `PG_POOL` only inside `apps/api/src/platform/database`, so no module can bypass the tenant transaction | bp-devops | S | 1 | M1 · W1 | M | BE-004 ✔ | bp-security on PR #38 (F6) | Not started |
+| QA-I3o | Tests owed by bp-qa from Wave 0. Repositories raise without a tenant context (L2). A tenant change inside a transaction is refused. `WITH CHECK`, `UPDATE` and `DELETE` coverage on tables beyond `workspaces`. The fresh-checkout skip refused when `GITHUB_ACTIONS=true`. The ETag test sets `updated_at`. AC-48 counts bindings across the repo and strips comments. The test title at `apps/api/test/contract/requests.spec.ts:256` | bp-qa | S | 2 | M1 · W1 | M | BE-004 ✔, C-I3p ✔ | bp-reviewer on PRs #34, #35, #37, #39 | Not started |
+
+Two security follow-ups are acceptance criteria of existing stories, not stories of their own:
+- **BE-016-I3:** the reviewer self-listing refusal (above).
+- **M2 AI stories (AI-005a and every story that puts brand-profile text into a prompt):** `name`, `story`,
+  `audience`, `products`, `tone`, `prohibited_topics` and `source_ref` are untrusted text. They stay in data position,
+  never instruction position (DoD A5, A6). `prohibited_topics` carries the most risk, because it is used as a
+  constraint.
+
+BE-002a's session-token safeguards are owner ruling I3-W0-9 (PR #40), and are part of BE-002a's acceptance.
 
 **Deferred out of I-3:**
 

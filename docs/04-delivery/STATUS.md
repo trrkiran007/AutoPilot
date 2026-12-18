@@ -3,14 +3,15 @@
 The delivery lead (the main Claude Code session) keeps this file current. It shows one sprint at
 a time and records every story's state. States are defined under "Current state".
 
-## Current state (verified 2026-12-17, `main` = `8650e19`)
+## Current state (verified 2026-12-18, `main` = `5bc920b`)
 
-ARC-001 B1 to B4 are merged (history below). On 2026-12-17 the owner merged the **I-3 plan** (PR #29, `96040ee`), the
-**I-3 decision register** with the seven Wave 0 rulings (PR #30, `927cb65`) and the weekly engineering report
-(`SPRINT-PLAYBOOK.md` §8, PR #31, `8650e19`). Branch protection on `main` is active with the six Q13 checks (verified
-by the API, 2026-12-16). The repository is **public for the time being**, by the owner's choice; D-012 records it as
-private. **No I-3 story has been dispatched.** Dispatch waits for this I3-D11 bookkeeping PR to merge and for each
-story's Definition of Ready (below).
+ARC-001 B1 to B4 are merged (history below). The owner merged the I-3 plan, register and weekly report on 2026-12-17
+(PRs #29–#31) and the I3-D11 bookkeeping (PR #32). **Wave 0 has merged:** OPS-DBSKIP (#34), BE-004 with its QA part
+(#38 and #35), C-I3p with its QA part (#39 and #37), UX-I3 (#36) and the dispatch record (#33), all on 2026-12-18.
+`main`'s post-merge run on `5bc920b` passed all seven checks. Branch protection is active with the six Q13 checks.
+The repository is **public for the time being**, by the owner's choice; D-012 records it as private. The owner adopted
+eleven Wave 0 follow-on rulings on 2026-12-18 (I3-W0-1 to I3-W0-11). They are recorded in PR #40, which is awaiting
+the owner's merge.
 
 **Orchestration (I3-D11).** Exactly one delivery-lead session plans and dispatches I-3 and keeps this file: the main
 Claude Code session that wrote the plan. No other lead session plans or dispatches I-3 work. Up to three
@@ -31,8 +32,8 @@ decision register".
 
 | Milestone | Stories | Estimated size (ideal days) | State | Owner decisions still pending for it |
 |---|---:|---:|---|---|
-| Shared foundations | 3 | 10 | Not started | — |
-| M1: governed loop, no AI generation | 21 | 68 | Not started | I3-D2 (W1); I3-D3, I3-D4, I3-D17 (W2) |
+| Shared foundations | 3 | 10 | In progress (BE-004 locally complete) | — |
+| M1: governed loop, no AI generation | 21 | 68 | In progress (C-I3p, UX-I3 merged) | I3-D2 (W1); I3-D3, I3-D4, I3-D17 (W2) |
 | M2: AI drafts, quota, pause | 13 | 42 | Not started | I3-D6, I3-D15 (W1); I3-D7, I3-D16 (W2); I3-D8, I3-D10, I3-D13 (W3) |
 | M3: URL knowledge, extraction (I-3 complete) | 7 | 26 | Not started | I3-D12b, I3-D13 (W3) |
 
@@ -88,6 +89,36 @@ prerequisite story before BE-004 merges.
 - **BE-004 scope, clarified:** BE-004 also resolves the session cookie into the per-request tenant transaction and
   serves the read-only `getTenant`, `listWorkspaces` and `getWorkspace`, which no other I-3 story had. BE-002a keeps
   creating and revoking sessions. Size stays M; re-checked when the QA part is reviewed.
+
+### Wave 0 results (2026-12-18)
+
+| Story | PR (merge) | State | Notes |
+|---|---|---|---|
+| OPS-DBSKIP | #34 (`4d3bf67`) | Locally complete (staging pending) | `fresh checkout` skips the DB-backed API tests only inside its Docker-less container |
+| BE-004 | #38 (`b365949`), QA part #35 | Locally complete (staging pending) | QA freeze `ea0c267`, after four freezes: the AC-4 route set, AC-48, and the security review's additions. 71 DB-backed tests. bp-reviewer and bp-security approved. The security review required a closed flag so that a request's database connection cannot be used after release |
+| C-I3p | #39 (`7aa09bc`), QA part #37 | Locally complete (contract; no staging step) | QA freeze `d8e6b76`. `openapi.yaml` sha256 `fd56d4e8…b6a2`. D-4 structural review passed twice. New evidence in `evidence/i3-c-i3p/`. Field table and languages ruled by I3-W0-1 and I3-W0-2 |
+| UX-I3 | #36 (`17490f2`) | Merged (design files) | T1 and T5 ruled by I3-W0-10 and I3-W0-11 |
+
+The review follow-ups are backlog stories C-I3s, C-I3r, C-I3f, SEC-DB1, SEC-SES2, SEC-POOL and QA-I3o, in
+`BACKLOG.md`, "Follow-ups from the Wave 0 reviews". **C-I3s must merge before BE-016-I3.**
+
+**What Wave 0 taught us.** Each QA part was reviewed on its own, and none was run against a working implementation
+before it was frozen. Older ARC-001 tests still assumed the scaffold-era repository, so freezes were renewed three
+times for BE-004 and once for C-I3p. `SPRINT-PLAYBOOK.md` §2.1 step 1 now requires a full-suite run, and a run
+against a throwaway stand-in implementation, before review.
+
+### Wave 0 remainder: dispatch record (2026-12-18)
+
+At dispatch: one open PR (#40, docs); `main` green (`5bc920b`); one orchestrating session.
+
+| Story | Agent (model) | Branch and worktree | State | Writer slot |
+|---|---|---|---|---|
+| S-I3n (I3-D9 typed offline error; the AC-48 §3.8 amendment, I3-W0-8) | `bp-architect` (Opus) | `bp/S-I3n-spec-amendment`, `AutoPilot-wt-si3n` | Building (spec text; no QA part) | Slot 1 |
+| BE-007 QA part | `bp-qa` (Sonnet) | `bp/BE-007-qa`, `AutoPilot-wt-be007qa` | TestsFirst, under the new full-suite and stand-in rule | QA, not counted |
+| DEL-008 (this status update) | delivery lead | `bp/DEL-008-wave0-close`, `AutoPilot-wt-w0close` | AgentReview | Slot 2 (docs) |
+
+BE-007's implementer (`bp-backend`) starts from the reviewed QA freeze. Wave 1 waits for the owner rulings its stories
+need: I3-D2 (BE-002a, P-03a), and I3-D6 and I3-D15 (C-I3a, M-I3a). BE-002a also needs PR #40 merged (I3-W0-9).
 
 ### Sprint 0 authorisation (history)
 
