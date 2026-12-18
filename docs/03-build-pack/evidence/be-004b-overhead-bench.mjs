@@ -11,7 +11,7 @@ const c = new pg.Client({ connectionString: url });
 await c.connect();
 const ext = (text, values = []) => ({ text, values, queryMode: 'extended' });
 const CHECK =
-  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.extract(epoch FROM pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
+  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.date_part('epoch', pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
 const N = 20000;
 const M = 3000;
 const us = async (n, f) => {

@@ -52,7 +52,7 @@ export interface TenantBinding {
 
 /** SQL for the binding read. `txn` identifies the transaction without assigning an xid (a read-only request stays xid-free, writes no commit WAL record and works on a hot standby): the backend pid plus `transaction_timestamp()` as epoch seconds (timezone-proof), which is fixed for the whole transaction and differs for any later transaction on the same backend. */
 export const BINDING_SQL =
-  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.extract(epoch FROM pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
+  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.date_part('epoch', pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
 
 /**
  * Read the binding on `client` and compare it with the request's tenant and bind-time transaction id. Fully
