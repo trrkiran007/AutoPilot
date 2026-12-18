@@ -1,4 +1,4 @@
-// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 1495a2ea85ff7b6b504c6ef3c14d1327b16d965e90b861c45e7927b47b81e96e).
+// GENERATED FILE. DO NOT EDIT. Source: docs/03-build-pack/contracts/openapi.yaml (sha256 0bf4d275806a6bfe47476ce1ee1f430400f978a475c05e22ca4004c03b42dc35).
 // Generators: @redocly/cli@2.91.0, openapi-typescript@7.13.0, orval@8.53.0, prettier@3.10.2. Regenerate with: pnpm contracts:generate
 export type ParameterLocation = 'path' | 'query' | 'header' | 'cookie';
 

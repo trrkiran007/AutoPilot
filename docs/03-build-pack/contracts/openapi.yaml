@@ -2371,8 +2371,8 @@ paths:
             supplies) is the request's submitter, or the creator is the author of the exact version being approved
             (I3-D18; fixed rule, not configurable). Either condition alone is enough, and it applies to every role,
             including `tenant_owner` and `workspace_admin`. The author of an AI-generated version is the user who
-            triggered its generation, `requested_by` (I3-W0-3). A version whose `requested_by` is missing fails
-            closed with this same `403 forbidden` (I3-W0-4). No link, URL or token is created.
+            triggered its generation, `requested_by` (I3-W0-3). A version whose `requested_by` is missing
+            fails closed with this same `403 forbidden` (I3-W0-4). No link, URL or token is created.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
