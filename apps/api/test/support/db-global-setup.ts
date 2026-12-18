@@ -26,8 +26,8 @@ declare module 'vitest' {
   }
 }
 
-/** Number of tests in test/isolation (71) and test/idempotency (41, BE-007 QA part). A dropped or silently skipped test fails the run (checked in teardown). */
-export const EXPECTED_DB_TESTS = 112;
+/** Number of tests in test/isolation (98: 71 + 27 of BE-004b) and test/idempotency (41, BE-007 QA part). A dropped or silently skipped test fails the run (checked in teardown). */
+export const EXPECTED_DB_TESTS = 139;
 export const DB_NAME = 'bp_api';
 
 const REPO = resolve(__dirname, '../../../..');
