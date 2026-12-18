@@ -15,7 +15,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { INestApplication } from '@nestjs/common';
+import { NotFoundException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { db, psqlOk } from '../support/db';
@@ -41,6 +41,8 @@ export interface Probe {
   delayMs: number;
   /** The next `createBrand` call throws (a handler fault, 500). */
   failNext: boolean;
+  /** The next `createBrand` call throws a 4xx from INSIDE the handler (404), after request validation has passed. */
+  rejectNext: boolean;
   reset(): void;
   close(): Promise<void>;
 }
@@ -72,6 +74,7 @@ export async function bootProbe(): Promise<Probe> {
     received: { createBrand: [] as J[] },
     delayMs: 0,
     failNext: false,
+    rejectNext: false,
   } as unknown as Probe;
 
   const Stub = await makeStubController([
@@ -83,6 +86,10 @@ export async function bootProbe(): Promise<Probe> {
         probe.calls.createBrand++;
         probe.received.createBrand.push(a.body);
         if (probe.delayMs) await sleep(probe.delayMs);
+        if (probe.rejectNext) {
+          probe.rejectNext = false;
+          throw new NotFoundException();
+        }
         if (probe.failNext) {
           probe.failNext = false;
           throw new Error('SYNTHETIC-HANDLER-FAULT');
@@ -153,6 +160,7 @@ export async function bootProbe(): Promise<Probe> {
     probe.received.createBrand = [];
     probe.delayMs = 0;
     probe.failNext = false;
+    probe.rejectNext = false;
   };
   probe.close = () => app.close();
   return probe;

@@ -332,7 +332,24 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       expect(p.calls.createBrand).toBe(2);
     });
 
-    it('F2 a 4xx is not stored either: a validation failure with a key, then a valid request with the same key, runs and is 201 (ruling 4)', async () => {
+    it('F2 a 4xx raised BY THE HANDLER is not stored either: the key is released and a retry with the same key and body runs and is 201 (ruling 4, PR #43; BE-007 F2)', async () => {
+      const key = newKey();
+      const body = brandBody(`SYNTHETIC handler-4xx-${newKey()}`);
+      p.rejectNext = true; // the stub handler throws a 404; the body is valid, so request validation passes first
+      const rejected = await post(p, path(), { token: A(), key, body });
+      expect(rejected.status).toBe(404);
+      expect(
+        p.calls.createBrand,
+        'the handler ran: the 4xx did not come from request validation',
+      ).toBe(1);
+      expect(keyRows(w.A.id, key)).toHaveLength(0);
+      const retry = await post(p, path(), { token: A(), key, body });
+      expect(retry.status, retry.text).toBe(201);
+      expect(retry.headers['idempotent-replayed']).toBeUndefined();
+      expect(p.calls.createBrand).toBe(2);
+    });
+
+    it('F2b a request the contract refuses (422, before the handler) is not stored either: a validation failure with a key, then a valid request with the same key, runs and is 201 (ruling 4)', async () => {
       const key = newKey();
       const bad = await post(p, path(), { token: A(), key, body: {} });
       expect(bad.status).toBe(422);
