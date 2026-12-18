@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { concatMap, defer, mergeMap, of, type Observable } from 'rxjs';
 import { ContractRegistry, IdempotencyConflictError, successStatusOf } from '../contract';
+import { ResponseContractViolation } from '../contract/errors';
 import type { OperationSpec } from '../contract/operations';
 import { RequestDb } from '../database';
 import { IDEMPOTENCY_CONFIG, type IdempotencyConfig } from './config';
@@ -71,7 +72,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const path = (req.originalUrl ?? req.url).split('?', 1)[0]!;
     const hash = requestFingerprint(req.method, path, req.body);
 
-    return defer(() => this.claim(key, req.method, path, hash)).pipe(
+    return defer(() => this.claim(key, req.method, path, hash, status)).pipe(
       mergeMap((claim) =>
         claim.kind === 'replay'
           ? of(claim.body)
@@ -85,7 +86,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
     );
   }
 
-  private async claim(key: string, method: string, path: string, hash: Buffer): Promise<Claim> {
+  private async claim(
+    key: string,
+    method: string,
+    path: string,
+    hash: Buffer,
+    status: number,
+  ): Promise<Claim> {
     const tenant = this.db.tenantId;
     const principal = this.db.userId; // ruling 1
     const waits = await this.db.query<{ prev: string }>(
@@ -127,6 +134,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
     if (!row || row.response_status === null) throw new IdempotencyConflictError(true);
     // Ruling 2: a different method, path or body is a different request.
     if (!row.request_hash.equals(hash)) throw new IdempotencyConflictError(false);
+    // The replay is answered with this handler's status (@HttpCode), so the stored one must be the same. If not, fail
+    // closed with the generic 500; nothing about the key or body is logged.
+    if (row.response_status !== status) throw new ResponseContractViolation();
     // Ruling 7: replays carry the marker and the stored Location; sent only if this transaction commits.
     this.db.setResponseHeader(REPLAYED_HEADER, 'true');
     if (row.resource_ref) this.db.setResponseHeader('Location', row.resource_ref);
@@ -135,7 +145,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
   private async finish(id: string, status: number, body: unknown): Promise<void> {
     if (status < 200 || status > 299) {
-      // Ruling 4: only 2xx is stored.
+      // Defensive guard, unreachable today: a handler's success status is its @HttpCode or 201/200, and every bound
+      // operation declares a 2xx. If one ever answered otherwise, ruling 4 (only 2xx is stored) still holds: free the key.
       await this.db.query('DELETE FROM idempotency_keys WHERE id = $1', [id]);
       return;
     }

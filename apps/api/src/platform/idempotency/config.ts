@@ -7,15 +7,18 @@ export const DEFAULT_LOCK_TIMEOUT_MS = 5_000;
 
 // D-014: configuration is validated with zod, once, at boot.
 const IdempotencyConfigSchema = z.object({
-  // Bounded: long enough to outlast a normal write transaction, short of the 30 s request timeout.
+  // Bounded: at least 100 ms, and at most 15 s so a waiting duplicate cannot hold a pool connection for long.
   IDEMPOTENCY_LOCK_TIMEOUT_MS: z.coerce.number().int().min(100).max(15_000),
 });
 
 export interface IdempotencyConfig {
   /**
-   * How long a duplicate request waits on the key row of a request that is still running (architect ruling 3). Five
-   * seconds covers a normal write transaction with room to spare, while holding one of the pool's 10 connections for a
-   * bounded time and ending well before the 30 s request timeout; the client's retry (`retryable: true`) does the rest.
+   * How long a duplicate request waits on the key row of a request that is still running (architect ruling 3). Each
+   * waiter holds one of the pool's 10 connections for the whole wait, so the value trades a normal write transaction
+   * finishing (a replay instead of a retry) against pool starvation; 5 s is that compromise, and the client's retry
+   * (`retryable: true`) covers a longer first request. Node's `requestTimeout` does not bound a handler's run time, so
+   * it is not the justification. Tracked, not done here: bp-security follow-up F3 (a pool acquire timeout, a
+   * per-principal concurrency limit, and a lower default).
    */
   readonly lockTimeoutMs: number;
 }
