@@ -72,13 +72,13 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       if (!session) throw new UnauthenticatedError();
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [session.tenant_id]);
       // Record the transaction this tenant is bound in; every later check must see the same one.
-      const xid = (await client.query<{ xid: string }>(BINDING_SQL)).rows[0]?.xid;
-      if (!xid) throw new TenantContextIntegrityError();
+      const txn = (await client.query<{ txn: string }>(BINDING_SQL)).rows[0]?.txn;
+      if (!txn) throw new TenantContextIntegrityError();
       const bound: RequestContext = {
         tenantId: session.tenant_id,
         userId: session.user_id,
         sessionId: session.session_id,
-        xid,
+        txn,
         client,
         headers: new Map(),
         closed: false,

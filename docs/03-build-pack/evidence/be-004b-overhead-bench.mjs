@@ -11,7 +11,7 @@ const c = new pg.Client({ connectionString: url });
 await c.connect();
 const ext = (text, values = []) => ({ text, values, queryMode: 'extended' });
 const CHECK =
-  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, pg_catalog.pg_current_xact_id()::pg_catalog.text AS xid";
+  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.extract(epoch FROM pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
 const N = 20000;
 const M = 3000;
 const us = async (n, f) => {
@@ -23,13 +23,13 @@ const us = async (n, f) => {
 
 await c.query('BEGIN');
 await c.query("SELECT set_config('app.tenant_id','t1',true)");
-const xid = (await c.query(CHECK)).rows[0].xid;
+const txn = (await c.query(CHECK)).rows[0].txn;
 const query = () => c.query(ext('SELECT $1::int AS x', [1]));
 const base = await us(N, query);
 const withCheck = await us(N, async () => {
   await query();
   const r = (await c.query(ext(CHECK))).rows[0];
-  if (r.tenant !== 't1' || r.xid !== xid) throw new Error('check failed');
+  if (r.tenant !== 't1' || r.txn !== txn) throw new Error('check failed');
 });
 await c.query('COMMIT');
 const txn = await us(M, async () => {

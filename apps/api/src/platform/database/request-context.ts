@@ -14,8 +14,8 @@ export interface RequestContext {
   readonly tenantId: string;
   readonly userId: string;
   readonly sessionId: string;
-  /** The transaction the tenant was bound in (`pg_current_xact_id()`); a different one means it was ended or restarted. */
-  readonly xid: string;
+  /** The transaction the tenant was bound in (backend pid and `transaction_timestamp()`; no xid is assigned); a different one means it was ended or restarted. */
+  readonly txn: string;
   readonly client: PoolClient;
   /** Response headers a handler asked for; applied only after COMMIT, so a failed request never carries them. */
   readonly headers: Map<string, string>;
@@ -47,12 +47,12 @@ export class TenantContextIntegrityError extends Error {
 /** What the check reads: the setting and the id of the transaction the statement ran in. */
 export interface TenantBinding {
   readonly tenant: string | null | undefined;
-  readonly xid: string | null | undefined;
+  readonly txn: string | null | undefined;
 }
 
-/** SQL for the binding read; `pg_current_xact_id()` is the 64-bit, wraparound-proof transaction id. */
+/** SQL for the binding read. `txn` identifies the transaction without assigning an xid (a read-only request stays xid-free, writes no commit WAL record and works on a hot standby): the backend pid plus `transaction_timestamp()` as epoch seconds (timezone-proof), which is fixed for the whole transaction and differs for any later transaction on the same backend. */
 export const BINDING_SQL =
-  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, pg_catalog.pg_current_xact_id()::pg_catalog.text AS xid";
+  "SELECT pg_catalog.current_setting('app.tenant_id', true) AS tenant, (pg_catalog.pg_backend_pid()::pg_catalog.text || ':' || pg_catalog.extract(epoch FROM pg_catalog.transaction_timestamp())::pg_catalog.text) AS txn";
 
 /**
  * Read the binding on `client` and compare it with the request's tenant and bind-time transaction id. Fully
@@ -68,7 +68,7 @@ export async function verifyBinding(ctx: RequestContext): Promise<void> {
     ctx.poisoned = true;
     throw new TenantContextIntegrityError();
   }
-  if (seen?.tenant !== ctx.tenantId || seen.xid !== ctx.xid) {
+  if (seen?.tenant !== ctx.tenantId || seen.txn !== ctx.txn) {
     ctx.poisoned = true;
     throw new TenantContextIntegrityError();
   }
@@ -80,6 +80,8 @@ export async function assertTenantBound(ctx: RequestContext): Promise<void> {
   await verifyBinding(ctx);
 }
 
+// SQL PREPARE and SAVEPOINT/RELEASE are refused on purpose: a savepoint can be rolled back to a point where a tenant
+// switch is undone or hidden, and routes have no use for them until SEC-BIND binds the tenant at the database.
 const SKIPPED_BEFORE_KEYWORD = /[\s;]/;
 /** Keywords that end, restart or nest the request's transaction, or run code that might. */
 const TRANSACTION_CONTROL = new Set([
@@ -179,7 +181,7 @@ export class RequestDb {
   ): Promise<QueryResult<R>> {
     const ctx = this.ctx;
     if (ctx.poisoned) throw new TenantContextIntegrityError();
-    // Refused before it reaches the server (see isTransactionControl); the xid check below is the real control.
+    // Refused before it reaches the server (see isTransactionControl); the transaction-identity check below is the backstop.
     if (isTransactionControl(text)) {
       ctx.poisoned = true;
       throw new TenantContextIntegrityError();
