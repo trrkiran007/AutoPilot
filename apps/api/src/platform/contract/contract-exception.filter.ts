@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { correlationIdOf } from './correlation';
 import {
+  IdempotencyConflictError,
+  idempotencyConflict,
   internalError,
   invalidCursor,
   InvalidCursorError,
@@ -47,7 +49,7 @@ function parserErrorType(e: unknown): string | undefined {
 
 /**
  * The global exception filter (spec §2.5.4). It emits the envelope for `validation_failed` (422),
- * `unsupported_media_type` (415), `payload_too_large` (413) and `internal_error` (500), plus `not_found` (404) for a
+ * `unsupported_media_type` (415), `idempotency_conflict` (409), `payload_too_large` (413) and `internal_error` (500), plus `not_found` (404) for a
  * route the app does not have, so the framework's default body (which quotes the URL) is never sent. Anything else is
  * the generic 500: nothing from an exception, a body or the request reaches the client.
  */
@@ -67,6 +69,7 @@ export class ContractExceptionFilter implements ExceptionFilter {
   private map(e: unknown, id: string): [number, Envelope] {
     if (e instanceof RequestValidationError) return [422, validationFailed(id, e.fieldErrors)];
     if (e instanceof UnauthenticatedError) return [401, unauthenticated(id)];
+    if (e instanceof IdempotencyConflictError) return [409, idempotencyConflict(id, e.retryable)];
     if (e instanceof InvalidCursorError) return [422, invalidCursor(id)];
     if (e instanceof UnsupportedMediaTypeError) return [415, unsupportedMediaType(id)];
     if (e instanceof ResponseContractViolation) return [500, internalError(id)];

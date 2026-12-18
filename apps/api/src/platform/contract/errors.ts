@@ -44,6 +44,17 @@ export class InvalidCursorError extends Error {
   }
 }
 
+/**
+ * The Idempotency-Key was already used by a request that this one cannot replay: a different request (`retryable`
+ * false), or one still running whose lock wait ran out (`retryable` true). 409 `idempotency_conflict`.
+ */
+export class IdempotencyConflictError extends Error {
+  constructor(readonly retryable: boolean) {
+    super('idempotency conflict');
+    this.name = 'IdempotencyConflictError';
+  }
+}
+
 /** The contract's `Error` envelope (generated type). */
 export type Envelope = ErrorOutput;
 
@@ -120,6 +131,18 @@ export const invalidCursor = (correlationId: string): Envelope => ({
     message: 'The cursor is not valid for this request. Start again without a cursor.',
     category: 'validation',
     retryable: false,
+    correlation_id: correlationId,
+  },
+});
+
+export const idempotencyConflict = (correlationId: string, retryable: boolean): Envelope => ({
+  error: {
+    code: 'idempotency_conflict',
+    message: retryable
+      ? 'A request with this Idempotency-Key is still being processed. Retry shortly with the same key and body.'
+      : 'This Idempotency-Key was already used for a different request. Use a new key for a new request.',
+    category: 'conflict',
+    retryable,
     correlation_id: correlationId,
   },
 });

@@ -7,8 +7,8 @@ import { UnmatchedRouteHandler } from './unmatched-route';
 
 /**
  * The contract boundary (spec §2.5): the route registry, the global interceptor and exception filter, and the
- * not_found envelope for every unmatched request. Import it
- * once, in the root module.
+ * not_found envelope for every unmatched request. The root module imports it; a module that needs
+ * `ContractRegistry` (for example IdempotencyModule) imports it too, and Nest builds it once.
  */
 @Module({
   imports: [DiscoveryModule],

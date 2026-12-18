@@ -13,7 +13,7 @@ const TIMING = ['test/contract/boundary-regex.spec.ts'];
 // test, so the container is up (idle: no queries, no tests) while AC-55 measures; only the db TESTS run after it. Separate
 // workers, so no process state is shared with `timing`.
 // The project FAILS without Docker unless BP_DB_TESTS=skip is set explicitly (loud line); CI's `verify` never sets it.
-const DB = ['test/isolation/**/*.spec.ts'];
+const DB = ['test/isolation/**/*.spec.ts', 'test/idempotency/**/*.spec.ts'];
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
