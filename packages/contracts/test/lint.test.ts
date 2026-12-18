@@ -250,7 +250,7 @@ describe('AC-60: the baseline only shrinks', () => {
     expect(checks(r)).toEqual([`baseline-shrink-only ${ptr}`]);
   });
 
-  it('fixing a tag description and removing its entry passes, with 132 entries', () => {
+  it('fixing a tag description and removing its entry passes, with 131 entries', () => {
     const s = scratch();
     node(s.doc, '#/tags/0').description = 'SYNTHETIC tag description.';
     s.save();
@@ -263,7 +263,7 @@ describe('AC-60: the baseline only shrinks', () => {
     bl.entries = (bl.entries as Array<{ pointer: string }>).filter((e) => e.pointer !== ptr);
     bl.count = (bl.entries as unknown[]).length;
     s.writeJson('lint-baseline.json', bl);
-    expect(bl.count).toBe(132);
+    expect(bl.count).toBe(131);
     expect(s.lint().findings).toEqual([]);
   });
 
@@ -653,7 +653,7 @@ describe('L-1 / L-2 scope (owner ruling, 2026-12-15): the gate enforces the scop
     expect(checks(s.lint())).toEqual(['unsupported-static not_validated_locations/L-2/scope']);
   });
 
-  it('without the approval date L-1 and L-2 cover nothing: 11 response headers and 2 bodies fail', () => {
+  it('without the approval date L-1 and L-2 cover nothing: 12 response headers and 2 bodies fail', () => {
     const s = scratch();
     const reg = s.readYaml('unsupported-constructs.yaml');
     for (const l of reg.not_validated_locations as Array<Record<string, unknown>>)
@@ -661,12 +661,12 @@ describe('L-1 / L-2 scope (owner ruling, 2026-12-15): the gate enforces the scop
     s.writeYaml('unsupported-constructs.yaml', reg);
     const msgs = s.lint().findings.map((f) => f.message);
     expect(msgs.filter((m) => m.includes('(response-header)') && m.includes('L-1'))).toHaveLength(
-      11,
+      12,
     );
     expect(
       msgs.filter((m) => m.includes('(response-2xx-non-json)') && m.includes('L-2')),
     ).toHaveLength(2);
-    expect(msgs).toHaveLength(13);
+    expect(msgs).toHaveLength(14);
   });
 });
 

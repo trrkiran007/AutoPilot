@@ -1,7 +1,7 @@
 {
   "description": "Frozen Redocly lint baseline for openapi.yaml (ARC-001 spec §2.3.3). Captured from main at the C1 base (e567f92: after C0, before C1) with the strict redocly.yaml; becomes the frozen baseline when C1 merges, and only shrinks after that. One entry per (rule, JSON pointer); every entry is also in .redocly.lint-ignore.yaml. Exceptions (lint-exceptions.yaml, E-1 to E-3) are not baseline entries.",
   "captured_from": "main e567f928fa6e84d3b6cd20a3c9d40fc56f5a0700 (C1 base)",
-  "count": 133,
+  "count": 132,
   "entries": [
     {
       "rule": "operation-4xx-response",
@@ -350,10 +350,6 @@
     {
       "rule": "operation-4xx-response",
       "pointer": "#/paths/~1approvals~1{approvalId}~1external-links/get/responses"
-    },
-    {
-      "rule": "operation-4xx-response",
-      "pointer": "#/paths/~1approvals~1{approvalId}~1external-links/post/responses"
     },
     {
       "rule": "operation-4xx-response",

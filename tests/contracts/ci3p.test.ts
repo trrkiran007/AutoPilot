@@ -6,17 +6,21 @@
 //   I3-D18 (same file): approveRequest refuses with `403 forbidden` when the approver is the submitter or the author of the
 //     approved version. Acceptance: S05.6 (fixed-rule form), S05.2 (approval bound to one version), Q-I3-3.
 //   I-3 proposal §7.1: M3 may only add OPTIONAL properties later (so `required` must be stated now).
-// These tests are RED on main until C-I3p lands, and they merge only with C-I3p (SPRINT-PLAYBOOK §2.1).
+// These tests were RED on main until C-I3p landed; they are now GREEN guards on the merged contract.
+// C-I3s QA change (SPRINT-PLAYBOOK 2.1 step 4): C-I3p's SCOPE check ("C-I3p changes only the locations the owner ruled on", baseline
+// b09fa6c) is RETIRED here, not rebased. It compared against b09fa6c and allowed only the two profile schemas and approveRequest
+// to differ; C-I3s legitimately changes createExternalApprovalLink, decideExternalApproval, IdempotencyKey and 30 operations'
+// 2xx headers, so it would be red for a right reason. A rebase to 209df60 would be the same check as C-I3s's own scope check
+// (ci3s.test.ts), so it is not duplicated. Retired assertions: 4 (every location outside the allowed set unchanged; nothing
+// removed and nothing added outside schemas/responses; approveRequest changed only in description and 403; the two profile
+// schemas keep their top-level shape). The merged C-I3p facts stay guarded by the I3-D12a and I3-D18 tests above, which are untouched.
 // Oracle = this suite's own YAML reading and Ajv; subject = the committed generated zod (packages/contracts).
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CONTRACT, REPO } from './support/repo';
+import { CONTRACT } from './support/repo';
 import { deref, loadDoc, type J } from './support/contract';
 import { loadGeneratedZod, type ZodLike } from './support/zodload';
-import { BASELINE_SHA, CONTRACT_REL, fingerprints, parseSpec } from './support/i3-baseline';
 
 const SEVEN = [
   'name',
@@ -417,87 +421,5 @@ describe('I3-D18 / S05.6: approveRequest documents the self-approval refusal', (
   it('I3-D18: the existing documentation of approveRequest is kept (409 version_changed text and finality)', () => {
     expect(op.description).toMatch(/version_changed/);
     expect(op.description).toMatch(/final/);
-  });
-});
-
-/* ------------------------------------- no other part of the contract changed ----------------------------------- */
-// This check is C-I3p's SCOPE check against a FROZEN baseline. It is deliberately not permanent: once C-I3p merges, the next
-// contract PR (C-I3a, S-I3n, C-I3b) changes other locations and would turn it red. That PR's QA part must retire it or
-// move BASELINE_SHA forward (a stated bp-qa change per SPRINT-PLAYBOOK 2.1 step 4).
-const RETIRE = `Baseline ${BASELINE_SHA}. bp-qa: rebase or retire this check (C-I3p's scope check) if the change is from a later contract PR.`;
-describe('C-I3p changes only the locations the owner ruled on', () => {
-  let base: Record<string, string>;
-  let now: Record<string, string>;
-  beforeAll(() => {
-    // The baseline is read from git history, not from a stored copy, so it cannot be edited to hide a change.
-    const text = execFileSync('git', ['show', `${BASELINE_SHA}:${CONTRACT_REL}`], {
-      cwd: REPO,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    base = fingerprints(parseSpec(text));
-    now = fingerprints(parseSpec(readFileSync(CONTRACT, 'utf8')));
-  });
-  const ALLOWED = new Set([
-    'components/schemas/BrandProfileVersion',
-    'components/schemas/BrandProfileVersionCreate',
-    'paths//approvals/{approvalId}:approve/post',
-  ]);
-
-  it('every operation, path item, parameter, header, response, request body and other component outside the allowed set is byte-for-byte unchanged (canonical fingerprint)', () => {
-    const changed = Object.keys(base).filter(
-      (k) => !ALLOWED.has(k) && !k.startsWith('approveRequest/') && now[k] !== base[k],
-    );
-    expect(changed, RETIRE).toEqual([]);
-  });
-
-  it('nothing outside the allowed set was removed (additions of new schemas, for example a named content schema, are allowed)', () => {
-    const removed = Object.keys(base).filter((k) => !(k in now));
-    expect(removed, RETIRE).toEqual([]);
-    const addedOutsideSchemas = Object.keys(now).filter(
-      (k) =>
-        !(k in base) &&
-        !k.startsWith('components/schemas/') &&
-        !k.startsWith('components/responses/') &&
-        !k.startsWith('approveRequest/'),
-    );
-    expect(
-      addedOutsideSchemas,
-      `${RETIRE}\nA new operation, path, parameter or header is outside C-I3p's scope (new schemas and responses are allowed).`,
-    ).toEqual([]);
-  });
-
-  it('approveRequest changed only in its description and a new 403 response (its parameters, request body and other responses are unchanged)', () => {
-    expect(now['approveRequest/without-description-and-responses'], RETIRE).toBe(
-      base['approveRequest/without-description-and-responses'],
-    );
-    expect(now['approveRequest/responses-without-403']).toBe(
-      base['approveRequest/responses-without-403'],
-    );
-  });
-
-  it('the two profile schemas still have the same top-level shape (brand_id, version, content_hash, created_at, created_by_*; and content, field_provenance for Create) beyond content and field_provenance', () => {
-    const strip = (s: J) => {
-      const { properties, ...rest } = s;
-      const others = { ...properties };
-      delete others.content;
-      delete others.field_provenance;
-      return { ...rest, properties: others };
-    };
-    const baseDoc = parseSpec(
-      execFileSync('git', ['show', `${BASELINE_SHA}:${CONTRACT_REL}`], {
-        cwd: REPO,
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    );
-    for (const n of ['BrandProfileVersion', 'BrandProfileVersionCreate']) {
-      const a = strip(schemas[n]);
-      const b = strip(baseDoc.components.schemas[n]);
-      // `required` and the closed-object keys must be identical; a description edit on the schema itself is allowed
-      delete a.description;
-      delete b.description;
-      expect(a, RETIRE).toEqual(b);
-    }
   });
 });

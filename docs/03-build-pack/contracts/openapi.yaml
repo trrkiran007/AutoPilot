@@ -419,6 +419,7 @@ paths:
           description: Created.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -592,6 +593,8 @@ paths:
       responses:
         "201":
           description: Invitation created and email queued.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -691,6 +694,7 @@ paths:
           description: Created.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -989,6 +993,7 @@ paths:
           description: Ingestion started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1047,6 +1052,7 @@ paths:
           description: Started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1107,6 +1113,8 @@ paths:
       responses:
         "200":
           description: Redirect the browser to `authorize_url`.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1187,6 +1195,8 @@ paths:
       responses:
         "200":
           description: Redirect to `authorize_url`.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1213,6 +1223,7 @@ paths:
           description: Disconnect started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1259,6 +1270,7 @@ paths:
           description: Started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1359,6 +1371,7 @@ paths:
           description: Probe started. The result is a new snapshot; the job's `result` holds its id.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1411,6 +1424,8 @@ paths:
       responses:
         "201":
           description: New version in force from `effective_from`.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1543,6 +1558,8 @@ paths:
       responses:
         "201":
           description: Pause in force.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1575,6 +1592,8 @@ paths:
       responses:
         "200":
           description: Pause lifted.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1629,6 +1648,7 @@ paths:
           description: Created.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1720,6 +1740,8 @@ paths:
       responses:
         "201":
           description: Created.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1801,6 +1823,7 @@ paths:
           description: Created with an empty draft version 1 when `draft` is supplied.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1904,6 +1927,7 @@ paths:
           description: New immutable version. Quality checks run synchronously and their verdicts are in the body.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -1984,6 +2008,8 @@ paths:
       responses:
         "201":
           description: Reserved. Upload pending.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2123,6 +2149,7 @@ paths:
           description: Submitted.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2174,6 +2201,8 @@ paths:
       responses:
         "200":
           description: Approved.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2213,6 +2242,8 @@ paths:
       responses:
         "200":
           description: Rejected.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2239,6 +2270,8 @@ paths:
       responses:
         "200":
           description: Changes requested.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2309,6 +2342,11 @@ paths:
         Returns the URL once. Stores only a hash. Expires (default 72 hours, max 7 days), single use
         for a decision, and rate-limited per link. Every use is an approval event. Needed for the agency
         rollout; the pilot can use account-holding approvers (screen inventory EXT-01, `Gap` G-FE-13).
+        A link cannot be created by the request's submitter or the version's author (owner ruling I3-D18):
+        creation is refused with `403 forbidden` when the creator is the request's submitter or the author of the
+        exact version being approved. The creator is always the authenticated session principal; no request field
+        names or overrides it. The rule binds every role, including `tenant_owner` and `workspace_admin`. This is a
+        fixed rule, not a configurable policy.
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2321,10 +2359,27 @@ paths:
       responses:
         "201":
           description: Link created. The URL is shown once.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExternalApprovalLinkIssued"
+        "403":
+          description: |
+            `forbidden`. Returned when the creator (the authenticated session principal, never a value the client
+            supplies) is the request's submitter, or the creator is the author of the exact version being approved
+            (I3-D18; fixed rule, not configurable). Either condition alone is enough, and it applies to every role,
+            including `tenant_owner` and `workspace_admin`. The submitter is the request's `requested_by`
+            (`ApprovalRequest.requested_by`). The author of an AI-generated version is the user who triggered the
+            version's generation (I3-W0-3). A missing or null submitter, or a missing or unknown author,
+            fails closed with this same `403 forbidden` (I3-W0-4). No link, URL or token is created.
+            Self-approval is not necessarily its only cause; role rules follow I3-D3.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         default:
           $ref: "#/components/responses/Error"
 
@@ -2386,6 +2441,16 @@ paths:
       tags: [ExternalApproval]
       operationId: decideExternalApproval
       summary: Approve, reject or ask for changes (one decision per link)
+      description: |
+        A link created by the request's submitter, or by the author of the exact version being approved, can never
+        produce an approval (owner ruling I3-D18). Link creation refuses such a creator with `403 forbidden`
+        (`createExternalApprovalLink`), and this path re-checks the rule at decision time, for every link,
+        including links that were seeded, migrated or issued before that check existed: it compares the link's
+        creator with the request's submitter and with the version's author. A link is also refused when the
+        request's submitter (`requested_by`) is missing or null, when the version's author is missing or unknown,
+        and when the link's creator is null or unknown.
+        Every such refusal is this path's existing `410`; no other response code is used for it. The request stays
+        pending and no approval event is written. Both conditions are fixed, not configurable.
       security: []
       requestBody:
         required: true
@@ -2401,7 +2466,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ExternalDecisionResult"
         "410":
-          description: Link expired, used or revoked.
+          description: |
+            Link expired, used or revoked, or refused under I3-D18. A link is refused when its creator is the
+            request's submitter or the version's author, when its creator is null or unknown, when the request's
+            submitter (`requested_by`) is missing or null, or when the version's author is missing or unknown. The
+            request stays pending and no approval event is written.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2472,6 +2541,7 @@ paths:
           description: Accepted and queued.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2539,6 +2609,8 @@ paths:
       responses:
         "200":
           description: Cancelled.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2566,6 +2638,7 @@ paths:
           description: Reconcile and retry started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2601,6 +2674,8 @@ paths:
       responses:
         "200":
           description: Recorded.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2811,6 +2886,8 @@ paths:
       responses:
         "200":
           description: Recorded.
+          headers:
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2903,6 +2980,7 @@ paths:
           description: Export started.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -2958,6 +3036,7 @@ paths:
           description: Opened.
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -3126,6 +3205,12 @@ components:
     Location:
       description: URL of the created resource or the async job (`/api/v1/jobs/{id}` for 202).
       schema: { type: string, format: uri-reference }
+    IdempotentReplayed:
+      description: |
+        `true` when this response is a replay of the stored response to an earlier request with the same
+        `Idempotency-Key`. Absent on the original response. Declared on every 2xx response of every operation
+        that takes `Idempotency-Key`, because only 2xx responses are stored and replayed.
+      schema: { type: string, const: "true" }
 
   parameters:
     WorkspaceId:
@@ -3201,8 +3286,19 @@ components:
       in: header
       required: true
       description: |
-        Client-generated unique key (UUID recommended), valid for 24 hours. Same key and same body replays the
-        original response (`Idempotent-Replayed: true`). Same key with a different body: `409 idempotency_conflict`.
+        Client-generated unique key (UUID recommended), valid for 24 hours. The scope is per user: a key is
+        remembered for the signed-in user who sent it, within the tenant, so the same key from another user is an
+        unrelated request. Two requests are the same request when their fingerprints match: the method, the
+        concrete path (without the query string) and the canonical body (JSON with object keys sorted). Only 2xx
+        responses are stored; a 4xx or 5xx response to the request that first used the key leaves no record, so a
+        retry with it runs again. The same key with the same request replays the stored status, body and
+        `Location`, with `Idempotent-Replayed: true`.
+        `409 idempotency_conflict` (category `conflict`) is returned in two cases:
+        - the same key with a different request (a fingerprint mismatch: another method, path or body):
+          `retryable: false`. Send a new key.
+        - the same key while the first request is still in flight, past the server's wait (a timeout):
+          `retryable: true`. Retry with the same key: it replays the stored response once the first request has
+          succeeded, or runs again if the first request did not succeed.
       schema: { type: string, minLength: 8, maxLength: 128 }
     IfMatch:
       name: If-Match
