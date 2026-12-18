@@ -142,18 +142,56 @@ describe('AC-47 documented', () => {
 });
 
 describe('AC-48 no application API', () => {
-  it('AC-48: apps/api/src has no controller other than health and no src/modules directory', () => {
-    const files: string[] = [];
-    const walk = (d: string) =>
-      readdirSync(d, { withFileTypes: true }).forEach((e) =>
-        e.isDirectory() ? walk(join(d, e.name)) : files.push(join(d, e.name)),
+  // Amended by bp-qa for BE-004 (SPRINT-PLAYBOOK §2.1 step 4). The original asserted that apps/api/src has no controller other
+  // than health and no modules/ directory. Its intent (spec §3.8, risk CP-R11): the contract-pipeline PRs (ARC-001) smuggle in
+  // no application code, and the boundary layer does not grow into an application framework. That is a sequencing rule that
+  // ended when feature stories began; an absence check can never pass again. The guarantee that remains meaningful is
+  // structural, and is asserted here: (1) every controller route is bound to a real contract operation through B3's
+  // @ContractOperation, and (2) apps/api/src/modules contains only the module directories CLAUDE.md §3 assigns to a seat.
+  const apiSrc = join(REPO, 'apps/api/src');
+  const walk = (d: string): string[] =>
+    readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
+    );
+  it('AC-48: every controller route under apps/api/src is bound to a contract operation by @ContractOperation', () => {
+    const operationIds = new Set(
+      [
+        ...read('docs/03-build-pack/contracts/openapi.yaml').matchAll(
+          /^\s*operationId:\s*(\S+)\s*$/gm,
+        ),
+      ].map((m) => m[1]!),
+    );
+    expect(operationIds.size).toBeGreaterThan(100);
+    const controllers = walk(apiSrc).filter(
+      (f) => /\.controller\.ts$/.test(f) && !/\.spec\.ts$/.test(f),
+    );
+    expect(controllers.length, 'health is a controller, so at least one exists').toBeGreaterThan(0);
+    for (const f of controllers) {
+      const src = readFileSync(f, 'utf8');
+      const routes = [...src.matchAll(/^\s*@(Get|Post|Put|Patch|Delete|Head|Options|All)\(/gm)]
+        .length;
+      const bound = [...src.matchAll(/@ContractOperation\(\s*['"]([A-Za-z0-9]+)['"]\s*\)/g)].map(
+        (m) => m[1]!,
       );
-    walk(join(REPO, 'apps/api/src'));
-    const controllers = files.filter((f) => /\.controller\.ts$/.test(f) && !/\.spec\.ts$/.test(f));
-    expect(controllers.map((f) => f.slice(REPO.length + 1))).toEqual([
-      'apps/api/src/health.controller.ts',
-    ]);
-    expect(existsSync(join(REPO, 'apps/api/src/modules'))).toBe(false);
+      const where = f.slice(REPO.length + 1);
+      expect(bound.length, `${where}: every route decorator has a @ContractOperation`).toBe(routes);
+      for (const id of bound)
+        expect(operationIds.has(id), `${where}: ${id} is not a contract operationId`).toBe(true);
+      expect(new Set(bound).size, `${where}: an operation is bound twice`).toBe(bound.length);
+    }
+  });
+  it('AC-48: apps/api/src/modules holds only the module directories that CLAUDE.md §3 assigns to a seat', () => {
+    const allowed = new Set<string>();
+    for (const m of read('CLAUDE.md').matchAll(/apps\/api\/src\/modules\/\{([^}]+)\}/g))
+      for (const n of m[1]!.split(',')) allowed.add(n.trim());
+    expect(allowed.size, 'CLAUDE.md §3 names the module directories').toBeGreaterThan(10);
+    const dir = join(apiSrc, 'modules');
+    const present = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).map((e) =>
+          e.isDirectory() ? e.name : `${e.name} (a file)`,
+        )
+      : [];
+    expect(present.filter((n) => !allowed.has(n))).toEqual([]);
   });
   it('AC-48: apps/web/src gains no feature or screen', () => {
     const web = join(REPO, 'apps/web/src');
