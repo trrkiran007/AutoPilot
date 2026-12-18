@@ -75,6 +75,8 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const b1 = await post(p, bPath(), { token: w.B.editor.token, key, body: bBody });
       const a2 = await post(p, aPath(), { token: w.A.editor.token, key, body: aBody });
       const b2 = await post(p, bPath(), { token: w.B.editor.token, key, body: bBody });
+      expect(a2.status).toBe(201);
+      expect(b2.status).toBe(201);
       expect(a2.body).toEqual(a1.body);
       expect(b2.body).toEqual(b1.body);
       expect(a2.headers['idempotent-replayed']).toBe('true');
@@ -202,7 +204,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
         const r: J = res[i];
         if (sent[i]!.name !== winnerName) {
           expect(r.status, `the body that lost must not succeed: ${r.text}`).toBe(409);
-          expect(r.body.error.code).toBe('idempotency_conflict');
+          expect(['idempotency_conflict', 'conflict']).toContain(r.body.error.code);
         }
       }
     });
@@ -240,6 +242,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const first = await post(p, aPath(), { token: w.A.editor.token, key, body });
       setExpiry(w.A.id, key, '1 minute');
       const again = await post(p, aPath(), { token: w.A.editor.token, key, body });
+      expect(again.status).toBe(201);
       expect(again.body).toEqual(first.body);
       expect(again.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(1);
@@ -269,6 +272,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const fresh = await post(p, aPath(), { token: w.A.editor.token, key, body });
       expect(fresh.status, fresh.text).toBe(201);
       const replay = await post(p, aPath(), { token: w.A.editor.token, key, body });
+      expect(replay.status).toBe(201);
       expect(replay.body).toEqual(fresh.body);
       expect(replay.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(2);

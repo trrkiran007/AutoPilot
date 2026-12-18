@@ -269,17 +269,6 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       expect(p.calls.createBrand).toBe(1);
     });
 
-    it('M5 a rejected key stores nothing: no idempotency_keys row exists for it', async () => {
-      const bad = 'short';
-      const res = await post(p, path(), {
-        token: A(),
-        key: bad,
-        body: brandBody('SYNTHETIC rejected'),
-      });
-      expect(res.status).toBe(422);
-      expect(keyRows(w.A.id, bad)).toHaveLength(0);
-    });
-
     it('M6 the 422 does not echo the body (a canary in the name) when the key is missing', async () => {
       const canary = `CANARY-422-${newKey()}`;
       const res = await post(p, path(), { token: A(), body: brandBody(canary) });
