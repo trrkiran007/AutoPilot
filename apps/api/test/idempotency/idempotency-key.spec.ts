@@ -1,5 +1,6 @@
 // BE-007 QA part (QA-first, risk: medium): the Idempotency-Key contract on one principal. NFR-IDEM-02, Q-I3-1, DoD B4.
 // Same key + same body replays; same key + different body is 409 idempotency_conflict; a missing or malformed key is 422.
+// Bodies are compared as parsed JSON, not byte for byte: the schema stores the response as jsonb, which reorders keys.
 // Written blind from openapi.yaml (line 23; components.parameters.IdempotencyKey; ErrorCode) and NFR-IDEM-02. SYNTHETIC data.
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
@@ -45,7 +46,6 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       const second = await post(p, path(), { token: A(), key, body });
       expect(second.status, second.text).toBe(201);
       expect(second.body).toEqual(first.body);
-      expect(second.text).toBe(first.text);
       expect(second.headers['location']).toBe(first.headers['location']);
       expect(second.headers['location']).toBe(`/api/v1/brands/${first.body.id}`);
       expect(second.headers['content-type']).toBe(first.headers['content-type']);
@@ -75,7 +75,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       for (let i = 0; i < 3; i++) {
         const again = await post(p, path(), { token: A(), key, body });
         expect(again.status).toBe(201);
-        expect(again.text).toBe(first.text);
+        expect(again.body).toEqual(first.body);
         expect(again.headers['idempotent-replayed']).toBe('true');
       }
       expect(p.calls.createBrand).toBe(1);
@@ -170,7 +170,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: one principal (NFR-IDEM-02)', 
       ).toBe(409);
       const again = await post(p, path(), { token: A(), key, body: original });
       expect(again.status).toBe(201);
-      expect(again.text).toBe(first.text);
+      expect(again.body).toEqual(first.body);
       expect(again.headers['idempotent-replayed']).toBe('true');
       const other = await post(p, path(), { token: A(), key, body: brandBody('SYNTHETIC other') });
       expect(other.status).toBe(409);

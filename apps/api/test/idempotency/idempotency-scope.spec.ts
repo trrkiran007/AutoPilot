@@ -75,8 +75,8 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const b1 = await post(p, bPath(), { token: w.B.editor.token, key, body: bBody });
       const a2 = await post(p, aPath(), { token: w.A.editor.token, key, body: aBody });
       const b2 = await post(p, bPath(), { token: w.B.editor.token, key, body: bBody });
-      expect(a2.text).toBe(a1.text);
-      expect(b2.text).toBe(b1.text);
+      expect(a2.body).toEqual(a1.body);
+      expect(b2.body).toEqual(b1.body);
       expect(a2.headers['idempotent-replayed']).toBe('true');
       expect(b2.headers['idempotent-replayed']).toBe('true');
       // B's body is "different" from A's record only if the records were shared: they are not, so this is B's own replay above.
@@ -144,7 +144,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const first = await post(p, aPath(), { token: w.A.editor.token, key, body });
       const again = await post(p, aPath(), { token: second, key, body });
       expect(again.status, again.text).toBe(201);
-      expect(again.text).toBe(first.text);
+      expect(again.body).toEqual(first.body);
       expect(again.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(1);
     });
@@ -164,7 +164,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const ok = res.filter((r) => r.status === 201);
       expect(ok.length).toBeGreaterThanOrEqual(1);
       for (const r of ok) {
-        expect(r.text).toBe(ok[0]!.text);
+        expect(r.body).toEqual(ok[0]!.body);
         expect(r.headers['location']).toBe(ok[0]!.headers['location']);
       }
       for (const r of res.filter((r) => r.status !== 201)) {
@@ -179,7 +179,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       // Settled: the record is complete and replays.
       const after = await post(p, aPath(), { token: w.A.editor.token, key, body });
       expect(after.status).toBe(201);
-      expect(after.text).toBe(ok[0]!.text);
+      expect(after.body).toEqual(ok[0]!.body);
       expect(after.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(1);
     });
@@ -240,7 +240,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const first = await post(p, aPath(), { token: w.A.editor.token, key, body });
       setExpiry(w.A.id, key, '1 minute');
       const again = await post(p, aPath(), { token: w.A.editor.token, key, body });
-      expect(again.text).toBe(first.text);
+      expect(again.body).toEqual(first.body);
       expect(again.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(1);
     });
@@ -269,7 +269,7 @@ describe.skipIf(SKIPPED)('BE-007 Idempotency-Key: scope, concurrency, expiry', (
       const fresh = await post(p, aPath(), { token: w.A.editor.token, key, body });
       expect(fresh.status, fresh.text).toBe(201);
       const replay = await post(p, aPath(), { token: w.A.editor.token, key, body });
-      expect(replay.text).toBe(fresh.text);
+      expect(replay.body).toEqual(fresh.body);
       expect(replay.headers['idempotent-replayed']).toBe('true');
       expect(p.calls.createBrand).toBe(2);
       expect(keyRows(w.A.id, key)).toHaveLength(1);
